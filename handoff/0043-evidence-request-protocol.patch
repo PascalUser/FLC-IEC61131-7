@@ -1,0 +1,348 @@
+diff --git a/.opencode/agents/EVIDENCE_REQUEST_POLICY.md b/.opencode/agents/EVIDENCE_REQUEST_POLICY.md
+new file mode 100644
+index 0000000..4d80ce4
+--- /dev/null
++++ b/.opencode/agents/EVIDENCE_REQUEST_POLICY.md
+@@ -0,0 +1,47 @@
++# Source-Backed Evidence Requests (0043)
++
++An agent must **request** missing measurements and diagrams, never reuse a number,
++caption or diagram from an existing Markdown document as proof. All requests
++are proposals and are not considered fulfilled merely because the agent says so.
++
++## Request object
++
++A proposal has exactly the following fields:
++
++```json
++{
++  "type": "METRIC_REQUEST",
++  "module": "parser",
++  "subject": "grammar_production_count",
++  "requested_by": "doc-writer",
++  "purpose": "Document the count of grammar productions with a reproducible extractor",
++  "source_files": ["src/main/java/compiler/parser/Parser.y"],
++  "priority": "NORMAL"
++}
++```
++
++Types: `METRIC_REQUEST`, `DIAGRAM_REQUEST`, `GENERATOR_CORRECTION_REQUEST`.
++Priorities: `LOW`, `NORMAL`, `HIGH`. `subject` is an identifier for a proposed
++measurement or diagram, **not a claimed number**. The sources must exist and
++be Java, Bison or JFlex files in `src/`. Generator-correction requests may also
++cite a `scripts/*.py` implementation. No old documentation is valid source
++support. The registry binds sources to content hashes at registration.
++
++A proposed request can be included in an agent's `HARNESS_RESULT_JSON` as the
++extra field `evidence_requests: [ ... ]`. **The existing 0040 orchestrator does
++not ingest this field yet**; integration is reserved for 0047. Before then,
++reviewers can save a JSON array to an untracked inbox in `output/` and run:
++
++```sh
++python3 scripts/evidence_requests.py register --input output/request-inbox.json
++python3 scripts/evidence_requests.py list
++```
++
++The script creates one stable request per unique proposal under
++`output/requests/registry/`. Repeat requests do not erase decisions. Agents
++must not assign their own `id`, `status`, `resolution` or `artifact`.
++
++States: `PROPOSED`, `SUPPORTED`, `FULFILLED`, `BLOCKED`, `DEFERRED`.
++Only deterministic resolvers may transition them. Missing extractors or
++ambiguous semantics remain deferred; a generator correction requires a
++separate reviewed code patch. No request directly edits tracked files.
+diff --git a/scripts/evidence_requests.py b/scripts/evidence_requests.py
+new file mode 100644
+index 0000000..07247f7
+--- /dev/null
++++ b/scripts/evidence_requests.py
+@@ -0,0 +1,200 @@
++#!/usr/bin/env python3
++"""0043: deterministic, source-bound requests for missing documentation evidence.
++
++Agents may *propose* measurements, diagrams or generator repairs, but never
++claim a value or mark a request fulfilled. The registry writes only to output/.
++"""
++from __future__ import annotations
++
++import argparse
++import hashlib
++import json
++import os
++import re
++import tempfile
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++REGISTRY = Path("output/requests/registry")
++KINDS = {"METRIC_REQUEST", "DIAGRAM_REQUEST", "GENERATOR_CORRECTION_REQUEST"}
++STATES = {"PROPOSED", "SUPPORTED", "FULFILLED", "BLOCKED", "DEFERRED"}
++TRANSITIONS = {
++    "PROPOSED": {"SUPPORTED", "DEFERRED", "BLOCKED"},
++    "SUPPORTED": {"FULFILLED", "DEFERRED", "BLOCKED"},
++    "DEFERRED": {"SUPPORTED", "BLOCKED"},
++    "FULFILLED": set(), "BLOCKED": set(),
++}
++IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*\Z")
++ACTOR = re.compile(r"[a-z][a-z0-9_-]*\Z")
++SOURCE_EXTENSIONS = {".java", ".y", ".flex", ".py"}
++FIELDS = {"type", "module", "subject", "requested_by", "purpose", "source_files", "priority"}
++
++
++def _canonical(value: object) -> bytes:
++    return json.dumps(value, sort_keys=True, ensure_ascii=False,
++                      separators=(",", ":")).encode("utf-8")
++
++
++def _safe_output_dir(root: Path, directory: Path) -> Path:
++    """Refuse symlink traversal into tracked files or outside the project."""
++    root = Path(root).resolve()
++    if not directory.is_relative_to(Path("output")):
++        raise ValueError("Registry paths must stay under output/")
++    current = root
++    for part in directory.parts:
++        current = current / part
++        if current.is_symlink():
++            raise ValueError("Unsafe output symlink: " + str(current))
++    if not current.resolve().is_relative_to(root):
++        raise ValueError("Output directory escapes repository")
++    current.mkdir(parents=True, exist_ok=True)
++    return current
++
++
++def _write_json(root: Path, relative: Path, value: dict) -> None:
++    dest_dir = _safe_output_dir(root, relative.parent)
++    dest = dest_dir / relative.name
++    if dest.is_symlink():
++        raise ValueError("Refusing to overwrite output symlink")
++    payload = json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
++    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=dest_dir,
++                                     prefix=".request-", delete=False) as handle:
++        handle.write(payload)
++        staged = Path(handle.name)
++    try:
++        os.replace(staged, dest)
++    finally:
++        staged.unlink(missing_ok=True)
++
++
++def _safe_source(root: Path, source: str, kind: str) -> dict:
++    if (not isinstance(source, str) or source.startswith("/") or "\\" in source
++            or not source.isascii() or any(p in ("", ".", "..") for p in source.split("/"))):
++        raise ValueError("Unsafe source path")
++    path = Path(source)
++    allowed = (source.startswith("src/main/java/compiler/") or
++               source.startswith("src/test/java/"))
++    if kind == "GENERATOR_CORRECTION_REQUEST":
++        allowed = allowed or source.startswith("scripts/")
++    if not allowed or path.suffix not in SOURCE_EXTENSIONS:
++        raise ValueError("Unsupported evidence source path: " + source)
++    full = root / path
++    if full.is_symlink() or not full.is_file() or not full.resolve().is_relative_to(root):
++        raise ValueError("Source not found or unsafe: " + source)
++    return {"path": source, "sha256": hashlib.sha256(full.read_bytes()).hexdigest()}
++
++
++def normalize_request(root: Path, raw: object) -> dict:
++    """Validate proposed intent and bind all cited source files to current bytes."""
++    if not isinstance(raw, dict) or set(raw) != FIELDS:
++        raise ValueError("Request requires exactly: " + ", ".join(sorted(FIELDS)))
++    kind, module, subject, actor = (raw[k] for k in ("type", "module", "subject", "requested_by"))
++    if kind not in KINDS:
++        raise ValueError("Unknown evidence request type")
++    if (not isinstance(module, str) or not IDENTIFIER.fullmatch(module) or
++            not isinstance(subject, str) or not IDENTIFIER.fullmatch(subject) or
++            not isinstance(actor, str) or not ACTOR.fullmatch(actor)):
++        raise ValueError("Invalid module, subject or requesting actor")
++    purpose = raw["purpose"]
++    if (not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 500
++            or any(ord(x) < 32 and x not in "\n\t" for x in purpose)):
++        raise ValueError("Purpose must be meaningful and bounded")
++    priority = raw["priority"]
++    if priority not in {"LOW", "NORMAL", "HIGH"}:
++        raise ValueError("Invalid priority")
++    sources = raw["source_files"]
++    if (not isinstance(sources, list) or not 1 <= len(sources) <= 30 or
++            len(sources) != len(set(str(s) for s in sources))):
++        raise ValueError("Expected unique, nonempty source_files")
++    normalized_sources = sorted((_safe_source(Path(root).resolve(), s, kind) for s in sources),
++                                key=lambda e: e["path"])
++    intent = {"type": kind, "module": module, "subject": subject,
++              "requested_by": actor, "purpose": purpose.strip(),
++              "source_files": [s["path"] for s in normalized_sources],
++              "priority": priority}
++    request_id = "req_" + hashlib.sha256(_canonical(intent)).hexdigest()[:24]
++    return {**intent, "id": request_id, "status": "PROPOSED",
++            "sources": normalized_sources, "resolution": None, "artifact": None}
++
++
++def registry_path(request_id: str) -> Path:
++    if not isinstance(request_id, str) or not re.fullmatch(r"req_[a-f0-9]{24}", request_id):
++        raise ValueError("Invalid request ID")
++    return REGISTRY / (request_id + ".json")
++
++
++def read_request(root: Path, request_id: str) -> dict:
++    path = Path(root).resolve() / registry_path(request_id)
++    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(Path(root).resolve()):
++        raise ValueError("Request not found or unsafe")
++    report = json.loads(path.read_text(encoding="utf-8"))
++    if report.get("id") != request_id or report.get("status") not in STATES:
++        raise ValueError("Invalid registry record")
++    return report
++
++
++def register_requests(root: Path, proposals: list[dict]) -> list[dict]:
++    """Deduplicate by intent; never erase previous decisions on repeated runs."""
++    if not isinstance(proposals, list) or not proposals or len(proposals) > 100:
++        raise ValueError("Expected 1..100 proposals")
++    root = Path(root).resolve()
++    prepared = [normalize_request(root, raw) for raw in proposals]
++    for report in prepared:
++        dest = root / registry_path(report["id"])
++        if dest.is_symlink():
++            raise ValueError("Unsafe registry destination")
++        if dest.exists():
++            existing = read_request(root, report["id"])
++            same = all(existing.get(k) == report[k] for k in FIELDS)
++            if not same:
++                raise ValueError("Conflicting request identifier")
++        else:
++            _write_json(root, registry_path(report["id"]), report)
++    return [read_request(root, report["id"]) for report in prepared]
++
++
++def transition_request(root: Path, request_id: str, state: str, reason: str,
++                       *, artifact: dict | None = None) -> dict:
++    """Apply a bounded resolver transition; no agent-provided status is trusted."""
++    record = read_request(root, request_id)
++    if state not in TRANSITIONS[record["status"]]:
++        raise ValueError("Invalid request state transition")
++    if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
++        raise ValueError("Nonempty bounded resolution reason required")
++    if state == "FULFILLED" and not (isinstance(artifact, dict) and artifact.get("path") and artifact.get("sha256")):
++        raise ValueError("FULFILLED requires an artifact and digest")
++    if state != "FULFILLED" and artifact is not None:
++        raise ValueError("Only fulfilled requests can reference artifacts")
++    record.update(status=state, resolution=reason.strip(), artifact=artifact)
++    _write_json(Path(root).resolve(), registry_path(request_id), record)
++    return record
++
++
++def list_requests(root: Path) -> list[dict]:
++    path = Path(root).resolve() / REGISTRY
++    if not path.exists():
++        return []
++    if path.is_symlink() or not path.is_dir():
++        raise ValueError("Unsafe registry")
++    return [read_request(root, f.stem) for f in sorted(path.glob("req_*.json"))]
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("command", choices=["register", "list"])
++    parser.add_argument("--input", type=Path, help="JSON list of proposals; register only")
++    args = parser.parse_args()
++    if args.command == "register":
++        if args.input is None:
++            parser.error("register requires --input")
++        proposals = json.loads(args.input.read_text(encoding="utf-8"))
++        for report in register_requests(ROOT, proposals):
++            print(report["id"], report["status"], report["subject"])
++    else:
++        for report in list_requests(ROOT):
++            print(report["id"], report["status"], report["subject"])
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/scripts/tests/test_evidence_requests.py b/scripts/tests/test_evidence_requests.py
+new file mode 100644
+index 0000000..30839cf
+--- /dev/null
++++ b/scripts/tests/test_evidence_requests.py
+@@ -0,0 +1,83 @@
++"""0043 offline request-contract and registry tests."""
++from __future__ import annotations
++
++import json
++import tempfile
++import unittest
++from pathlib import Path
++
++from scripts.evidence_requests import (
++    list_requests, normalize_request, read_request, register_requests,
++    transition_request,
++)
++
++
++class EvidenceRequestsTest(unittest.TestCase):
++    def setUp(self):
++        self.temp = tempfile.TemporaryDirectory()
++        self.addCleanup(self.temp.cleanup)
++        self.root = Path(self.temp.name)
++        self.source = "src/main/java/compiler/parser/Parser.y"
++        path = self.root / self.source
++        path.parent.mkdir(parents=True)
++        path.write_text('%language "Java"\n', encoding="utf-8")
++        self.proposal = {
++            "type": "METRIC_REQUEST", "module": "parser",
++            "subject": "grammar_production_count", "requested_by": "doc-writer",
++            "purpose": "Measure production count reproducibly", "source_files": [self.source],
++            "priority": "NORMAL",
++        }
++
++    def test_deduplicates_and_preserves_state(self):
++        first = register_requests(self.root, [self.proposal])[0]
++        second = register_requests(self.root, [self.proposal])[0]
++        self.assertEqual(first, second)
++        self.assertEqual(len(list_requests(self.root)), 1)
++        updated = transition_request(self.root, first["id"], "DEFERRED", "Needs grammar scanner")
++        self.assertEqual(updated["status"], "DEFERRED")
++        self.assertEqual(register_requests(self.root, [self.proposal])[0]["status"], "DEFERRED")
++
++    def test_source_changes_are_recorded_not_invented(self):
++        first = normalize_request(self.root, self.proposal)
++        (self.root / self.source).write_text("%token FOO\n")
++        second = normalize_request(self.root, self.proposal)
++        self.assertEqual(first["id"], second["id"])
++        self.assertNotEqual(first["sources"], second["sources"])
++        self.assertNotIn("value", first)
++
++    def test_blocks_path_traversal_and_untracked_secrets(self):
++        for invalid in ["../../.env", "/etc/passwd", "doc/modules/parser.md", "src/main/java/compiler/../../.env"]:
++            with self.subTest(path=invalid):
++                with self.assertRaises(ValueError):
++                    normalize_request(self.root, {**self.proposal, "source_files": [invalid]})
++
++    def test_transitions_have_guardrails(self):
++        req = register_requests(self.root, [self.proposal])[0]
++        with self.assertRaises(ValueError):
++            transition_request(self.root, req["id"], "FULFILLED", "Agent said it is done")
++        req = transition_request(self.root, req["id"], "SUPPORTED", "Resolver recognizes metric")
++        self.assertEqual(req["status"], "SUPPORTED")
++        with self.assertRaises(ValueError):
++            transition_request(self.root, req["id"], "FULFILLED", "missing artifact")
++        self.assertEqual(read_request(self.root, req["id"])["status"], "SUPPORTED")
++
++    def test_symlink_cannot_redirect_registry(self):
++        external = self.root / "external"
++        external.mkdir()
++        (self.root / "output").symlink_to(external, target_is_directory=True)
++        with self.assertRaises(ValueError):
++            register_requests(self.root, [self.proposal])
++        self.assertEqual(list(external.iterdir()), [])
++
++    def test_correction_requires_existing_script_source(self):
++        script = self.root / "scripts/generate_diagrams.py"
++        script.parent.mkdir(parents=True)
++        script.write_text("# generator\n")
++        req = normalize_request(self.root, {
++            **self.proposal, "type": "GENERATOR_CORRECTION_REQUEST",
++            "subject": "missing_grammar_edges", "source_files": ["scripts/generate_diagrams.py"]})
++        self.assertEqual(req["type"], "GENERATOR_CORRECTION_REQUEST")
++
++
++if __name__ == "__main__":
++    unittest.main()
