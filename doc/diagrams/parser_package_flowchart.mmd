@@ -1,102 +1,45 @@
 flowchart LR
-    compiler_ast["compiler.ast"]
-    compiler_ast_ruleblock["compiler.ast.ruleblock"]
-    compiler_ast_ruleblock_operators["compiler.ast.ruleblock.operators"]
-    compiler_parser["compiler.parser"]
-    compiler_parser_facades["compiler.parser.facades"]
-    compiler_parser_initializations["compiler.parser.initializations"]
-    compiler_parser_initializations_leafs["compiler.parser.initializations.leafs"]
-    compiler_parser_initializations_nodes["compiler.parser.initializations.nodes"]
-    compiler_parser_metadata["compiler.parser.metadata"]
-    compiler_parser_publishers["compiler.parser.publishers"]
-    compiler_parser_publishers_leafs["compiler.parser.publishers.leafs"]
-    compiler_parser_publishers_leafs_multiple["compiler.parser.publishers.leafs.multiple"]
-    compiler_parser_publishers_leafs_single["compiler.parser.publishers.leafs.single"]
-    compiler_parser_publishers_nodes["compiler.parser.publishers.nodes"]
-    compiler_parser_semantics["compiler.parser.semantics"]
-    compiler_parser_tree["compiler.parser.tree"]
-    compiler_parser_utils["compiler.parser.utils"]
-    compiler_repository["compiler.repository"]
-    compiler_repository_builders["compiler.repository.builders"]
-    compiler_repository_diagnostics_general["compiler.repository.diagnostics.general"]
-    compiler_repository_enums["compiler.repository.enums"]
-    compiler_parser --> compiler_ast
-    compiler_parser --> compiler_ast_ruleblock
-    compiler_parser --> compiler_ast_ruleblock_operators
-    compiler_parser --> compiler_parser_facades
-    compiler_parser --> compiler_parser_initializations
-    compiler_parser --> compiler_parser_initializations_leafs
-    compiler_parser --> compiler_parser_initializations_nodes
-    compiler_parser --> compiler_parser_metadata
-    compiler_parser --> compiler_parser_publishers
-    compiler_parser --> compiler_parser_publishers_leafs
-    compiler_parser --> compiler_parser_publishers_leafs_multiple
-    compiler_parser --> compiler_parser_publishers_leafs_single
-    compiler_parser --> compiler_parser_publishers_nodes
-    compiler_parser --> compiler_parser_semantics
-    compiler_parser --> compiler_parser_tree
-    compiler_parser --> compiler_parser_utils
-    compiler_parser --> compiler_repository
-    compiler_parser --> compiler_repository_builders
-    compiler_parser --> compiler_repository_enums
-    compiler_parser_facades --> compiler_ast
-    compiler_parser_facades --> compiler_ast_ruleblock
-    compiler_parser_facades --> compiler_ast_ruleblock_operators
-    compiler_parser_facades --> compiler_parser_tree
-    compiler_parser_facades --> compiler_parser_utils
-    compiler_parser_facades --> compiler_repository
-    compiler_parser_facades --> compiler_repository_enums
-    compiler_parser_initializations --> compiler_parser_initializations_leafs
-    compiler_parser_initializations --> compiler_parser_initializations_nodes
-    compiler_parser_initializations --> compiler_repository
-    compiler_parser_initializations --> compiler_repository_builders
-    compiler_parser_initializations --> compiler_repository_enums
-    compiler_parser_initializations_leafs --> compiler_parser_initializations
-    compiler_parser_initializations_leafs --> compiler_repository
-    compiler_parser_initializations_leafs --> compiler_repository_builders
-    compiler_parser_initializations_leafs --> compiler_repository_enums
-    compiler_parser_initializations_nodes --> compiler_parser_initializations
-    compiler_parser_metadata --> compiler_parser_facades
-    compiler_parser_metadata --> compiler_parser_initializations
-    compiler_parser_metadata --> compiler_parser_initializations_leafs
-    compiler_parser_metadata --> compiler_parser_initializations_nodes
-    compiler_parser_metadata --> compiler_parser_publishers_nodes
-    compiler_parser_metadata --> compiler_parser_utils
-    compiler_parser_metadata --> compiler_repository
-    compiler_parser_metadata --> compiler_repository_builders
-    compiler_parser_metadata --> compiler_repository_enums
-    compiler_parser_publishers --> compiler_parser_publishers_leafs_multiple
-    compiler_parser_publishers --> compiler_parser_publishers_nodes
-    compiler_parser_publishers --> compiler_repository_builders
-    compiler_parser_publishers_leafs --> compiler_parser_initializations
-    compiler_parser_publishers_leafs --> compiler_parser_publishers
-    compiler_parser_publishers_leafs --> compiler_repository_builders
-    compiler_parser_publishers_leafs --> compiler_repository_enums
-    compiler_parser_publishers_leafs_multiple --> compiler_parser_publishers_leafs
-    compiler_parser_publishers_leafs_multiple --> compiler_parser_publishers_leafs_single
-    compiler_parser_publishers_leafs_multiple --> compiler_repository
-    compiler_parser_publishers_leafs_multiple --> compiler_repository_builders
-    compiler_parser_publishers_leafs_single --> compiler_parser_facades
-    compiler_parser_publishers_leafs_single --> compiler_parser_metadata
-    compiler_parser_publishers_leafs_single --> compiler_parser_publishers_leafs
-    compiler_parser_publishers_leafs_single --> compiler_parser_publishers_nodes
-    compiler_parser_publishers_leafs_single --> compiler_repository
-    compiler_parser_publishers_leafs_single --> compiler_repository_builders
-    compiler_parser_publishers_leafs_single --> compiler_repository_enums
-    compiler_parser_publishers_nodes --> compiler_parser_publishers
-    compiler_parser_publishers_nodes --> compiler_parser_publishers_leafs
-    compiler_parser_publishers_nodes --> compiler_parser_publishers_leafs_single
-    compiler_parser_publishers_nodes --> compiler_parser_utils
-    compiler_parser_publishers_nodes --> compiler_repository_enums
-    compiler_parser_semantics --> compiler_ast
-    compiler_parser_semantics --> compiler_ast_ruleblock
-    compiler_parser_semantics --> compiler_parser_facades
-    compiler_parser_semantics --> compiler_parser_initializations
-    compiler_parser_semantics --> compiler_parser_utils
-    compiler_parser_semantics --> compiler_repository
-    compiler_parser_semantics --> compiler_repository_diagnostics_general
-    compiler_parser_semantics --> compiler_repository_enums
-    compiler_parser_utils --> compiler_parser_facades
-    compiler_parser_utils --> compiler_parser_initializations
-    compiler_parser_utils --> compiler_parser_tree
-    compiler_parser_utils --> compiler_repository_enums
+    subgraph ParserModule["Parser"]
+        direction TB
+        Core["<b>Parser</b><br/><i>Core logic</i>"]
+        Metadata["<b>Metadata</b><br/><i>Builds Symbol Table entry<br/>contents per data type</i>"]
+        Publishers["<b>Publishers</b><br/><i>Publishes entries into<br/>the Symbol Table</i>"]
+        Semantics["<b>Semantics</b><br/><i>Validates IEC-61131-7 code</i>"]
+
+        subgraph Initializations["Initializations (Composite)<br/><i>Initializer representation in Symbol Table</i>"]
+            direction LR
+            Nodes["<b>Nodes</b><br/><i>Composite</i>"]
+            Leafs["<b>Leafs</b><br/><i>Leaf</i>"]
+            Nodes -->|contains| Leafs
+            Nodes -->|contains| Nodes
+        end
+
+        subgraph CrossCutting["Shared / Passive Packages"]
+            direction LR
+            Facades["<b>Facades</b><br/><i>Abstracts logic behind a name</i>"]
+            Utils["<b>Utils</b><br/><i>Shared structures (DTOs)</i>"]
+        end
+
+        Core -->|builds types with| Metadata
+        Metadata -->|builds initializers with| Initializations
+        Core -->|passes loaded builder to| Publishers
+        Core -->|validates code with| Semantics
+    end
+
+    subgraph ASTModule["AST"]
+        direction TB
+        ASTCore["<b>Abstract Syntax Tree</b><br/><i>Program representation</i>"]
+    end
+
+    subgraph Repository["Repository"]
+        direction TB
+        Enums["<b>Enums</b><br/><i>Valid enum values</i>"]
+        Builders["<b>Builders</b><br/><i>Symbol Table entry builders</i>"]
+    end
+
+    SymbolTable[("<b>Symbol Table</b>")]
+
+%% Main outputs & dependencies
+    Core -->|builds| ASTModule
+    Publishers -->|populates| SymbolTable
+    ParserModule -->|uses| Repository

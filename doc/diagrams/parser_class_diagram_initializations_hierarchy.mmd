@@ -1,0 +1,60 @@
+classDiagram
+    class Initialization {
+        <<interface>>
+        +find(String) Optional~Initialization~
+        +variableValue() String
+        +copy() Initialization
+    }
+    class LeafInitialization {
+        <<abstract>>
+        +find(String) Optional~Initialization~
+        +copy() Initialization
+    }
+    class DefaultInitialization {
+        +bool(SymbolTable) DefaultInitialization
+        +real(SymbolTable) DefaultInitialization
+        +integer(SymbolTable) DefaultInitialization
+        +string(SymbolTable) DefaultInitialization
+        +wstring(SymbolTable) DefaultInitialization
+        +variableValue() String
+    }
+    class VariableInitialization {
+        +VariableInitialization(String)
+        +variableValue() String
+    }
+    class EnumeratedInitialization {
+        +EnumeratedInitialization(List~String~)
+        +variableValue() String
+    }
+    class SubrangeInitialization {
+        +SubrangeInitialization(String, String)
+        +variableValue() String
+    }
+    class MacroInitialization {
+        +MacroInitialization(SymbolTable, Integer)
+        +variableValue() String
+    }
+    class NodeInitialization {
+        <<abstract>>
+        +put(String, Initialization) Initialization
+        +find(String) Optional~Initialization~
+    }
+    class StructInitialization {
+        +put(String, Initialization) Initialization
+        +find(String) Optional~Initialization~
+        +variableValue() String
+    }
+    class RepeatedInitialization {
+        +put(String, Initialization) Initialization
+        +find(String) Optional~Initialization~
+        +variableValue() String
+    }
+    Initialization <|-- LeafInitialization
+    Initialization <|-- NodeInitialization
+    LeafInitialization <|-- DefaultInitialization
+    LeafInitialization <|-- VariableInitialization
+    LeafInitialization <|-- EnumeratedInitialization
+    LeafInitialization <|-- SubrangeInitialization
+    LeafInitialization <|-- MacroInitialization
+    NodeInitialization <|-- StructInitialization
+    NodeInitialization <|-- RepeatedInitialization

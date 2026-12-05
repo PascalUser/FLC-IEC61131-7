@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Lexer
+    participant Parser as parser.Parser
+    participant Publisher as parser.publishers.Publisher
+    participant Director as utils.builders.Director
+    participant Builder as utils.builders.LexemeInfoBuilder
+    participant ST as utils.SymbolTable
+
+    Lexer->>Parser: yylex() returns token + lval
+    Parser->>Director: makeWithMetadata / makeDefaultXxx
+    Director->>Builder: configure attributes
+    Parser->>Publisher: new Declaration / MultipleDeclaration / SingleDeclaration
+    Publisher->>Builder: type/subtype/source/use/initialValue
+    Publisher->>ST: put(scope#identifier, builder.build())
+    ST-->>Publisher: previous LexemeInfo or null
+    Publisher-->>Parser: keys() list of published names
+    Parser-->>Lexer: continue reduction

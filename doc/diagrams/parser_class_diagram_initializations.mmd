@@ -1,0 +1,28 @@
+classDiagram
+    namespace Initializations {
+        class Factory
+        class Initialization
+    }
+    namespace Leafs {
+        class DefaultInitialization
+        class EnumeratedInitialization
+        class LeafInitialization
+        class MacroInitialization
+        class SubrangeInitialization
+        class VariableInitialization
+    }
+    namespace Nodes {
+        class NodeInitialization
+        class RepeatedInitialization
+        class StructInitialization
+    }
+
+    Initialization <|.. LeafInitialization
+    Initialization <|.. NodeInitialization
+    LeafInitialization <|-- DefaultInitialization
+    LeafInitialization <|-- EnumeratedInitialization
+    LeafInitialization <|-- MacroInitialization
+    LeafInitialization <|-- SubrangeInitialization
+    LeafInitialization <|-- VariableInitialization
+    NodeInitialization <|-- RepeatedInitialization
+    NodeInitialization <|-- StructInitialization

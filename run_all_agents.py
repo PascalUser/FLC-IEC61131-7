@@ -261,6 +261,14 @@ def build_pipeline(
                 command=["python3", "scripts/extract_module_evidence.py", "--modules", clean_pkg],
                 kind="script", blocking=True,
             ))
+        if source_first_docs:
+            steps.append(StepSpec(
+                step_id=f"docs_source_first_{clean_pkg}",
+                description=f"Resolve requests, rebuild and independently audit {clean_pkg}",
+                command=["python3", "scripts/source_first_workflow.py", "--module", clean_pkg],
+                kind="source_first", blocking=True,
+            ))
+
         steps.append(
             StepSpec(
                 step_id=f"docs_update_{clean_pkg}",
@@ -272,14 +280,6 @@ def build_pipeline(
                 opencode_args=[clean_pkg],
             )
         )
-        if source_first_docs:
-            steps.append(StepSpec(
-                step_id=f"docs_source_first_{clean_pkg}",
-                description=f"Resolve requests, rebuild and independently audit {clean_pkg}",
-                command=["python3", "scripts/source_first_workflow.py", "--module", clean_pkg],
-                kind="source_first", blocking=True,
-            ))
-
         if source_first_docs:
             steps.append(StepSpec(
                 step_id=f"docs_audit_{clean_pkg}",
@@ -686,12 +686,14 @@ def execute_step(
     session_store: Optional[SessionStore] = None,
     model_override: Optional[str] = None,
     repair_invalid_result: bool = False,
+    jsonl_output: bool = False,
 ) -> None:
     if spec.kind == "audit":
         run_source_first_audit(spec, rec)
         return
     command = list(spec.command)
     snapshot = None
+    use_jsonl = spec.kind == "opencode" and (session_store is not None or jsonl_output)
     if spec.kind == "opencode":
         if model_override:
             command = command[:-1] + ["--model", model_override, command[-1]]
@@ -705,7 +707,8 @@ def execute_step(
                     rec.resumed_session = True
                     rec.opencode_session_id = previous["session_id"]
                     command = command[:-1] + ["--session", rec.opencode_session_id, CONTINUE_PROMPT]
-            command = command[:-1] + ["--format", "json", command[-1]]
+    if use_jsonl:
+        command = command[:-1] + ["--format", "json", command[-1]]
     print(f"\n{'=' * 68}")
     print(f"[{StepState.RUNNING.value}] {spec.step_id}: {spec.description}")
     print(f"  $ {' '.join(command)}")
@@ -743,18 +746,19 @@ def execute_step(
     # JSONL carries an explicit session ID and assistant text. Tool event output
     # cannot substitute for HARNESS_RESULT_JSON or provide an unchecked patch.
     agent_stdout = proc.stdout or ""
-    if spec.kind == "opencode" and session_store is not None:
+    if use_jsonl:
         session_id, agent_stdout = parse_json_events(agent_stdout)
-        session_id = session_id or rec.opencode_session_id
-        if session_id and snapshot:
-            rec.opencode_session_id = session_id
-            session_store.save(spec.step_id, spec.command, snapshot, session_id,
-                               "PAUSED", model_override)
+        if session_store is not None:
+            session_id = session_id or rec.opencode_session_id
+            if session_id and snapshot:
+                rec.opencode_session_id = session_id
+                session_store.save(spec.step_id, spec.command, snapshot, session_id,
+                                   "PAUSED", model_override)
     # The result contract receives unmodified assistant text, not terminal ANSI
-    # cleaning or JSONL tool outputs. Normal mode retains raw stdout as before.
+    # cleaning or JSONL tool outputs. Legacy mode retains raw stdout as before.
     display_stdout = clean_terminal_output(agent_stdout)
     display_stderr = clean_terminal_output(proc.stderr or "")
-    if spec.kind == "opencode" and session_store is not None:
+    if use_jsonl:
         # With --format json, OpenCode may put the provider failure in a JSONL
         # error event on stdout rather than in stderr. Keep tool output out.
         json_errors = extract_json_event_errors(proc.stdout or "")
@@ -1127,6 +1131,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                            if args.resume_agent_sessions else None),
             model_override=args.opencode_model,
             repair_invalid_result=args.repair_invalid_agent_result,
+            jsonl_output=args.source_first_docs,
         )
         persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
 

@@ -1,0 +1,38 @@
+classDiagram
+    namespace Publishers {
+        class Publisher
+    }
+    namespace Leafs {
+        class Declaration
+    }
+    namespace Multiple {
+        class AnnonymousEnumeratedVariable
+        class MultipleDeclaration
+    }
+    namespace Single {
+        class AnnonymousEnumeratedField
+        class EnumeratedTypeDeclaration
+        class FuzzyDeclaration
+        class MacrosPublisher
+        class SingleDeclaration
+        class StructureDeclaration
+    }
+    namespace Nodes {
+        class Block
+        class DeclarationBlock
+        class FuzzyBlock
+        class StructureBlock
+    }
+
+    Publisher <|.. Block
+    Publisher <|.. Declaration
+    Block <|-- DeclarationBlock
+    Block <|-- FuzzyBlock
+    Block <|-- StructureBlock
+    Declaration <|-- MultipleDeclaration
+    Declaration <|-- SingleDeclaration
+    MultipleDeclaration <|-- AnnonymousEnumeratedVariable
+    SingleDeclaration <|-- AnnonymousEnumeratedField
+    SingleDeclaration <|-- EnumeratedTypeDeclaration
+    SingleDeclaration <|-- FuzzyDeclaration
+    SingleDeclaration <|-- StructureDeclaration

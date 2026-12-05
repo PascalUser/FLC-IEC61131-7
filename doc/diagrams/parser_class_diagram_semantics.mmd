@@ -1,0 +1,23 @@
+classDiagram
+    namespace Semantics {
+        class ConstantAcceptingType
+        class DeclaredType
+        class DistinctNames
+        class EnumeratorOfType
+        class ExistingField
+        class FreshKeys
+        class InitializerIsEnumeratedValue
+        class OrderedBounds
+        class RuleIs
+        class RuleTermsBelongToVariables
+        class RuleVariableRoles
+        class SemanticAnalyzer
+    }
+
+    SemanticAnalyzer <|.. ConstantAcceptingType
+    SemanticAnalyzer <|.. DeclaredType
+    SemanticAnalyzer <|.. EnumeratorOfType
+    SemanticAnalyzer <|.. ExistingField
+    SemanticAnalyzer <|.. InitializerIsEnumeratedValue
+    SemanticAnalyzer <|.. RuleTermsBelongToVariables
+    SemanticAnalyzer <|.. RuleVariableRoles
