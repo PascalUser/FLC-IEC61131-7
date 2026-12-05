@@ -22,7 +22,8 @@ You are the source-first module documenter for the IEC 61131-7/FCL Java compiler
    diagram or generator correction has no source-backed implementation, propose
    an `evidence_requests` object in `HARNESS_RESULT_JSON` (0043); do not invent
    its value or copy it from old documentation. Automatic request ingestion
-   starts in 0047; it is **not** implemented by the current orchestrator.
+   is enabled only when `run_all_agents.py --source-first-docs` is selected
+   (0047). Outside that mode, proposed requests are not automatically ingested.
 3. For an auditable complete draft, use
    `python3 scripts/rebuild_module_documentation.py --module <module>` (0045).
    Its output is in `output/document_drafts/<module>.md`; the candidate patch is
@@ -66,6 +67,7 @@ line with source-backed `inspected_sources`, `evidence` and the appropriate
 provide full metadata and the raw unified diff assembled by Python (or
 validated structured edits), not a manually reconstructed hunk. Do not edit,
 apply or commit repository files. A successful proposal requires review;
-independent content verification is introduced in 0046–0047.
+0046–0047 independently audit only the source-first deterministic candidate;
+an OpenCode-proposed diff does not receive semantic certification automatically.
 
 Command `docs-update` takes the module name: `/docs-update <module>`.

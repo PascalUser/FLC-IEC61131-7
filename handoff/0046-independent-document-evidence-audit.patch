@@ -1,0 +1,305 @@
+diff --git a/scripts/audit_module_documentation.py b/scripts/audit_module_documentation.py
+new file mode 100644
+index 0000000..b63f2c9
+--- /dev/null
++++ b/scripts/audit_module_documentation.py
+@@ -0,0 +1,181 @@
++#!/usr/bin/env python3
++"""0046: independent read-only audit of source-first module documentation.
++
++The auditor compares a stored candidate against a fresh source extraction,
++recomputed reproducible assets, and an exact independently rebuilt patch.
++This proves a *limited set of mechanically checkable facts*, not arbitrary
++natural-language correctness. Prior Markdown is never evidence of a fact.
++No tracked file is modified and no agent success is accepted as verification.
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import subprocess
++from pathlib import Path
++
++if __package__:
++    from .evidence_requests import ROOT, _write_json
++    from .rebuild_module_documentation import (
++        DRAFTS, MODULE_FILE, PATCHES, SAFE_MODULE, _review, _unified_patch,
++        _verified_fulfillments, draft_document,
++    )
++    from .resolve_evidence_requests import _verified_evidence
++else:
++    from evidence_requests import ROOT, _write_json
++    from rebuild_module_documentation import (
++        DRAFTS, MODULE_FILE, PATCHES, SAFE_MODULE, _review, _unified_patch,
++        _verified_fulfillments, draft_document,
++    )
++    from resolve_evidence_requests import _verified_evidence
++
++AUDITS = Path("output/document_audits")
++STATUS = {"EVIDENCE_VALIDATED", "REVIEW_REQUIRED", "BLOCKED"}
++CHECK_SCOPE = (
++    "Fresh Java/test/Bison/JFlex snapshot; source paths, package declarations and top-level types",
++    "Fulfilled metrics and diagrams recalculated from source-bound requests",
++    "Entire draft and patch are exactly reproducible from the current evidence",
++    "Git can apply the proposed patch without modifying the working tree",
++)
++LIMITATIONS = (
++    "Evidence validation does not prove semantic interpretations, runtime call flows or test coverage.",
++    "Missing historical sections are review items, not trustworthy sources to copy from.",
++    "This audit covers only docs_rebuild_<module>.patch; separate OpenCode agent patches are not approved by it.",
++)
++
++
++def _read_safe(root: Path, relative: Path, *, required: bool = True) -> str | None:
++    """Read only a regular file beneath this repository; never follow symlinks."""
++    current = root
++    for part in relative.parts:
++        current = current / part
++        if current.is_symlink():
++            raise ValueError("Unsafe symlink: " + relative.as_posix())
++    if not current.resolve().is_relative_to(root):
++        raise ValueError("File escapes repository: " + relative.as_posix())
++    if not current.is_file():
++        if not required and not current.exists():
++            return None
++        raise ValueError("Missing audit input: " + relative.as_posix())
++    return current.read_text(encoding="utf-8")
++
++
++def audit_module(root: Path, module: str) -> dict:
++    """Verify generated candidate; never apply patches or trust agent claims.
++
++    A REVIEW_REQUIRED result is not a success claim about content completeness.
++    A BLOCKED result cannot be promoted to reviewed merely by changing JSON.
++    """
++    root = Path(root).resolve()
++    if not isinstance(module, str) or not SAFE_MODULE.fullmatch(module):
++        raise ValueError("Invalid module identifier")
++    checks: list[dict] = []
++    findings: list[dict] = []
++    snapshot: str | None = None
++    lost: list[str] = []
++    unresolved: list[dict] = []
++
++    def checked(code: str, description: str, action):
++        try:
++            result = action()
++        except (OSError, ValueError, KeyError, TypeError, UnicodeError,
++                json.JSONDecodeError, subprocess.SubprocessError) as exc:
++            detail = str(exc)[:280] or type(exc).__name__
++            checks.append({"code": code, "passed": False, "description": description})
++            findings.append({"severity": "BLOCKER", "code": code, "detail": detail})
++            return None
++        checks.append({"code": code, "passed": True, "description": description})
++        return result
++
++    evidence = checked("source_snapshot", "Canonical source evidence matches live files",
++                       lambda: _verified_evidence(root, module))
++    if evidence is not None:
++        snapshot = evidence["snapshot"]["sha256"]
++        resolved = checked("fulfilled_requests", "Fulfilled requests are source-backed and untampered",
++                           lambda: _verified_fulfillments(root, evidence))
++        if resolved is not None:
++            fulfillments, unresolved = resolved
++            expected = checked("recomputed_draft", "Candidate exactly matches a fresh deterministic rebuild",
++                               lambda: draft_document(evidence, fulfillments))
++            current = checked("stored_draft", "Stored candidate is safe and readable",
++                              lambda: _read_safe(root, DRAFTS / (module + ".md")))
++            if expected is not None and current is not None:
++                if expected != current:
++                    findings.append({"severity": "BLOCKER", "code": "draft_mismatch",
++                                     "detail": "Draft contains changes not reproduced by source-backed template"})
++            previous = checked("original_document", "Previous document is read-only comparison material",
++                               lambda: _read_safe(root, MODULE_FILE / (module + ".md"), required=False))
++            # Previous may be absent for newly documented modules. We still
++            # compute a valid new-file diff in that case.
++            if expected is not None and not any(f["code"] == "original_document" for f in findings):
++                expected_patch = _unified_patch(MODULE_FILE / (module + ".md"), previous, expected)
++                patch = checked("stored_patch", "Proposed patch matches deterministic source-backed diff",
++                                lambda: _read_safe(root, PATCHES / ("docs_rebuild_" + module + ".patch")))
++                if patch is not None:
++                    if patch != expected_patch:
++                        findings.append({"severity": "BLOCKER", "code": "patch_mismatch",
++                                         "detail": "Candidate patch differs from the deterministic rebuild"})
++                    elif patch:
++                        def dry_run():
++                            result = subprocess.run(
++                                ["git", "apply", "--check", "--whitespace=error", "-"],
++                                cwd=root, input=patch, text=True, capture_output=True,
++                                timeout=20,
++                            )
++                            if result.returncode:
++                                raise ValueError("git apply --check failed: " + result.stderr.strip()[:280])
++                            return True
++                        checked("git_applicability", "Patch passes read-only git apply --check", dry_run)
++                    elif previous != expected:
++                        findings.append({"severity": "BLOCKER", "code": "missing_patch",
++                                         "detail": "Changed document has no proposed patch"})
++                review = checked("comparison_report", "Comparison metadata matches source-first rebuild",
++                                 lambda: json.loads(_read_safe(root, DRAFTS / (module + ".comparison.json"))))
++                expected_review = _review(previous, expected, module, unresolved, snapshot)
++                if review is not None:
++                    if review != expected_review:
++                        findings.append({"severity": "BLOCKER", "code": "review_mismatch",
++                                         "detail": "Review report is stale or inconsistent with source-backed draft"})
++                    else:
++                        lost = review["possibly_lost_sections"]
++                        if lost:
++                            findings.append({"severity": "REVIEW", "code": "possibly_lost_sections",
++                                             "detail": str(len(lost)) + " older sections need independent evidence"})
++                        if unresolved:
++                            findings.append({"severity": "REVIEW", "code": "unresolved_requests",
++                                             "detail": str(len(unresolved)) + " evidence requests remain unresolved"})
++    if any(f["severity"] == "BLOCKER" for f in findings):
++        status = "BLOCKED"
++    elif any(f["severity"] == "REVIEW" for f in findings):
++        status = "REVIEW_REQUIRED"
++    else:
++        status = "EVIDENCE_VALIDATED"
++    return {"schema_version": 1, "module": module, "status": status,
++            "source_snapshot_sha256": snapshot, "checks": checks, "findings": findings,
++            "possibly_lost_sections": lost, "unresolved_requests": unresolved,
++            "verified_scope": list(CHECK_SCOPE), "limitations": list(LIMITATIONS)}
++
++
++def write_audit(root: Path, module: str) -> dict:
++    """Persist only a JSON report beneath output/, even for a blocked draft."""
++    result = audit_module(root, module)
++    _write_json(Path(root).resolve(), AUDITS / (module + ".json"), result)
++    return result
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--module", required=True)
++    args = parser.parse_args()
++    report = write_audit(ROOT, args.module)
++    print("DOCUMENT_AUDIT_JSON: " + json.dumps({
++        "module": report["module"], "status": report["status"],
++        "blockers": sum(f["severity"] == "BLOCKER" for f in report["findings"]),
++        "review_items": sum(f["severity"] == "REVIEW" for f in report["findings"]),
++        "report": (AUDITS / (args.module + ".json")).as_posix(),
++    }, sort_keys=True))
++    return 1 if report["status"] == "BLOCKED" else 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/scripts/tests/test_document_audit.py b/scripts/tests/test_document_audit.py
+new file mode 100644
+index 0000000..401e01f
+--- /dev/null
++++ b/scripts/tests/test_document_audit.py
+@@ -0,0 +1,112 @@
++"""0046: source-first candidate audit must fail closed on stale or invented claims."""
++from __future__ import annotations
++
++import json
++import subprocess
++import tempfile
++import unittest
++from pathlib import Path
++
++from scripts.audit_module_documentation import audit_module, write_audit
++from scripts.evidence_requests import register_requests, transition_request
++from scripts.extract_module_evidence import write_module_evidence
++from scripts.rebuild_module_documentation import build_rebuild
++
++
++class DocumentAuditTests(unittest.TestCase):
++    def setUp(self):
++        tmp = tempfile.TemporaryDirectory()
++        self.addCleanup(tmp.cleanup)
++        self.root = Path(tmp.name)
++        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
++        self.source = self.put("src/main/java/compiler/parser/Parser.java",
++                               "package compiler.parser;\npublic class Parser {}\n")
++        self.put("src/test/java/unit/parser/ParserTest.java",
++                 "package unit.parser;\nimport compiler.parser.Parser;\nclass ParserTest {}\n")
++        (self.root / "doc/modules").mkdir(parents=True)
++
++    def put(self, path, value):
++        dest = self.root / path
++        dest.parent.mkdir(parents=True, exist_ok=True)
++        dest.write_text(value, encoding="utf-8")
++        return dest
++
++    def build(self, *, older=None):
++        if older is not None:
++            self.put("doc/modules/parser.md", older)
++        write_module_evidence(self.root, ["parser"])
++        return build_rebuild(self.root, "parser")
++
++    def test_fresh_source_first_candidate_is_evidence_validated(self):
++        self.build()
++        report = audit_module(self.root, "parser")
++        self.assertEqual(report["status"], "EVIDENCE_VALIDATED", report["findings"])
++        self.assertTrue(all(item["passed"] for item in report["checks"]))
++        self.assertFalse((self.root / "doc/modules/parser.md").exists())
++        self.assertIn("not prove semantic", report["limitations"][0])
++
++    def test_old_sections_are_review_not_accepted_as_evidence(self):
++        old = "# Parser Module\n\n## Imaginary Coverage\n\n87% covered; 82 tokens.\n"
++        self.build(older=old)
++        report = write_audit(self.root, "parser")
++        self.assertEqual(report["status"], "REVIEW_REQUIRED")
++        self.assertIn("Imaginary Coverage", report["possibly_lost_sections"])
++        self.assertEqual((self.root / "doc/modules/parser.md").read_text(), old)
++        self.assertNotIn("87%", (self.root / "output/document_drafts/parser.md").read_text())
++        self.assertEqual(json.loads((self.root / "output/document_audits/parser.json").read_text()), report)
++
++    def test_unresolved_request_is_not_silently_fulfilled(self):
++        self.build()
++        request = register_requests(self.root, [{"type": "METRIC_REQUEST", "module": "parser",
++            "subject": "grammar_production_count", "requested_by": "doc-writer",
++            "purpose": "Count grammar rules", "source_files": ["src/main/java/compiler/parser/Parser.java"],
++            "priority": "NORMAL"}])[0]
++        transition_request(self.root, request["id"], "DEFERRED", "No supported scanner")
++        build_rebuild(self.root, "parser")
++        report = audit_module(self.root, "parser")
++        self.assertEqual(report["status"], "REVIEW_REQUIRED", report["findings"])
++        self.assertEqual(report["unresolved_requests"][0]["subject"], "grammar_production_count")
++
++    def test_added_unverified_metric_cannot_pass_audit(self):
++        self.build()
++        draft = self.root / "output/document_drafts/parser.md"
++        draft.write_text(draft.read_text() + "\n87% coverage and 141 non-terminals.\n")
++        report = audit_module(self.root, "parser")
++        self.assertEqual(report["status"], "BLOCKED")
++        self.assertIn("draft_mismatch", [f["code"] for f in report["findings"]])
++
++    def test_a_git_applicable_but_different_patch_is_blocked(self):
++        self.build(older="# Parser Module\n")
++        patch = self.root / "output/proposed_patches/docs_rebuild_parser.patch"
++        patch.write_text(patch.read_text().replace("Source Scope", "Source Evidence"))
++        self.assertEqual(audit_module(self.root, "parser")["status"], "BLOCKED")
++
++    def test_stale_source_is_blocked_even_with_unchanged_document(self):
++        self.build()
++        self.source.write_text(self.source.read_text() + "// new change\n")
++        report = audit_module(self.root, "parser")
++        self.assertEqual(report["status"], "BLOCKED")
++        self.assertIn("source_snapshot", [f["code"] for f in report["findings"]])
++
++    def test_tampered_comparison_report_is_blocked(self):
++        self.build()
++        report = self.root / "output/document_drafts/parser.comparison.json"
++        obj = json.loads(report.read_text())
++        obj["source_first"] = False
++        report.write_text(json.dumps(obj))
++        audit = audit_module(self.root, "parser")
++        self.assertEqual(audit["status"], "BLOCKED")
++        self.assertIn("review_mismatch", [f["code"] for f in audit["findings"]])
++
++    def test_blocked_audit_writes_only_inside_output(self):
++        self.build()
++        protected = self.root / "doc/modules/parser.md"
++        (self.root / "output/document_audits").symlink_to(protected.parent,
++                                                        target_is_directory=True)
++        with self.assertRaisesRegex(ValueError, "Unsafe output symlink"):
++            write_audit(self.root, "parser")
++        self.assertFalse(protected.exists())
++
++
++if __name__ == "__main__":
++    unittest.main()

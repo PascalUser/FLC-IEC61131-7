@@ -36,6 +36,8 @@ from typing import Dict, List, Optional, Sequence, Set
 from scripts.provider_errors import classify_provider_failure
 from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_repair import repair_agent_turn
+from scripts.evidence_requests import normalize_request, register_requests
+from scripts.audit_module_documentation import audit_module
 from scripts.opencode_sessions import (
     CONTINUE_PROMPT, SessionStore, extract_json_event_errors, parse_json_events,
     repository_digest,
@@ -60,6 +62,8 @@ def clean_terminal_output(value: str) -> str:
 
 
 # Current refactored compiler.* modules plus the test simulation harness.
+SOURCE_FIRST_MODULES = frozenset({"compiler", "lexer", "parser", "ast", "generator", "repository"})
+
 DEFAULT_MODULES: Sequence[str] = (
     "compiler",
     "lexer",
@@ -77,14 +81,16 @@ class StepState(str, Enum):
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
     SKIPPED = "SKIPPED"
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"
 
 
 ALLOWED_TRANSITIONS: Dict[StepState, Set[StepState]] = {
     StepState.PENDING: {StepState.RUNNING, StepState.SKIPPED},
-    StepState.RUNNING: {StepState.SUCCEEDED, StepState.FAILED, StepState.SKIPPED},
+    StepState.RUNNING: {StepState.SUCCEEDED, StepState.FAILED, StepState.SKIPPED, StepState.REVIEW_REQUIRED},
     StepState.SUCCEEDED: set(),
     StepState.FAILED: set(),
     StepState.SKIPPED: set(),
+    StepState.REVIEW_REQUIRED: set(),
 }
 
 
@@ -117,8 +123,11 @@ class StepRecord:
     agent_outcome: Optional[str] = None
     inspected_sources: List[str] = field(default_factory=list)
     evidence: List[dict] = field(default_factory=list)
+    evidence_request_ids: List[str] = field(default_factory=list)
     opencode_session_id: Optional[str] = None
     resumed_session: bool = False
+
+    document_audit_status: Optional[str] = None
 
     def transition_to(
         self,
@@ -136,7 +145,8 @@ class StepRecord:
         now = utc_now_iso()
         if new_state == StepState.RUNNING:
             self.started_at = now
-        elif new_state in {StepState.SUCCEEDED, StepState.FAILED, StepState.SKIPPED}:
+        elif new_state in {StepState.SUCCEEDED, StepState.FAILED, StepState.SKIPPED,
+                           StepState.REVIEW_REQUIRED}:
             if self.started_at is None:
                 self.started_at = now
             self.finished_at = now
@@ -193,7 +203,12 @@ def build_pipeline(
     modules: Sequence[str],
     opencode_mode: str = "slash",
     include_legacy_stats: bool = False,
+    source_first_docs: bool = False,
 ) -> List[StepSpec]:
+    if source_first_docs:
+        unsupported = sorted(set(modules) - SOURCE_FIRST_MODULES)
+        if unsupported:
+            raise ValueError("Unsupported source-first modules: " + ", ".join(unsupported))
     steps: List[StepSpec] = [
         StepSpec(
             step_id="general_statistics",
@@ -239,6 +254,13 @@ def build_pipeline(
         clean_pkg = pkg.strip()
         if not clean_pkg:
             continue
+        if source_first_docs:
+            steps.append(StepSpec(
+                step_id=f"module_evidence_{clean_pkg}",
+                description=f"Extract source-only module evidence for {clean_pkg}",
+                command=["python3", "scripts/extract_module_evidence.py", "--modules", clean_pkg],
+                kind="script", blocking=True,
+            ))
         steps.append(
             StepSpec(
                 step_id=f"docs_update_{clean_pkg}",
@@ -250,6 +272,20 @@ def build_pipeline(
                 opencode_args=[clean_pkg],
             )
         )
+        if source_first_docs:
+            steps.append(StepSpec(
+                step_id=f"docs_source_first_{clean_pkg}",
+                description=f"Resolve requests, rebuild and independently audit {clean_pkg}",
+                command=["python3", "scripts/source_first_workflow.py", "--module", clean_pkg],
+                kind="source_first", blocking=True,
+            ))
+
+        if source_first_docs:
+            steps.append(StepSpec(
+                step_id=f"docs_audit_{clean_pkg}",
+                description=f"Independently audit source-first documentation for {clean_pkg}",
+                command=["audit_module", clean_pkg], kind="audit", blocking=True,
+            ))
 
     steps.extend(
         [
@@ -346,7 +382,8 @@ def build_pipeline(
 FUNCTIONAL_AREAS = {
     "statistics": ("general_statistics",),
     "diagrams": ("generate_diagrams",),
-    "technical_documentation": ("documentation_inventory", "harness_documentation", "docs_update_"),
+    "technical_documentation": ("documentation_inventory", "harness_documentation",
+                                "docs_update_", "module_evidence_", "docs_source_first_"),
     "readme": ("readme_update",),
     "thesis": ("thesis_update",),
     "javadocs_and_parser_actions": ("javadoc_inventory", "javadoc_audit", "javadoc_fix", "parser_actions_audit"),
@@ -367,6 +404,8 @@ def functional_coverage(records: Sequence[StepRecord]) -> dict:
             status = "NOT_CONFIGURED"
         elif any(rec.state == StepState.FAILED for rec in matched):
             status = "FAILED"
+        elif any(rec.state == StepState.REVIEW_REQUIRED for rec in matched):
+            status = "REVIEW_REQUIRED"
         elif all(rec.state == StepState.SUCCEEDED for rec in matched):
             status = "EXECUTED"
         else:
@@ -395,7 +434,7 @@ PATCH_METADATA_FIELDS = (
 )
 
 
-def validate_agent_output(output_text: str, repo_root: Path) -> dict:
+def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
     """Validate an agent's explicit result and return its evidence and patch.
 
     This checks structural evidence, not the truth of natural-language claims.
@@ -422,10 +461,16 @@ def validate_agent_output(output_text: str, repo_root: Path) -> dict:
         if outcome != "PATCH_PROPOSED" or patch:
             raise ValueError("structured edits require PATCH_PROPOSED and no raw diff")
         patch = build_patch_from_edits(edits, repo_root)
+    proposed_requests = report.get("evidence_requests", [])
+    if (not isinstance(proposed_requests, list) or len(proposed_requests) > 100 or
+            (outcome == "BLOCKED" and proposed_requests)):
+        raise ValueError("evidence_requests must be a bounded list on a non-BLOCKED outcome")
+    for proposal in proposed_requests:
+        normalize_request(repo_root, proposal)  # Verify without registration or side effects.
     if outcome == "BLOCKED":
         if patch:
             raise ValueError("BLOCKED result cannot include a patch")
-        return {"outcome": outcome, "reason": report["reason"], "inspected_sources": [], "evidence": [], "patch": None}
+        return {"outcome": outcome, "reason": report["reason"], "inspected_sources": [], "evidence": [], "patch": None, "evidence_requests": []}
 
     paths = report.get("inspected_sources")
     evidence = report.get("evidence")
@@ -442,6 +487,9 @@ def validate_agent_output(output_text: str, repo_root: Path) -> dict:
         if not isinstance(item, dict) or item.get("path") not in paths or not isinstance(item.get("detail"), str) or not item["detail"].strip():
             raise ValueError("each evidence entry needs an inspected path and explanation")
 
+    for proposal in proposed_requests:
+        if any(source not in paths for source in proposal["source_files"]):
+            raise ValueError("Evidence request sources must be among inspected_sources")
     if edits is not None:
         for edit in edits:
             if edit["path"] not in paths:
@@ -466,7 +514,34 @@ def validate_agent_output(output_text: str, repo_root: Path) -> dict:
             raise ValueError("proposed patch does not apply: " +
                              (result.stderr or result.stdout).strip()[:400])
     return {"outcome": outcome, "reason": report["reason"],
-            "inspected_sources": paths, "evidence": evidence, "patch": patch}
+            "inspected_sources": paths, "evidence": evidence, "patch": patch,
+            "evidence_requests": proposed_requests}
+
+
+def validate_agent_output(output_text: str, repo_root: Path) -> dict:
+    """Check the legacy contract and validate all requests before writing a registry."""
+    validated = _validate_agent_output_legacy(output_text, repo_root)
+    lines = [line[len(AGENT_RESULT_PREFIX):].strip() for line in output_text.splitlines()
+             if line.startswith(AGENT_RESULT_PREFIX)]
+    if len(lines) != 1:
+        raise ValueError("expected exactly one HARNESS_RESULT_JSON line")
+    report = json.loads(lines[0])
+    requests = report.get("evidence_requests", [])
+    if not isinstance(requests, list) or len(requests) > 100:
+        raise ValueError("evidence_requests must be a list of at most 100 requests")
+    if validated["outcome"] == "BLOCKED" and requests:
+        raise ValueError("BLOCKED result cannot include evidence requests")
+    inspected = set(validated.get("inspected_sources", []))
+    for request in requests:
+        try:
+            normalized = normalize_request(repo_root, request)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise ValueError("Invalid evidence request: " + str(exc)) from exc
+        if not set(normalized["source_files"]).issubset(inspected):
+            raise ValueError("Evidence request sources must be inspected_sources")
+    validated["evidence_requests"] = requests
+    return validated
+
 
 
 def load_previous_succeeded(state_file: Path) -> Dict[str, StepRecord]:
@@ -496,6 +571,7 @@ def load_previous_succeeded(state_file: Path) -> Dict[str, StepRecord]:
                 agent_outcome=item.get("agent_outcome"),
                 inspected_sources=list(item.get("inspected_sources") or []),
                 evidence=list(item.get("evidence") or []),
+                evidence_request_ids=list(item.get("evidence_request_ids") or []),
                 opencode_session_id=item.get("opencode_session_id"),
                 resumed_session=bool(item.get("resumed_session", False)),
             )
@@ -523,7 +599,9 @@ def persist_manifest(
         "opencode_available": opencode_available,
         "summary": counts,
         "functional_coverage": functional_coverage(records),
-        "review_required": any(rec.agent_outcome == "PATCH_PROPOSED" for rec in records),
+        "review_required": any(rec.agent_outcome == "PATCH_PROPOSED" or
+                               rec.state == StepState.REVIEW_REQUIRED or
+                               rec.proposed_patch_file for rec in records),
         "steps": [
             {
                 **asdict(rec),
@@ -533,6 +611,69 @@ def persist_manifest(
         ],
     }
     state_file.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def run_source_first_audit(spec: StepSpec, rec: StepRecord) -> None:
+    """Run an independent source audit. No proposed patch is applied here."""
+    from scripts.evidence_requests import list_requests
+    module = spec.step_id.removeprefix("docs_audit_")
+    rec.transition_to(StepState.RUNNING)
+    started = time.monotonic()
+    try:
+        result = audit_module(ROOT, module)
+        if not isinstance(result, dict):
+            raise ValueError("0046 auditor must return a JSON dict")
+        status = next((result[k] for k in ("status", "outcome", "audit_status", "state")
+                       if result.get(k) is not None), None)
+        if status not in {"EVIDENCE_VALIDATED", "REVIEW_REQUIRED", "BLOCKED"}:
+            raise ValueError("Unknown independent documentation audit status: " + repr(status))
+        report_name = next((result[k] for k in ("audit_path", "report_path", "audit_file")
+                            if result.get(k)), None)
+        if report_name is not None:
+            if not isinstance(report_name, (str, Path)):
+                raise ValueError("Invalid independent audit report path")
+            candidate = ROOT / report_name
+            if candidate.is_symlink():
+                raise ValueError("Unsafe independent audit report symlink")
+            path = candidate.resolve()
+            out = (ROOT / "output").resolve()
+            if not path.is_relative_to(out) or not path.is_file():
+                raise ValueError("Independent audit report missing or outside output/")
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(saved, dict):
+                raise ValueError("Stored audit is not a dictionary")
+            saved_status = next((saved[k] for k in ("status", "outcome", "audit_status", "state")
+                                 if saved.get(k) is not None), None)
+            if saved_status != status:
+                raise ValueError("Independent audit disagrees with stored audit status")
+            for key in saved.keys() & result.keys():
+                if key not in {"audit_path", "report_path", "audit_file"} and saved[key] != result[key]:
+                    raise ValueError("Independent audit disagrees with stored audit: " + key)
+        comparison = ROOT / "output/document_drafts" / (module + ".comparison.json")
+        if comparison.is_symlink():
+            raise ValueError("Unsafe document comparison symlink")
+        lost = []
+        if comparison.is_file():
+            lost = json.loads(comparison.read_text(encoding="utf-8")).get("possibly_lost_sections", [])
+        pending = any(req.get("module") == module and req.get("status") != "FULFILLED"
+                      for req in list_requests(ROOT))
+        if status == "EVIDENCE_VALIDATED" and (lost or pending):
+            status = "REVIEW_REQUIRED"
+        rec.document_audit_status = status
+        if status == "BLOCKED":
+            rec.transition_to(StepState.FAILED, reason="document-evidence-blocked",
+                              returncode=1, duration_sec=time.monotonic()-started)
+        elif status == "REVIEW_REQUIRED":
+            rec.transition_to(StepState.REVIEW_REQUIRED, reason="pending-evidence-review",
+                              returncode=0, duration_sec=time.monotonic()-started)
+        else:
+            rec.transition_to(StepState.SUCCEEDED, reason="evidence-validated",
+                              returncode=0, duration_sec=time.monotonic()-started)
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        rec.document_audit_status = "BLOCKED"
+        rec.transition_to(StepState.FAILED, reason="document-audit-error: " + str(exc),
+                          returncode=1, duration_sec=time.monotonic()-started)
+    print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
 
 
 def execute_step(
@@ -546,6 +687,9 @@ def execute_step(
     model_override: Optional[str] = None,
     repair_invalid_result: bool = False,
 ) -> None:
+    if spec.kind == "audit":
+        run_source_first_audit(spec, rec)
+        return
     command = list(spec.command)
     snapshot = None
     if spec.kind == "opencode":
@@ -672,12 +816,49 @@ def execute_step(
                               returncode=1, duration_sec=elapsed)
             print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
             return
+        if agent_result.get("evidence_requests", []):
+            try:
+                registered = register_requests(ROOT, agent_result["evidence_requests"])
+            except (ValueError, OSError) as exc:
+                rec.transition_to(StepState.FAILED,
+                                  reason=f"evidence-request-rejected: {exc}",
+                                  returncode=1, duration_sec=elapsed)
+                print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
+                return
+            rec.evidence_request_ids = [item["id"] for item in registered]
+            print(f"  -> Registered {len(registered)} source-bound evidence requests")
         if rec.agent_outcome == "PATCH_PROPOSED":
             patches_dir.mkdir(parents=True, exist_ok=True)
             patch_path = patches_dir / f"{spec.step_id}.patch"
             patch_path.write_text(agent_result["patch"], encoding="utf-8")
             rec.proposed_patch_file = str(patch_path.relative_to(ROOT))
             print(f"  -> Validated proposed patch: {rec.proposed_patch_file}")
+
+    if proc.returncode == 0 and spec.kind == "source_first":
+        module = spec.step_id.removeprefix("docs_source_first_")
+        try:
+            # A successful subprocess alone cannot certify the candidate.
+            audit_path = ROOT / "output/document_audits" / (module + ".json")
+            stored = json.loads(audit_path.read_text(encoding="utf-8"))
+            checked = audit_module(ROOT, module)
+            if stored != checked or checked["status"] == "BLOCKED":
+                raise ValueError("Document audit is blocked or inconsistent")
+            patch_path = ROOT / "output/proposed_patches" / ("docs_rebuild_" + module + ".patch")
+            if patch_path.is_file() and patch_path.stat().st_size:
+                rec.proposed_patch_file = str(patch_path.relative_to(ROOT))
+            if checked["status"] == "REVIEW_REQUIRED":
+                rec.transition_to(StepState.REVIEW_REQUIRED,
+                                  reason="source-first:unresolved-evidence-or-section-review",
+                                  returncode=0, duration_sec=elapsed)
+                print(f"[{StepState.REVIEW_REQUIRED.value}] {spec.step_id}: "
+                      "see output/document_audits/" + module + ".json")
+                return
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            rec.transition_to(StepState.FAILED,
+                              reason=f"source-first-audit-invalid: {str(exc)[:240]}",
+                              returncode=1, duration_sec=elapsed)
+            print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
+            return
 
     if proc.returncode == 0:
         rec.transition_to(
@@ -784,6 +965,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Spend at most one extra model call to repair an invalid response; requires --resume-agent-sessions.",
     )
     parser.add_argument(
+        "--source-first-docs",
+        action="store_true",
+        help="Opt in to module evidence, request resolution, reconstruction and independent audit (0042–0047).",
+    )
+    parser.add_argument(
         "--state-file",
         type=Path,
         default=DEFAULT_STATE_FILE,
@@ -805,10 +991,18 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     modules = [m.strip() for m in args.modules.split(",") if m.strip()]
+    if args.source_first_docs:
+        supported = {"lexer", "parser", "ast", "generator", "repository"}
+        unsupported = sorted(set(modules) - supported)
+        if unsupported:
+            print("ERROR: --source-first-docs currently supports production modules only: "
+                  + ", ".join(unsupported), file=sys.stderr)
+            return 2
     specs = build_pipeline(
         modules=modules,
         opencode_mode=args.opencode_mode,
         include_legacy_stats=args.include_legacy_stats and not args.skip_legacy_stats,
+        source_first_docs=args.source_first_docs,
     )
 
     if args.list_steps:
@@ -838,7 +1032,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     records: List[StepRecord] = []
     for spec in specs:
-        previous = resumed_map.get(spec.step_id)
+        # Always recheck source-first evidence and drafts even with --resume.
+        # A previous command match does not establish current source integrity.
+        rerun_source_first = args.source_first_docs and (
+            spec.kind in {"source_first", "opencode"} or
+            spec.step_id.startswith("module_evidence_"))
+        previous = None if rerun_source_first else resumed_map.get(spec.step_id)
         # A command change invalidates the previous step result.
         # This does not yet detect source or tool-version changes.
         if (previous is not None and previous.command == spec.command
@@ -892,7 +1091,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # A proposed chapter or source-document change has NOT been applied.
         # Never compile the old chapters and imply the new proposal is included.
         if spec.step_id == "build_thesis" and any(
-            item.agent_outcome == "PATCH_PROPOSED" for item in records
+            item.agent_outcome == "PATCH_PROPOSED" or
+            item.state == StepState.REVIEW_REQUIRED or
+            item.proposed_patch_file for item in records
         ):
             rec.transition_to(StepState.SKIPPED, reason="pending-human-approval")
             persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
@@ -945,7 +1146,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print("Functional coverage (execution only, not content quality):")
     for area, item in functional_coverage(records).items():
         print(f"  - {area:<28} {item['status']}")
-    if any(r.agent_outcome == "PATCH_PROPOSED" for r in records):
+    if any(r.agent_outcome == "PATCH_PROPOSED" or
+           r.state == StepState.REVIEW_REQUIRED or r.proposed_patch_file
+           for r in records):
         print("REVIEW REQUIRED: proposed patches have not been applied or committed")
 
     any_failed = any(r.state == StepState.FAILED for r in records)
