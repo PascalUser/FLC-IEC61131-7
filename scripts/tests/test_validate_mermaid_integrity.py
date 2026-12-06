@@ -53,8 +53,10 @@ class MermaidIntegrityTests(unittest.TestCase):
         self.path.write_text(self.diagrams['example']())
         received = []
         with patch('validate_mermaid_integrity._render_mermaid', return_value='Parse error'):
-            result = inspect_diagrams(self.root, self.diagrams, cli='mmdc', chrome='chrome',
-                                      on_result=lambda *row: received.append(row))
+            result = inspect_diagrams(
+                self.root, self.diagrams, cli='mmdc', chrome='chrome',
+                on_result=lambda name, status, detail: received.append((name, status, detail)),
+            )
         self.assertEqual(received, [('example', 'INVALID', 'Parse error')])
         self.assertEqual(result, received)
 
@@ -62,8 +64,10 @@ class MermaidIntegrityTests(unittest.TestCase):
         self.path.write_text(self.diagrams['example']())
         received = []
         with patch('validate_mermaid_integrity._render_mermaid', return_value=None):
-            result = inspect_diagrams(self.root, self.diagrams, cli='mmdc', chrome='chrome',
-                                      on_result=lambda *row: received.append(row))
+            result = inspect_diagrams(
+                self.root, self.diagrams, cli='mmdc', chrome='chrome',
+                on_result=lambda name, status, detail: received.append((name, status, detail)),
+            )
         self.assertEqual(received, [('example', 'OK', '')])
         self.assertEqual(result, received)
 

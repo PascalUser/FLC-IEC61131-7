@@ -75,7 +75,8 @@ class HarnessEndToEndTests(unittest.TestCase):
                                "changes", "risks", "validation", "dependencies",
                            )}) + diff
 
-    def result(self, outcome="NO_CHANGES", source="src/main/java/compiler/parser/Parser.y",
+    @staticmethod
+    def result(outcome="NO_CHANGES", source="src/main/java/compiler/parser/Parser.y",
                metadata=None):
         report = {
             "outcome": outcome,

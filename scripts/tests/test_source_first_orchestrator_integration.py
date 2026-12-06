@@ -27,7 +27,8 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         self.file.write_text('%language "Java"\n%token RULE\n', encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
 
-    def proposal(self, *, sources=None):
+    @staticmethod
+    def proposal(*, sources=None):
         return {
             "type": "METRIC_REQUEST", "module": "parser",
             "subject": "grammar_production_count", "requested_by": "doc-writer",
@@ -36,7 +37,8 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
             "priority": "NORMAL",
         }
 
-    def answer(self, **extra):
+    @staticmethod
+    def answer(**extra):
         payload = {
             "outcome": "NO_CHANGES", "reason": "Inspected grammar and requested evidence",
             "inspected_sources": ["src/main/java/compiler/parser/Parser.y"],

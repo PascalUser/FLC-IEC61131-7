@@ -9,20 +9,23 @@ import generate_diagrams as diagrams
 
 
 class SimulationPackageDiagramTests(unittest.TestCase):
-    def inventory(self, edges, include_simulation=True):
+    @staticmethod
+    def inventory(edges, include_simulation=True):
         packages = [{"scope": "production", "name": "compiler.generator"},
                     {"scope": "production", "name": "compiler.generator.evaluation"}]
         if include_simulation:
             packages.append({"scope": "test", "name": "utils.simulation"})
         return {"packages": packages, "dependencies": edges}
 
-    def edge(self, source_scope="test", source="utils.simulation",
+    @staticmethod
+    def edge(source_scope="test", source="utils.simulation",
              target_scope="production", target="compiler.generator"):
         return {"from_scope": source_scope, "from_package": source,
                 "to_scope": target_scope, "to_package": target,
                 "evidence_files": ["src/test/java/utils/simulation/Simulation.java"]}
 
-    def render(self, inventory):
+    @staticmethod
+    def render(inventory):
         with patch.object(diagrams, "build_inventory", return_value=inventory) as extract:
             result = diagrams.generate_simulation_package_flowchart()
         extract.assert_called_once_with(diagrams.ROOT)

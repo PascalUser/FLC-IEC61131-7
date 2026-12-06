@@ -24,7 +24,7 @@ class AgentRepairTests(unittest.TestCase):
                 {"type": "text", "sessionID": sid, "part": {"text": report}},
             ]
             calls = []
-            def fake_run(command, **kwargs):
+            def fake_run(command):
                 calls.append(command)
                 return subprocess.CompletedProcess(command, 0,
                     stdout="\n".join(json.dumps(e) for e in events), stderr="")

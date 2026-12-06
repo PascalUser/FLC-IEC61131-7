@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.evidence_requests import register_requests, read_request, transition_request
-from scripts.resolve_evidence_requests import process_request, resolve_all
+from scripts.evidence_requests import register_requests, transition_request
+from scripts.resolve_evidence_requests import process_request
 
 
 class RequestResolverTests(unittest.TestCase):

@@ -64,7 +64,7 @@ class HarnessFunctionalPipelineTests(unittest.TestCase):
     def test_unapproved_proposal_prevents_thesis_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp) / "run.json"
-            def fake_step(spec, rec, **kwargs):
+            def fake_step(spec, rec):
                 rec.transition_to(StepState.RUNNING)
                 if spec.step_id == "thesis_update":
                     rec.agent_outcome = "PATCH_PROPOSED"

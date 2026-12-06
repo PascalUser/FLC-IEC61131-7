@@ -19,7 +19,8 @@ class AgentOutputContractTests(unittest.TestCase):
         (self.root / "sample.txt").write_text("before\n", encoding="utf-8")
         subprocess.run(["git", "add", "sample.txt"], cwd=self.root, check=True)
 
-    def report(self, outcome="NO_CHANGES", **extra):
+    @staticmethod
+    def report(outcome="NO_CHANGES", **extra):
         data = {
             "outcome": outcome,
             "reason": "Observed checked source",
@@ -45,12 +46,14 @@ class AgentOutputContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot include"):
             validate_agent_output(self.report() + self.valid_patch(), self.root)
 
-    def valid_patch(self):
+    @staticmethod
+    def valid_patch():
         return ("diff --git a/sample.txt b/sample.txt\n"
                 "--- a/sample.txt\n+++ b/sample.txt\n"
                 "@@ -1 +1 @@\n-before\n+after\n")
 
-    def metadata(self):
+    @staticmethod
+    def metadata():
         return {key: "verified" for key in (
             "id", "objective", "motivation", "scope", "changes",
             "risks", "validation", "dependencies",

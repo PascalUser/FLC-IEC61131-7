@@ -15,8 +15,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.opencode_sessions import (  # noqa: E402
-    SessionStore, parse_json_events, repository_digest, task_digest,
-)
+    SessionStore, parse_json_events, repository_digest, )
 from run_all_agents import StepRecord, StepSpec, StepState, execute_step  # noqa: E402
 
 
@@ -133,6 +132,7 @@ class AgentSessionHandoffTests(unittest.TestCase):
             check.assert_called_once_with("HARNESS_RESULT_JSON: {}\n", root)
             self.assertIn("COMPLETED", (root / "output/agent_sessions/docs_update_parser.json").read_text())
 
+    # noinspection PyDeprecation
     @unittest.skipUnless(shutil.which("node"), "Node.js unavailable")
     def test_model_specific_request_slots(self):
         with tempfile.TemporaryDirectory() as tmp:

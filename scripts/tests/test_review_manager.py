@@ -499,19 +499,26 @@ class ReviewManagerTests(unittest.TestCase):
         def call(path, value=None, valid=True):
             headers = {'Origin': base, 'X-Review-Token': server.token if valid else 'bad',
                        'Content-Type': 'application/json'}
-            request = urllib.request.Request(base + path,
-                        data=json.dumps(value).encode() if value is not None else None,
-                        headers=headers)
-            with urllib.request.urlopen(request, timeout=10) as response:
+            req = urllib.request.Request(
+                base + path,
+                data=json.dumps(value).encode() if value is not None else None,
+                headers=headers,
+                )
+            with urllib.request.urlopen(req, timeout=10) as response:
                 return response.read()
+
+        def assert_http_error(expected_code: int, path: str, value=None, valid: bool = True) -> None:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                call(path, value, valid)
+            err = ctx.exception
+            assert isinstance(err, urllib.error.HTTPError)
+            self.assertEqual(err.code, expected_code)
 
         self.assertIn(b'Harness Review', call('/'))
         self.put('doc/assets/rendered_diagrams/diagram.png', '').write_bytes(b'\x89PNG\r\n\x1a\n')
         self.assertEqual(json.loads(call('/api/asset?name=doc/assets/rendered_diagrams/diagram.png'))['status'],
                          'DERIVED_IMAGE')
-        with self.assertRaises(urllib.error.HTTPError) as exc:
-            call('/api/asset?name=../.env')
-        self.assertEqual(exc.exception.code, 400)
+        assert_http_error(400, '/api/asset?name=../.env')
         self.put('output/document_drafts/parser.md', '# Read-only draft\n')
         self.assertEqual(json.loads(call('/api/evidence?module=parser&name=draft'))['content'], '# Read-only draft\n')
         self.assertEqual(json.loads(call('/api/items?module=parser'))['history'], [])
@@ -520,47 +527,34 @@ class ReviewManagerTests(unittest.TestCase):
                  _unified_patch(Path('doc/modules/parser.md'), old, '# Parser\nReviewed.\n'))
         item = next(i for i in json.loads(call('/api/items?module=parser'))['items'] if i['kind'] == 'agent')
         key = item['id']
-        with self.assertRaises(urllib.error.HTTPError) as exc:
-            call('/api/open', {'module':'parser', 'id':key}, False)
-        self.assertEqual(exc.exception.code, 403)
-        call('/api/open', {'module':'parser','id':key})
-        call('/api/edit', {'id':key,'content':'# Parser\nReviewed.\n','purpose':'','subject':None})
-        call('/api/decide', {'id':key,'decision':'APPROVED','reason':'Reviewed','attest':True})
+        assert_http_error(403, '/api/open', {'module': 'parser', 'id': key}, False)
+        call('/api/open', {'module': 'parser', 'id': key})
+        call('/api/edit', {'id': key, 'content': '# Parser\nReviewed.\n', 'purpose': '', 'subject': None})
+        call('/api/decide', {'id': key, 'decision': 'APPROVED', 'reason': 'Reviewed', 'attest': True})
         self.assertIn('Historical section', self.doc.read_text())
-        call('/api/publish', {'id':key,'confirm':True})
+        call('/api/publish', {'id': key, 'confirm': True})
         self.assertEqual(self.doc.read_text(), '# Parser\nReviewed.\n')
         history = json.loads(call('/api/items?module=parser'))['history']
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0]['status'], 'APPLIED')
-        saved = json.loads(call('/api/history?module=parser&id='+key+'&version='+history[0]['version']))
+        saved = json.loads(call('/api/history?module=parser&id=' + key + '&version=' + history[0]['version']))
         self.assertEqual(saved['content'], '# Parser\nReviewed.\n')
-        with self.assertRaises(urllib.error.HTTPError) as exc:
-            call('/api/reset', {'confirmation':'RESET'}, False)
-        self.assertEqual(exc.exception.code, 403)
-        with self.assertRaises(urllib.error.HTTPError) as exc:
-            call('/api/reset', {'confirmation':'wrong'})
-        self.assertEqual(exc.exception.code, 400)
+        assert_http_error(403, '/api/reset', {'confirmation': 'RESET'}, False)
+        assert_http_error(400, '/api/reset', {'confirmation': 'wrong'})
         with patch.object(server, 'running', return_value=True):
-            with self.assertRaises(urllib.error.HTTPError) as exc:
-                call('/api/reset', {'confirmation':'RESET'})
-            self.assertEqual(exc.exception.code, 400)
+            assert_http_error(400, '/api/reset', {'confirmation': 'RESET'})
         file = self.put('doc/diagrams/existing.mmd', 'flowchart LR\nA --> B\n')
         row = self.open('diagram')
         row = self.rendered(rm.edit(self.root, row['id'], row['content'], 'Architecture', None))
-        request = {'id':row['id'], 'reason':'Reviewed', 'attest':True, 'confirm':True}
-        with self.assertRaises(urllib.error.HTTPError) as exc:
-            call('/api/register_approval', {**request, 'confirm':False})
-        self.assertEqual(exc.exception.code, 400)
-        with self.assertRaises(urllib.error.HTTPError) as exc:
-            call('/api/register_approval', request, False)
-        self.assertEqual(exc.exception.code, 403)
-        self.assertEqual(json.loads(call('/api/register_approval', request))['status'], 'APPLIED')
+        payload = {'id': row['id'], 'reason': 'Reviewed', 'attest': True, 'confirm': True}
+        assert_http_error(400, '/api/register_approval', {**payload, 'confirm': False})
+        assert_http_error(403, '/api/register_approval', payload, False)
+        self.assertEqual(json.loads(call('/api/register_approval', payload))['status'], 'APPLIED')
         self.assertEqual(file.read_text(), 'flowchart LR\nA --> B\n')
-        archive = json.loads(call('/api/reset', {'confirmation':'RESET'}))['archive']
+        archive = json.loads(call('/api/reset', {'confirmation': 'RESET'}))['archive']
         self.assertTrue((self.root / archive).is_dir())
         self.assertEqual(json.loads(call('/api/items?module=parser'))['history'], [])
         self.assertEqual(self.doc.read_text(), '# Parser\nReviewed.\n')
-
 
 if __name__ == '__main__':
     unittest.main()
