@@ -96,12 +96,12 @@ PPR_ORDER = ["pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "w
 
 def ppr_insert(style, element):
     """Insert a child into w:pPr respecting the element order required by the OOXML schema."""
-    pPr = style.element.get_or_add_pPr()
+    p_pr = style.element.get_or_add_pPr()
     local = element.tag.split("}")[1]
-    for old in pPr.findall(element.tag):
-        pPr.remove(old)
+    for old in p_pr.findall(element.tag):
+        p_pr.remove(old)
     successors = ["w:" + t for t in PPR_ORDER[PPR_ORDER.index(local) + 1:]]
-    pPr.insert_element_before(element, *successors)
+    p_pr.insert_element_before(element, *successors)
 
 
 def border(style, **sides):
@@ -123,32 +123,31 @@ def shade(style, fill):
 
 def add_field(paragraph, instr, size=10, color=GRAY, name=HEAD_FONT):
     def run():
-        r = paragraph.add_run()
-        r.font.size = Pt(size)
-        r.font.name = name
-        r.font.color.rgb = rgb(color)
-        return r
+        item = paragraph.add_run()
+        item.font.size = Pt(size)
+        item.font.name = name
+        item.font.color.rgb = rgb(color)
+        return item
     r = run()
-    c = OxmlElement("w:fldChar"); c.set(qn("w:fldCharType"), "begin"); r._r.append(c)
+    c = OxmlElement("w:fldChar"); c.set(qn("w:fldCharType"), "begin"); r.element.append(c)
     r = run()
     t = OxmlElement("w:instrText"); t.set(qn("xml:space"), "preserve"); t.text = " %s " % instr
-    r._r.append(t)
+    r.element.append(t)
     r = run()
-    c = OxmlElement("w:fldChar"); c.set(qn("w:fldCharType"), "separate"); r._r.append(c)
+    c = OxmlElement("w:fldChar"); c.set(qn("w:fldCharType"), "separate"); r.element.append(c)
     r = run(); r.text = "1"
     r = run()
-    c = OxmlElement("w:fldChar"); c.set(qn("w:fldCharType"), "end"); r._r.append(c)
-
+    c = OxmlElement("w:fldChar"); c.set(qn("w:fldCharType"), "end"); r.element.append(c)
 
 def main():
     with open("_base.docx", "wb") as fh:
         subprocess.run(["pandoc", "--print-default-data-file", "reference.docx"],
                        stdout=fh, check=True)
     doc = Document("_base.docx")
-    S = doc.styles
+    styles = doc.styles
     # pandoc names styles "Heading 1" (python-docx looks them up as "heading 1"), so index by real name
-    ST = {st.name: st for st in S}
-    styles_el = S.element
+    style_map = {st.name: st for st in styles}
+    styles_el = styles.element
 
     # ---------- default language ----------
     rpr_default = styles_el.find(qn("w:docDefaults")).find(qn("w:rPrDefault")).find(qn("w:rPr"))
@@ -159,32 +158,32 @@ def main():
     rpr_default.append(lang)
 
     # ---------- body text ----------
-    font(ST["Normal"], BODY_FONT, BODY_PT)
-    para(ST["Normal"], before=0, after=0)
+    font(style_map["Normal"], BODY_FONT, BODY_PT)
+    para(style_map["Normal"], before=0, after=0)
 
-    font(ST["Body Text"], BODY_FONT, BODY_PT)
-    para(ST["Body Text"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=LINE, first=INDENT_CM)
+    font(style_map["Body Text"], BODY_FONT, BODY_PT)
+    para(style_map["Body Text"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=LINE, first=INDENT_CM)
 
-    font(ST["First Paragraph"], BODY_FONT, BODY_PT)
-    para(ST["First Paragraph"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=LINE, first=0)
+    font(style_map["First Paragraph"], BODY_FONT, BODY_PT)
+    para(style_map["First Paragraph"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=LINE, first=0)
 
-    para(ST["Compact"], WD_ALIGN_PARAGRAPH.LEFT, before=0, after=2, line=1.15, first=0)
+    para(style_map["Compact"], WD_ALIGN_PARAGRAPH.LEFT, before=0, after=2, line=1.15, first=0)
 
     # ---------- title page ----------
-    font(ST["Title"], HEAD_FONT, 30, bold=True, color=ACCENT)
-    para(ST["Title"], WD_ALIGN_PARAGRAPH.CENTER, before=130, after=12, line=1.1, keep_next=True)
-    border(ST["Title"], bottom=(12, 12, ACCENT))
-    font(ST["Subtitle"], HEAD_FONT, 16, bold=False, italic=False, color=GRAY)
-    para(ST["Subtitle"], WD_ALIGN_PARAGRAPH.CENTER, before=12, after=100, line=1.2)
-    font(ST["Author"], BODY_FONT, 15, bold=False, color="000000")
-    para(ST["Author"], WD_ALIGN_PARAGRAPH.CENTER, before=0, after=6)
-    font(ST["Date"], BODY_FONT, 12, color=GRAY)
-    para(ST["Date"], WD_ALIGN_PARAGRAPH.CENTER, before=0, after=0)
+    font(style_map["Title"], HEAD_FONT, 30, bold=True, color=ACCENT)
+    para(style_map["Title"], WD_ALIGN_PARAGRAPH.CENTER, before=130, after=12, line=1.1, keep_next=True)
+    border(style_map["Title"], bottom=(12, 12, ACCENT))
+    font(style_map["Subtitle"], HEAD_FONT, 16, bold=False, italic=False, color=GRAY)
+    para(style_map["Subtitle"], WD_ALIGN_PARAGRAPH.CENTER, before=12, after=100, line=1.2)
+    font(style_map["Author"], BODY_FONT, 15, bold=False, color="000000")
+    para(style_map["Author"], WD_ALIGN_PARAGRAPH.CENTER, before=0, after=6)
+    font(style_map["Date"], BODY_FONT, 12, color=GRAY)
+    para(style_map["Date"], WD_ALIGN_PARAGRAPH.CENTER, before=0, after=0)
 
-    font(ST["Abstract Title"], HEAD_FONT, 14, bold=True, color=ACCENT)
-    para(ST["Abstract Title"], WD_ALIGN_PARAGRAPH.LEFT, before=12, after=6)
-    font(ST["Abstract"], BODY_FONT, 11)
-    para(ST["Abstract"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=1.15, left=1, right=1)
+    font(style_map["Abstract Title"], HEAD_FONT, 14, bold=True, color=ACCENT)
+    para(style_map["Abstract Title"], WD_ALIGN_PARAGRAPH.LEFT, before=12, after=6)
+    font(style_map["Abstract"], BODY_FONT, 11)
+    para(style_map["Abstract"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=1.15, left=1, right=1)
 
     # ---------- headings ----------
     heads = {
@@ -196,16 +195,16 @@ def main():
         6: dict(size=11, before=10, after=4, italic=True),
     }
     for n, h in heads.items():
-        st = ST["Heading %d" % n]
+        st = style_map["Heading %d" % n]
         font(st, HEAD_FONT, h["size"], bold=True, italic=h["italic"], color=ACCENT)
         para(st, WD_ALIGN_PARAGRAPH.LEFT, before=h["before"], after=h["after"], line=1.0,
              first=0, left=0, keep_next=True, keep_lines=True)
-    para(ST["Heading 1"], page_break=True)           # each chapter starts on a new page
-    border(ST["Heading 1"], bottom=(8, 6, ACCENT))   # thin rule under the title
+    para(style_map["Heading 1"], page_break=True)           # each chapter starts on a new page
+    border(style_map["Heading 1"], bottom=(8, 6, ACCENT))   # thin rule under the title
 
     # Table of contents heading (not a Heading style, so it doesn't list itself)
-    toc_h = ST["TOC Heading"]
-    toc_h.base_style = ST["Normal"]
+    toc_h = style_map["TOC Heading"]
+    toc_h.base_style = style_map["Normal"]
     font(toc_h, HEAD_FONT, 22, bold=True, color=ACCENT)
     para(toc_h, WD_ALIGN_PARAGRAPH.LEFT, before=0, after=18, line=1.0, first=0,
          keep_next=True, page_break=False)
@@ -213,7 +212,7 @@ def main():
 
     # Table of contents entry styles (Word uses them when updating the TOC field)
     def toc_style(level, left_twips, bold, size, before):
-        if any(s.style_id == "TOC%d" % level for s in S):
+        if any(s.style_id == "TOC%d" % level for s in styles):
             return
         styles_el.append(parse_xml(
             '<w:style %s w:type="paragraph" w:styleId="TOC%d">'
@@ -230,32 +229,32 @@ def main():
     toc_style(3, 567, False, 10, 0)
 
     # ---------- quotes, footnotes, bibliography ----------
-    bt = ST["Block Text"]
+    bt = style_map["Block Text"]
     font(bt, BODY_FONT, 11, italic=True)
     para(bt, WD_ALIGN_PARAGRAPH.JUSTIFY, before=6, after=10, line=1.15, first=0, left=1.25, right=1.0)
     border(bt, left=(18, 10, ACCENT))
 
-    ft = ST["Footnote Text"]
+    ft = style_map["Footnote Text"]
     font(ft, BODY_FONT, 10)
     para(ft, WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=2, line=1.0, first=0)
 
-    bib = ST["Bibliography"]
+    bib = style_map["Bibliography"]
     font(bib, BODY_FONT, 11)
     para(bib, WD_ALIGN_PARAGRAPH.LEFT, before=0, after=6, line=1.15, left=INDENT_CM, first=-INDENT_CM)
 
     # ---------- figures and tables ----------
-    para(ST["Figure"], WD_ALIGN_PARAGRAPH.CENTER, before=6, after=0, line=1.0, first=0)
-    para(ST["Captioned Figure"], WD_ALIGN_PARAGRAPH.CENTER, before=10, after=0, line=1.0,
+    para(style_map["Figure"], WD_ALIGN_PARAGRAPH.CENTER, before=6, after=0, line=1.0, first=0)
+    para(style_map["Captioned Figure"], WD_ALIGN_PARAGRAPH.CENTER, before=10, after=0, line=1.0,
          first=0, keep_next=True)
-    font(ST["Caption"], HEAD_FONT, 10, bold=False, italic=False, color="404040")
-    para(ST["Image Caption"], WD_ALIGN_PARAGRAPH.CENTER, before=4, after=14, line=1.1, first=0, left=1, right=1)
-    font(ST["Image Caption"], HEAD_FONT, 10, italic=False, color="404040")
-    para(ST["Table Caption"], WD_ALIGN_PARAGRAPH.CENTER, before=12, after=4, line=1.1,
+    font(style_map["Caption"], HEAD_FONT, 10, bold=False, italic=False, color="404040")
+    para(style_map["Image Caption"], WD_ALIGN_PARAGRAPH.CENTER, before=4, after=14, line=1.1, first=0, left=1, right=1)
+    font(style_map["Image Caption"], HEAD_FONT, 10, italic=False, color="404040")
+    para(style_map["Table Caption"], WD_ALIGN_PARAGRAPH.CENTER, before=12, after=4, line=1.1,
          first=0, keep_next=True)
-    font(ST["Table Caption"], HEAD_FONT, 10, italic=False, color="404040")
+    font(style_map["Table Caption"], HEAD_FONT, 10, italic=False, color="404040")
 
     # "booktabs"-style table: rule on top, under the header row, and at the bottom
-    tbl = ST["Table"].element
+    tbl = style_map["Table"].element
     for tag in ("w:tblPr", "w:tblStylePr"):
         for old in tbl.findall(qn(tag)):
             tbl.remove(old)
@@ -275,19 +274,19 @@ def main():
         '</w:tblStylePr>' % (nsdecls("w"), ACCENT, ACCENT)))
 
     # ---------- code ----------
-    if not any(s.style_id == "SourceCode" for s in S):
-        S.add_style("Source Code", WD_STYLE_TYPE.PARAGRAPH)
-    ST["Source Code"] = next(x for x in S if x.style_id == "SourceCode")
-    sc = ST["Source Code"]
-    sc.base_style = ST["Normal"]
+    if not any(s.style_id == "SourceCode" for s in styles):
+        styles.add_style("Source Code", WD_STYLE_TYPE.PARAGRAPH)
+    style_map["Source Code"] = next(x for x in styles if x.style_id == "SourceCode")
+    sc = style_map["Source Code"]
+    sc.base_style = style_map["Normal"]
     font(sc, MONO_FONT, 9.5)
     para(sc, WD_ALIGN_PARAGRAPH.LEFT, before=6, after=8, line=1.0, first=0, left=0.3, right=0.3)
     shade(sc, "F4F5F7")
     border(sc, left=(18, 6, ACCENT))
-    font(ST["Verbatim Char"], MONO_FONT, 10)
+    font(style_map["Verbatim Char"], MONO_FONT, 10)
 
     # ---------- links ----------
-    font(ST["Hyperlink"], color=ACCENT)
+    font(style_map["Hyperlink"], color=ACCENT)
 
     # ---------- page: A4, margins, centered page number in the footer ----------
     sec = doc.sections[0]
@@ -300,7 +299,7 @@ def main():
     footer.is_linked_to_previous = False
     p = footer.paragraphs[0]
     for r in list(p.runs):
-        r._r.getparent().remove(r._r)
+        r.element.getparent().remove(r.element)
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     add_field(p, "PAGE")
 
