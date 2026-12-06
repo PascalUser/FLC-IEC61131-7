@@ -14,7 +14,10 @@ export function positiveMilliseconds(value, fallback = DEFAULT_INTERVAL_MS) {
   return parsed;
 }
 
-/** Optional exact model-ID to interval mapping. No guessed provider limits. */
+/** Optional exact model-ID to interval mapping. No guessed provider limits.
+ *
+ * @returns {Record<string, number>}
+ * */
 export function modelIntervals(value) {
   if (value === undefined || value.trim() === "") return {};
   const input = JSON.parse(value);
@@ -67,6 +70,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Reserve one timestamp under an inter-process lock before awaiting it.
  * State lives in output/, not tracked files. A fresh process continues spacing
  * requests from previous OpenCode invocations; the lock protects concurrency.
+ *
+ * @param {string} stateFile
+ * @param {number} intervalMs
+ * @param {{ now?: () => number, sleep?: (ms: number) => Promise<void> }} [options]
+ * @returns {Promise<number>}
  */
 export async function reserveSharedSlot(stateFile, intervalMs, options = {}) {
   const now = options.now ?? Date.now;

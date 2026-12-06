@@ -5,6 +5,7 @@ import {
   modelIntervals, modelStateFile, outputBudget, positiveMilliseconds, reserveSharedSlot, retryPolicy,
 } from "./quota.mjs";
 
+// noinspection JSUnusedGlobalSymbols
 export default Plugin.define({
   id: "flc.gemini-quota-guard",
   async setup(ctx) {
