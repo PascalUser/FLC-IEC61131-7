@@ -14,6 +14,7 @@ from pathlib import Path
 
 import generate_diagrams
 from render_mermaid import find_chrome_executable
+from diagram_reviews import review_index
 
 
 def _render_mermaid(content, cli, chrome):
@@ -53,6 +54,11 @@ def inspect_diagrams(root=None, diagrams=None, cli=None, chrome=None, on_result=
     cli = shutil.which('mmdc') if cli is None else cli
     chrome = find_chrome_executable() if chrome is None else chrome
     results = {}
+    protected, reviewed = review_index(root)
+    # Include author-approved diagrams which have no legacy generator.
+    diagrams = dict(diagrams)
+    for path in protected:
+        diagrams.setdefault(Path(path).stem, None)
 
     def record(name, status, detail=''):
         results[name] = (status, detail)
@@ -64,6 +70,17 @@ def inspect_diagrams(root=None, diagrams=None, cli=None, chrome=None, on_result=
         for name, generator in sorted(diagrams.items()):
             path = root / 'doc' / 'diagrams' / (name + '.mmd')
             try:
+                relative = f'doc/diagrams/{name}.mmd'
+                if relative in protected:
+                    if relative not in reviewed:
+                        record(name, 'STALE', 'author review no longer matches source or diagram bytes; re-review')
+                        continue
+                    if not cli or not chrome:
+                        record(name, 'UNAVAILABLE', 'Mermaid CLI or headless Chromium missing')
+                        continue
+                    actual = path.read_text(encoding='utf-8')
+                    pending[executor.submit(_render_mermaid, actual, cli, chrome)] = name
+                    continue
                 expected = generator()
                 if not isinstance(expected, str) or not expected.strip():
                     record(name, 'FAILED', 'generator produced empty or non-text content')
@@ -86,7 +103,9 @@ def inspect_diagrams(root=None, diagrams=None, cli=None, chrome=None, on_result=
             name = pending[future]
             try:
                 detail = future.result()
-                record(name, 'INVALID' if detail else 'OK', detail or '')
+                record(name, 'INVALID' if detail else 'OK', detail or
+                       ('author-reviewed; current hash and source snapshot match'
+                        if f'doc/diagrams/{name}.mmd' in reviewed else ''))
             except Exception as exc:
                 record(name, 'UNAVAILABLE', f'{type(exc).__name__}: {exc}')
 

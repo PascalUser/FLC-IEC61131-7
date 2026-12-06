@@ -15,11 +15,13 @@ from collections import Counter
 from pathlib import Path
 
 if __package__:
+    from .diagram_evidence import SUBJECTS, COMPOSITE_SOURCES, package_imports, render_subject
     from .evidence_requests import (
         ROOT, _safe_output_dir, _write_json, list_requests, read_request,
         transition_request,
     )
 else:
+    from diagram_evidence import SUBJECTS, COMPOSITE_SOURCES, package_imports, render_subject
     from evidence_requests import (
         ROOT, _safe_output_dir, _write_json, list_requests, read_request,
         transition_request,
@@ -27,7 +29,7 @@ else:
 
 ARTIFACTS = Path("output/requests/artifacts")
 SUPPORTED_METRICS = {"java_file_inventory", "java_file_count_by_package"}
-SUPPORTED_DIAGRAMS = {"package_imports"}
+SUPPORTED_DIAGRAMS = SUBJECTS
 
 
 class EvidenceUnavailable(ValueError):
@@ -90,25 +92,8 @@ def _metrics(evidence: dict, subject: str) -> dict:
 
 
 def _diagram(evidence: dict) -> str:
-    """Only explicit import edges, not inferred runtime calls or class relations."""
-    files = {f["path"]: f for f in evidence["production_files"]}
-    pairs = set()
-    for edge in evidence["import_relations"]:
-        origin = files.get(edge["source_path"])
-        if origin is None:
-            raise EvidenceUnavailable("Import evidence has no source file")
-        pairs.add((origin["package"], edge["target_package"]))
-    labels = sorted(set(p[0] for p in pairs) | set(p[1] for p in pairs) |
-                    {p["name"] for p in evidence["packages"]})
-    names = {p: "p" + str(i) for i, p in enumerate(labels)}
-    lines = ["flowchart LR"]
-    for label in labels:
-        if not isinstance(label, str) or not all(c.isalnum() or c in "._" for c in label):
-            raise EvidenceUnavailable("Unsafe package declaration in diagram")
-        lines.append(f'    {names[label]}["{label}"]')
-    for left, right in sorted(pairs):
-        lines.append(f"    {names[left]} --> {names[right]}")
-    return "\n".join(lines) + "\n"
+    """Compatibility wrapper for the source-backed package diagram."""
+    return package_imports(evidence)
 
 
 def _chart(values: dict[str, int]) -> bytes:
@@ -158,9 +143,13 @@ def process_request(root: Path, request_id: str) -> dict:
     try:
         _check_request_sources(root, req)
         evidence = _verified_evidence(root, req["module"])
-    except EvidenceUnavailable as exc:
+        if req["type"] == "DIAGRAM_REQUEST":
+            if req["subject"] == "initialization_composite" and not set(COMPOSITE_SOURCES).issubset(req["source_files"]):
+                raise EvidenceUnavailable("Composite request must cite all five implementation files")
+            mermaid = render_subject(root, evidence, req["subject"])
+    except (ValueError, OSError, KeyError) as exc:
         return req if req["status"] == "DEFERRED" else transition_request(
-            root, request_id, "DEFERRED", str(exc))
+            root, request_id, "DEFERRED", str(exc)[:500])
     if req["status"] in {"PROPOSED", "DEFERRED"}:
         req = transition_request(root, request_id, "SUPPORTED", "Fresh source evidence verified")
     report: dict = {
@@ -175,9 +164,10 @@ def process_request(root: Path, request_id: str) -> dict:
             png = _chart(report["result"]["values"])
             report["visualization"] = _write_asset(root, request_id + ".png", png)
     else:
-        mermaid = _diagram(evidence)
-        report["result"] = {"kind": "mermaid", "type": "flowchart",
-                            "claim": "Explicit Java imports only; no runtime call-flow claim"}
+        composite = req["subject"] == "initialization_composite"
+        report["result"] = {"kind": "mermaid", "type": "classDiagram" if composite else "flowchart",
+                            "claim": ("Verified Composite declarations, containment and lookup delegation; no performance claim"
+                                      if composite else "Explicit Java imports only; no runtime call-flow claim")}
         report["visualization"] = _write_asset(root, request_id + ".mmd",
                                                 mermaid.encode("utf-8"))
     relative = ARTIFACTS / (request_id + ".json")

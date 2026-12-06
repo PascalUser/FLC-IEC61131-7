@@ -13,16 +13,18 @@ from pathlib import Path
 
 if __package__:
     from .audit_module_documentation import write_audit
+    from .diagram_evidence import write_catalog
     from .evidence_requests import ROOT, _write_json
     from .extract_module_evidence import write_module_evidence
-    from .rebuild_module_documentation import build_rebuild
-    from .resolve_evidence_requests import resolve_all
+    from .rebuild_module_documentation import build_rebuild, _verified_fulfillments
+    from .resolve_evidence_requests import resolve_all, _verified_evidence
 else:
     from audit_module_documentation import write_audit
+    from diagram_evidence import write_catalog
     from evidence_requests import ROOT, _write_json
     from extract_module_evidence import write_module_evidence
-    from rebuild_module_documentation import build_rebuild
-    from resolve_evidence_requests import resolve_all
+    from rebuild_module_documentation import build_rebuild, _verified_fulfillments
+    from resolve_evidence_requests import resolve_all, _verified_evidence
 
 REPORTS = Path("output/source_first_harness")
 
@@ -32,11 +34,15 @@ def run_module(root: Path, module: str) -> dict:
     root = Path(root).resolve()
     write_module_evidence(root, [module])
     requests = resolve_all(root, module=module)
+    evidence = _verified_evidence(root, module)
+    fulfillments, _ = _verified_fulfillments(root, evidence)
+    write_catalog(root, evidence, fulfillments)
     draft = build_rebuild(root, module)
     audit = write_audit(root, module)
     report = {
         "schema_version": 1,
         "module": module,
+        "diagram_catalog": f"output/diagram_catalogs/{module}.json",
         "status": audit["status"],
         "source_snapshot_sha256": audit["source_snapshot_sha256"],
         "registered_requests": [{"id": item["id"], "status": item["status"],

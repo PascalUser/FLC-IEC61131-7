@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 if __package__:
+    from .document_proposal_audit import INLINE_MERMAID
     from .evidence_requests import ROOT, _write_json
     from .rebuild_module_documentation import (
         DRAFTS, MODULE_FILE, PATCHES, SAFE_MODULE, _review, _unified_patch,
@@ -22,6 +23,7 @@ if __package__:
     )
     from .resolve_evidence_requests import _verified_evidence
 else:
+    from document_proposal_audit import INLINE_MERMAID
     from evidence_requests import ROOT, _write_json
     from rebuild_module_documentation import (
         DRAFTS, MODULE_FILE, PATCHES, SAFE_MODULE, _review, _unified_patch,
@@ -40,7 +42,7 @@ CHECK_SCOPE = (
 LIMITATIONS = (
     "Evidence validation does not prove semantic interpretations, runtime call flows or test coverage.",
     "Missing historical sections are review items, not trustworthy sources to copy from.",
-    "This audit covers only docs_rebuild_<module>.patch; separate OpenCode agent patches are not approved by it.",
+    "This audit covers only docs_rebuild_<module>.patch; agent proposals use a separate structural report.",
 )
 
 
@@ -99,6 +101,9 @@ def audit_module(root: Path, module: str) -> dict:
                                lambda: draft_document(evidence, fulfillments))
             current = checked("stored_draft", "Stored candidate is safe and readable",
                               lambda: _read_safe(root, DRAFTS / (module + ".md")))
+            if current is not None and INLINE_MERMAID.search(current):
+                findings.append({"severity": "BLOCKER", "code": "inline_mermaid",
+                                 "detail": "Module draft must reference external diagrams"})
             if expected is not None and current is not None:
                 if expected != current:
                     findings.append({"severity": "BLOCKER", "code": "draft_mismatch",

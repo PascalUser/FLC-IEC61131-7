@@ -1,0 +1,183 @@
+# Harness Review Manager — stage C (0047j)
+
+The local browser interface lets the author run the source-first Harness, inspect
+and edit its proposals, record a decision, and explicitly publish the selected
+version. It does not make commits, push, or automatically apply agent patches.
+
+## Start
+
+Run from the repository root **on the host**, not inside Docker. The existing
+`docs` service must be running for Harness runs and Mermaid previews. Python
+3.10+ and Git are sufficient for the local server; no web framework, npm package
+or additional Compose port is needed.
+
+```sh
+docker compose up -d docs
+python3 -m scripts.review_ui --model opencode/flint-40b-free
+```
+
+Open `http://127.0.0.1:8765/`. The optional `--port` changes the loopback port.
+Omit `--model` to use OpenCode's configured default. The interface is intended
+for one local author, not remote or multi-user deployment. Do not run another
+Harness or review server against the same tree while a run or publication is
+in progress. Ctrl+C stops the interface; check any running Harness log before
+restarting. Runs initiated through the UI use the existing Docker service and
+separate manifest/log paths under `output/review_manager/runs/`.
+
+## Review a proposal
+
+1. Select `parser` (or another supported source-first module). The inbox reads
+   the existing proposed patches and catalog; a new run is not required to
+   inspect them.
+2. Select **Run offline** to refresh evidence without a provider call, or
+   **Run with AI** to run the documentation agent. Live runs require
+   confirmation and may consume provider quota.
+3. Select a proposal. The left editor shows the original file and the right
+   editor shows the result of applying the proposal in an isolated temporary
+   repository. A diff of the saved version is available below the editors.
+4. Edit the result and save. The edited content lives under
+   `output/review_manager/records/`; the original Harness patch is preserved.
+5. Audit. A document with structural blockers cannot be approved; fix the
+   content first. Review remaining claims and sections yourself. For Mermaid,
+   render the exact saved bytes using the installed CLI in the docs container.
+6. Provide a reason. **Reject** records the decision without applying changes.
+   **Approve** requires author confirmation and records the exact approved
+   content. Neither button edits `doc/`.
+7. **Publish to doc/** explicitly applies a newly computed Git-compatible diff
+   to the target file only, after verifying the original target, proposal and
+   source snapshot are still unchanged. For diagrams it additionally records
+   the author attestation. Review `git status` and commit manually if desired.
+
+The inbox separates artifacts by role:
+
+- **Proposals**: undecided or edited OpenCode and generated diagram patches.
+- **Diagrams**: existing Mermaid files and approved diagram proposals awaiting
+  publication. An approved proposal replaces the older entry for its target
+  until publication; the published file then appears exactly once.
+- **Approved**: approved document proposals awaiting explicit publication.
+- **Evidence**: source inventory, deterministic rebuild, comparison, audits
+  and diagram catalog. These are read-only reference artifacts, not decisions.
+- **History**: explicit author approvals and rejections only. Merely opening,
+  editing or auditing an item never creates a history entry. Published approvals
+  are labelled as published. Each entry opens the exact decided version, read-only,
+  and indicates whether the decision is still current or historical. A current
+  rejection can be resumed explicitly; the previous decision remains recorded.
+
+The current document is shown as the base of the OpenCode proposal, not as a
+separate inbox item. A deterministic rebuild remains available in Evidence;
+its generated patch is not deleted. Previous legacy document/rebuild review records remain on disk, but are not
+shown in the inbox.
+Approving does not publish; an approved diagram can still be opened from
+Diagrams and published separately. Rejected proposals remain in History.
+Old consumed patch files are preserved for experiment traceability but no
+longer reappear as new active proposals against the same source snapshot.
+
+## Approve a manually edited Mermaid diagram
+
+Use the **Diagrams** view, which includes existing `doc/diagrams/*.mmd` even
+without a generated proposal. Select the module that consumes it and the file,
+edit it in the UI (or edit it externally first and then refresh/open), provide
+a concise architectural purpose, and optionally associate it with an existing
+supported request. Render, approve, then publish. A publication with unchanged
+Mermaid bytes only creates/updates the approval record. The record is versionable:
+
+```text
+doc/diagram_reviews/<module>/<diagram>.mmd.json
+```
+
+It binds the exact diagram hash, source snapshot, purpose, optional subject,
+review reason, timestamp and review identifier. Commit the Mermaid and approval
+record together. The next source-first run exposes it as `PUBLISHED_REVIEWED`
+in the diagram catalog. That differs from `PUBLISHED_MATCH`, which only proves
+byte equality to deterministic output. If associated with a supported fulfilled
+request, a current author-approved diagram takes precedence over the generated
+presentation, and the deterministic draft links it without asking to overwrite
+it. Other approved diagrams are available for the documenter's reference via
+the catalog. The old generator and validator also respect current reviews;
+previously reviewed files are protected from overwrites even when stale.
+
+The snapshot covers all inventoried production/test Java and grammar sources,
+so even an unrelated source change may invalidate an approval. Changing diagram
+bytes also invalidates it. Re-review the current file. To deliberately withdraw a
+versioned attestation, remove its specific JSON file manually after reviewing the
+change; the original diagram is not removed. The Reset workspace dialog can optionally archive all such records.
+
+## Persistent decisions and limitations
+
+- `output/review_manager/records/<id>.json`: original, proposed and edited text,
+  source/target/proposal fingerprints, findings and decision history.
+- `output/review_manager/versions/<id>/*.json`: immutable-by-convention copies of
+  approved or rejected versions and reasons. `feedback/<module>.json` supplies
+  current-source author decision feedback to the next doc-writer call.
+- Identical proposals against the same base and source retain their decisions.
+  Different bytes or sources create a distinct review. Rejection does not erase
+  the evidence registry or globally disable a deterministic request; the generator
+  may produce the same candidate again. Rejected existing unapproved diagrams
+  remain unapproved candidates in the catalog. The Diagrams view shows their
+  rejection. If a proposed replacement of an existing file is rejected, the
+  existing file remains visible with a note that the replacement was rejected;
+  this does not invalidate an independently approved published base.
+- Only single-file module Markdown proposals and Mermaid diagrams are supported.
+  Other Harness patches remain reviewable with Git. The UI does not automatically
+  regenerate arbitrary diagram types or resolve unsupported evidence requests.
+- Approved Mermaid is an author attestation, not a proof of all architectural
+  claims. Rendering tests syntax; human review must check semantics. The auditor
+  still has the existing strict package-label convention.
+- Diagram approval requires a successful render of the current saved text.
+  The preview uses the installed Mermaid CLI and Chromium; front matter and
+  inline config directives are not supported by this first UI. The browser
+  receives PNG, not active SVG. No external frontend services are needed.
+- Publication writes the file and then its diagram approval JSON. If writing
+  the JSON fails, the file can already be in the working tree; no commit is
+  performed, and the file should be opened/reviewed again. The two writes are
+  not a multi-file transaction. Git and an exclusive local workflow remain
+  the authority. The server does not lock out external editors or processes.
+- `output/` is local history, not a substitute for version control; back it up if
+  it matters for the experiment. `doc/diagram_reviews/` is the portable record
+  of author-approved diagrams. No credentials are needed by the review server.
+
+## Start over — Reset workspace
+
+Use **Reset workspace** in the header when no Harness run is active. Type
+`RESET` to confirm. The reset applies to all modules. It archives the generated
+state under `output/review_archives/<timestamp>-<id>/`, with a `reset.json`
+listing the moved directories. The review records, versions, feedback, run logs,
+module inventories, requests/artifacts, diagram catalogs, document drafts/audits,
+source-first reports, documentation/architecture inventories, proposed patches
+(including other Harness patches in that folder), and local agent checkpoints
+are moved out of their active locations.
+Run offline or with AI to generate fresh evidence and proposals.
+
+By default, source files, Markdown, Mermaid and published author approval JSON
+records remain unchanged. History is empty because local decisions were archived;
+previously published diagrams can still appear as author-reviewed. For a complete
+review reset, explicitly select **Also archive published diagram approval records**.
+This moves `doc/diagram_reviews/` into the same archive and changes the Git working
+tree, but never removes `.mmd` files or Markdown documents. Previously reviewed
+diagrams then need fresh approval; their generator overwrite protection is also
+removed until they are reviewed again. The reset does not undo publications, alter
+Git history, delete the OpenCode provider session database, or clear unrelated
+root-level output manifests. The UI starts a new run without the archived local
+session checkpoints. The archive is not a Git rollback; restore only after
+inspecting its contents and stopping all runs. No other Harness or editor may
+modify these directories concurrently. The reset preflights the paths and attempts
+to roll back moved directories if a filesystem operation fails.
+
+## Acceptance checks
+
+```sh
+python3 -m unittest scripts.tests.test_review_manager -v
+# Full existing suite in the established container:
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests -q
+```
+
+Open the existing blocked OpenCode proposal and reject it. Open the Composite
+proposal, render it, edit if desired, approve, and confirm that it is not yet
+in `doc/`. Publish, refresh offline, and check that the catalog reports
+`PUBLISHED_REVIEWED`. Edit the Mermaid directly, refresh, and verify that the
+old approval is no longer current. Review and approve the edited file again.
+
+Tests in this patch cover backend decisions, scoped real Git application,
+source/target invalidation, and integration of author-approved diagrams with the
+catalog and draft. They mock source extraction and Mermaid success where noted.
+The full Docker/provider/render/browser workflow must be tested locally.

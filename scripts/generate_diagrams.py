@@ -1727,10 +1727,27 @@ def main():
     generated = []
     failed = []
 
+    # Reviewed diagrams are author-owned. Even stale approvals must not cause
+    # a legacy generator to silently overwrite the author's work.
+    if __package__:
+        from .diagram_reviews import review_index
+    else:
+        from diagram_reviews import review_index
+    protected, reviewed = review_index(ROOT)
+
     for name in targets:
         if name not in DIAGRAMS:
             print(f"  ! unknown diagram: {name}")
             failed.append(name)
+            continue
+        relative = f"doc/diagrams/{name}.mmd"
+        if relative in protected:
+            if relative in reviewed:
+                generated.append(relative)
+                print(f"  = preserved author-reviewed diagram: {relative}")
+            else:
+                failed.append(name)
+                print(f"  ! preserved stale author-reviewed diagram: {relative}; re-review required")
             continue
         try:
             mermaid_content = DIAGRAMS[name]()

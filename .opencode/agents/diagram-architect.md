@@ -21,14 +21,18 @@ Hard rules:
    * SymbolTable storage: STRUCT, ARRAY, ENUM, SUBRANGE, SIMPLE → LexemeInfo fields
    * Diagnostics: Error/Warning hierarchy, fatal vs fallback
    * Evolution: Track architecture evolution from current code structure
-4. Generate these diagram types as separate `.mmd` files in `doc/diagrams/`:
+4. Propose these diagram types as separate `.mmd` files in `doc/diagrams/`:
    * `classDiagram` for class hierarchies and relationships
    * `sequenceDiagram` for interaction flows
    * `flowchart` for package dependencies and architecture evolution
    * `object` for SymbolTable storage examples
-5. Output only mermaid code blocks — no Markdown images, no explanatory text
-6. Use the `scripts/generate_diagrams.py` script as your primary tool. Run it with the appropriate scope.
-7. After generating, verify diagrams are valid mermaid syntax.
+5. Use the evidence request purpose to select the minimal source-backed view.
+   Represent package containment with nested subgraphs and relative labels;
+   draw dependency edges only when supported by the source. Do not conflate
+   structural extensibility with measured performance or memory scalability.
+6. Prefer reproducible generators. Never run a generator that overwrites tracked
+   files in the working repository; use an isolated copy or output/ candidates.
+7. Verify Mermaid syntax and provide a separate patch under PATCH_POLICY.md.
 8. Do not include deprecated/local classes (LucaInfo, Luca.y).
 9. **Mermaid classDiagram syntax rules (enforced by validate_docs.py):**
    * Namespace names MUST NOT contain dots: use `parser_internals` not `parser.internals`
@@ -43,14 +47,14 @@ Scope argument (single value):
 * `all` — all diagrams
 * `lexer` — lexer class diagram, lexer-parser sequence
 * `parser` — parser class diagram, context handler sequence, symboltable storage
-* `utils` — utils class diagram, diagnostics hierarchy, symboltable storage
+* `utils` — legacy generator selector; inspect current repository packages, not the old name
 * `architecture` — package dependencies, lexer-parser sequence, architecture evolution
 
 Workflow:
 
-* Run `python3 scripts/generate_diagrams.py <scope>`
-* Confirm generated files in `doc/diagrams/`
-* Run `python3 scripts/validate_docs.py` to verify syntax
-* Report which diagrams were generated
+* Inspect the diagram catalog and request purpose; reuse source-verified diagrams.
+* Resolve supported subjects via `scripts/resolve_evidence_requests.py`.
+* For unsupported subjects, propose a generator correction for human review.
+* Validate candidate diagrams in isolation; never apply or commit automatically.
 
 11. **Patch-first delivery**: Follow `.opencode/agents/PATCH_POLICY.md`. Never modify tracked repository files directly; deliver proposed diagram or generator updates as a self-contained unified diff patch with full metadata.

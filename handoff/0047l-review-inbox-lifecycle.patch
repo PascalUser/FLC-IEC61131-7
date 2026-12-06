@@ -1,0 +1,354 @@
+diff --git a/doc/HARNESS_REVIEW.md b/doc/HARNESS_REVIEW.md
+index e8e10d3..cc7cbd6 100644
+--- a/doc/HARNESS_REVIEW.md
++++ b/doc/HARNESS_REVIEW.md
+@@ -48,12 +48,25 @@ separate manifest/log paths under `output/review_manager/runs/`.
+    source snapshot are still unchanged. For diagrams it additionally records
+    the author attestation. Review `git status` and commit manually if desired.
+ 
+-The deterministic document proposal and the OpenCode proposal are alternatives,
+-not cumulative patches. Once one changes `parser.md`, an old proposal for the
+-same base cannot be published. Refresh the Harness before another iteration.
+-For an unchanged current-file item already published, use **Start another review**.
+-The inbox may still show an obsolete patch until a new run replaces it; its
+-isolated application will fail rather than change the wrong base.
++The inbox separates artifacts by role:
++
++- **Proposals**: undecided or edited OpenCode and generated diagram patches.
++- **Diagrams**: existing Mermaid files and approved diagram proposals awaiting
++  publication. An approved proposal replaces the older entry for its target
++  until publication; the published file then appears exactly once.
++- **Approved**: approved document proposals awaiting explicit publication.
++- **Evidence**: source inventory, deterministic rebuild, comparison, audits
++  and diagram catalog. These are read-only reference artifacts, not decisions.
++- **History**: previous reviews, including rejected and published proposals.
++
++The current document is shown as the base of the OpenCode proposal, not as a
++separate inbox item. A deterministic rebuild remains available in Evidence;
++its generated patch is not deleted. Previous legacy document/rebuild review records remain on disk, but are not
++shown in the inbox.
++Approving does not publish; an approved diagram can still be opened from
++Diagrams and published separately. Rejected proposals remain in History.
++Old consumed patch files are preserved for experiment traceability but no
++longer reappear as new active proposals against the same source snapshot.
+ 
+ ## Approve a manually edited Mermaid diagram
+ 
+diff --git a/scripts/review_manager.py b/scripts/review_manager.py
+index ed43dc6..b2f0d80 100644
+--- a/scripts/review_manager.py
++++ b/scripts/review_manager.py
+@@ -20,6 +20,16 @@ STORE = 'output/review_manager'
+ MAX = 16_000_000
+ MAX_CONTENT = 1_000_000
+ 
++# Reference material, not reviewable publication proposals.
++EVIDENCE_FILES = {
++    'inventory': ('Source inventory', 'output/evidence/modules/{module}.json'),
++    'draft': ('Deterministic rebuild', 'output/document_drafts/{module}.md'),
++    'comparison': ('Document comparison', 'output/document_drafts/{module}.comparison.json'),
++    'audit': ('Deterministic audit', 'output/document_audits/{module}.json'),
++    'agent_audit': ('OpenCode audit', 'output/document_audits/{module}.agent.json'),
++    'catalog': ('Diagram catalog', 'output/diagram_catalogs/{module}.json'),
++}
++
+ 
+ def now():
+     return datetime.now(timezone.utc).isoformat()
+@@ -178,38 +188,92 @@ def specs(root, module):
+     return rows
+ 
+ 
++def evidence_items(root, module):
++    if module not in MODULES:
++        raise ValueError('Unsupported module')
++    result = []
++    for name, (title, pattern) in EVIDENCE_FILES.items():
++        path = pattern.format(module=module)
++        if safe_file(root, path).is_file():
++            result.append(dict(id=name, kind='evidence', title=title, path=path,
++                               status='REFERENCE', view='evidence'))
++    return result
++
++
++def open_evidence(root, module, name):
++    """Read only allowlisted evidence; never create a review or write a file."""
++    for item in evidence_items(root, module):
++        if item['id'] == name:
++            return {**item, 'content': text(read(root, item['path']))}
++    raise ValueError('Unknown or unavailable evidence')
++
++
+ def inventory(root, module):
+     source = snapshot(root, module)
+     approved = {row['path']: row for row in reviewed_diagrams(root, module, source)}
++    approved_subjects = {row['subject'] for row in approved.values() if row['subject']}
++    history = []
++    stored = []
++    directory = safe_file(root, f'{STORE}/records')
++    for file in directory.glob('*.json'):
++        row = load(root, file.stem)
++        if row['module'] == module:
++            stored.append(row)
++            if row['kind'] not in {'rebuild', 'document'}:
++                history.append({k: row.get(k) for k in ('id','kind','title','path','status','updated','reason','source_snapshot_sha256')})
++    # A published patch can remain on disk even after its base fingerprint has
++    # changed. Do not treat that consumed patch as a new review.
++    consumed = {(row['kind'], row['path'], row['proposal_sha256'], row['source_snapshot_sha256'])
++                for row in stored if row['status'] == 'APPLIED' and row.get('patch')}
+     records = []
+     for spec in specs(root, module):
++        kind, path = spec['kind'], spec['path']
++        if kind in {'rebuild', 'document'}:
++            continue  # reference material / base editor, not actionable items
++        if kind == 'diagram_patch' and (
++                spec.get('catalog_snapshot') not in (None, source) or
++                spec.get('subject') in approved_subjects):
++            continue  # stale catalog or already satisfied by a reviewed diagram
+         key, base, proposal = fingerprint(root, spec, source)
++        if (kind, path, sha(proposal), source) in consumed:
++            continue
+         row = load(root, key) if optional(root, record_path(key)) is not None else None
+         status = row['status'] if row else 'PENDING'
+         findings = row.get('findings', []) if row else []
+-        previous = approved.get(spec['path'])
+-        if not row and spec['kind'] == 'diagram' and previous:
++        previous = approved.get(path)
++        if kind == 'diagram' and previous and (not row or status == 'APPLIED'):
+             status = 'PUBLISHED_REVIEWED'
+-        # The persisted report is only descriptive; all approvals re-audit live.
+-        if spec['kind'] == 'agent':
++        if kind == 'agent' and not row:
+             report = json_read(root, f'output/document_audits/{module}.agent.json') or {}
+-            if not row and report.get('patch_sha256') == sha(proposal):
++            if report.get('patch_sha256') == sha(proposal):
+                 status = report.get('status', status)
+                 findings = report.get('findings', [])
+-        elif spec['kind'] == 'rebuild' and not row:
+-            report = json_read(root, f'output/document_audits/{module}.json') or {}
+-            if report.get('source_snapshot_sha256') == source:
+-                findings = report.get('findings', [])
+-                status = 'REVIEW_REQUIRED'
++        if kind == 'diagram':
++            view = 'diagrams'  # even rejected existing files remain discoverable
++        elif status in {'REJECTED', 'APPLIED'}:
++            continue  # decision remains available in history
++        elif status == 'APPROVED':
++            view = 'diagrams' if kind == 'diagram_patch' else 'approved'
++        else:
++            view = 'proposals'
+         records.append({**spec, 'id': key, 'status': status, 'findings': findings,
+-                        'approved_diagram': previous})
+-    history = []
+-    directory = safe_file(root, f'{STORE}/records')
+-    for file in directory.glob('*.json'):
+-        row = load(root, file.stem)
+-        if row['module'] == module:
+-            history.append({k: row.get(k) for k in ('id','title','path','status','updated','reason','source_snapshot_sha256')})
+-    return {'module': module, 'snapshot': source, 'items': records,
++                        'approved_diagram': previous, 'view': view})
++    # Exactly one active diagram entry per target. An approved, not-yet-
++    # published proposal takes precedence over the older file on disk.
++    approved_paths = {r['path'] for r in records if r['kind'].startswith('diagram')
++                      and r['status'] == 'APPROVED'}
++    diagrams = {}
++    visible = []
++    for row in records:
++        if row['view'] == 'diagrams':
++            previous = diagrams.get(row['path'])
++            if previous is None or row['kind'] == 'diagram_patch':
++                diagrams[row['path']] = row
++        elif not (row['kind'] == 'diagram_patch' and row['path'] in approved_paths):
++            visible.append(row)
++    visible.extend(diagrams.values())
++    return {'module': module, 'snapshot': source, 'items': visible,
++            'evidence': evidence_items(root, module),
+             'history': sorted(history, key=lambda row: row['updated'], reverse=True)}
+ 
+ 
+@@ -235,6 +299,11 @@ def open_item(root, module, key):
+                'content': content, 'status': 'PENDING', 'updated': now(), 'reason': '',
+                'purpose': spec.get('purpose') or previous.get('purpose', ''),
+                'subject': spec.get('subject') or previous.get('subject'), 'events': [], 'findings': []}
++        if spec['kind'] == 'diagram' and previous:
++            # Viewing a valid published diagram is not a new pending proposal.
++            row.update(status='APPLIED', reason=previous['reason'],
++                       approved_sha256=previous['sha256'])
++            return save(root, row)
+         save(root, row)
+         return audit(root, key)
+     raise ValueError('Proposal changed; refresh the inbox')
+diff --git a/scripts/review_ui.html b/scripts/review_ui.html
+index f2c4ca9..ad54bcd 100644
+--- a/scripts/review_ui.html
++++ b/scripts/review_ui.html
+@@ -7,16 +7,17 @@
+ :root{color-scheme:light dark;--bg:#f4f6f9;--surface:#fff;--ink:#182232;--muted:#667486;--line:#dce2ea;--accent:#244f82;--blue:#e9f0fa;--red:#a33131;--green:#1d7154;--amber:#8c5e17}
+ @media(prefers-color-scheme:dark){:root{--bg:#131821;--surface:#1d2531;--ink:#e6ecf5;--muted:#a9b5c6;--line:#354255;--accent:#a5c9ff;--blue:#263b57;--red:#f0a1a1;--green:#85d4b3;--amber:#e9c188}}
+ *{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}button,select,input,textarea{font:inherit;color:inherit}button,select{border:1px solid var(--line);background:var(--surface);padding:8px 12px;border-radius:7px}button{cursor:pointer}button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--accent);color:var(--surface);border-color:var(--accent);font-weight:600}button.reject{color:var(--red)}button.approve{color:var(--green)}header{background:var(--surface);border-bottom:1px solid var(--line);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}h1,h2,h3,p{margin:0}h1{font-size:19px;letter-spacing:-.4px}h2{font-size:21px;letter-spacing:-.4px}h3{font-size:15px}small,.muted{color:var(--muted)}.brand{display:flex;gap:12px;align-items:center}.mark{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:var(--blue);color:var(--accent);font-weight:800}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.layout{max-width:1650px;margin:auto;display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:18px;padding:20px 24px}.panel{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:18px;min-width:0}.sidebar{display:flex;flex-direction:column;gap:12px}.topline{display:flex;align-items:center;justify-content:space-between;gap:10px}.filters{display:flex;gap:7px;flex-wrap:wrap}.filters button.active{background:var(--blue);border-color:var(--accent);color:var(--accent)}.item{display:block;text-align:left;width:100%;padding:12px;margin:0 0 8px;background:var(--surface);border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere}.item.selected{border-color:var(--accent);background:var(--blue)}.item strong{display:block}.item small{display:block;font-size:12px}.status{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.035em;color:var(--muted)}.status.bad{color:var(--red)}.status.good{color:var(--green)}.status.wait{color:var(--amber)}.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{border:1px solid var(--line);padding:9px;border-radius:8px}.stat b{display:block;font-size:22px}.stat small{font-size:11px}.path{font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:var(--muted)}.work{display:flex;flex-direction:column;gap:14px}.section{border-top:1px solid var(--line);padding-top:14px}.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}label{font-weight:600;font-size:12px}input[type=text],textarea{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:10px;width:100%}textarea{resize:vertical;min-height:430px;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:4}textarea.reason{min-height:70px;font:inherit}.editors{display:grid;grid-template-columns:1fr 1fr;gap:12px}.editors pre{margin:0;max-height:530px;min-height:430px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:10px;font:12px/1.65 ui-monospace,monospace}.finding{border-left:3px solid var(--amber);padding:7px 10px;margin:5px 0;background:var(--bg);overflow-wrap:anywhere}.finding.block{border-color:var(--red)}.finding b{font-size:12px}.log{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:7px;font:11px/1.5 ui-monospace,monospace}.notice{padding:10px 14px;border-radius:7px;border:1px solid var(--line);background:var(--blue);margin:12px 24px 0;white-space:pre-wrap}.notice.error{color:var(--red);border-color:var(--red)}.preview{max-width:100%;max-height:680px;object-fit:contain;background:white;border:1px solid var(--line);border-radius:7px}.empty{padding:60px 20px;text-align:center;color:var(--muted)}.check{display:flex;align-items:start;gap:8px;font-weight:400;font-size:13px}.decision{display:flex;gap:8px;flex-wrap:wrap}.decision button:last-child{margin-left:auto}.hidden{display:none!important}details{border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-weight:600}.history{font-size:12px;color:var(--muted)}@media(max-width:1000px){.layout{grid-template-columns:1fr;padding:12px}.editors{grid-template-columns:1fr}.editors pre{min-height:180px;max-height:300px}header{padding:12px}.notice{margin:10px 12px 0}}
++.evidence-content{max-height:75vh;min-height:260px;font-size:12px}
+ </style>
+ </head><body>
+ <header><div class="brand"><div class="mark">FLC</div><div><h1>Harness Review</h1><small>IEC 61131-7 · supervised review</small></div></div><div class="toolbar"><label for="module">Module</label><select id="module"><option>parser</option><option>lexer</option><option>ast</option><option>generator</option><option>repository</option></select><button id="refresh">Refresh</button><button id="offline">Run offline</button><button class="primary" id="live">Run with AI</button></div></header>
+ <div id="notice" class="notice hidden" role="status"></div>
+-<main class="layout"><aside class="sidebar panel"><div class="topline"><h2>Review inbox</h2></div><p class="muted">Proposals do not modify the repository until you publish an approved version.</p><div class="summary" id="stats"></div><div class="filters" id="filters"><button data-filter="proposals" class="active">Proposals</button><button data-filter="diagrams">Diagrams</button><button data-filter="history">History</button></div><input id="search" type="text" placeholder="Filter by name…"><div id="items"></div><details><summary>Source snapshot</summary><p class="path" id="snapshot"></p></details><details id="runDetails"><summary>Latest run</summary><div id="runState" class="muted"></div><pre class="log" id="runLog"></pre></details></aside>
+-<section class="panel work" id="workspace"><div class="empty"><h2>Select a proposal</h2><p>Compare the original, edit the result, audit it, and record your decision.</p></div></section></main>
++<main class="layout"><aside class="sidebar panel"><div class="topline"><h2>Review inbox</h2></div><p class="muted">Proposals do not modify the repository until you publish an approved version.</p><div class="summary" id="stats"></div><div class="filters" id="filters"><button data-filter="proposals" class="active">Proposals</button><button data-filter="diagrams">Diagrams</button><button data-filter="approved">Approved</button><button data-filter="evidence">Evidence</button><button data-filter="history">History</button></div><input id="search" type="text" placeholder="Filter by name…"><div id="items"></div><details><summary>Source snapshot</summary><p class="path" id="snapshot"></p></details><details id="runDetails"><summary>Latest run</summary><div id="runState" class="muted"></div><pre class="log" id="runLog"></pre></details></aside>
++<section class="panel work" id="workspace"><div class="empty"><h2>Select an item</h2><p>Review proposals, manage diagrams, or inspect source evidence.</p></div></section></main>
+ <script>
+ 'use strict';
+ const token='__CSRF_TOKEN__';const $=id=>document.getElementById(id);let data=null,row=null,filter='proposals',busy=false,running=false,dirty=false,preview=null;
+-const labels={PENDING:'Pending',EDITED:'Edited',APPROVED:'Approved · not applied',REJECTED:'Rejected',APPLIED:'Published locally',PUBLISHED_REVIEWED:'Approved diagram',REVIEW_REQUIRED:'Review required',BLOCKED:'Blocked'};
++const labels={PENDING:'Pending',EDITED:'Edited',APPROVED:'Approved · pending publication',REJECTED:'Rejected',APPLIED:'Published locally',PUBLISHED_REVIEWED:'Published · author-reviewed',REVIEW_REQUIRED:'Review required',BLOCKED:'Blocked',REFERENCE:'Read-only evidence'};
+ function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+ function msg(text,error=false){$('notice').textContent=text;$('notice').className='notice'+(error?' error':'');}
+ function button(text,fn,cls=''){const b=el('button',cls,text);b.onclick=fn;return b}
+@@ -26,18 +27,19 @@ async function perform(fn){if(busy)return;busy=true;disable();try{await fn()}cat
+ function disable(){for(const b of document.querySelectorAll('button')){b.disabled=busy||(running&&['offline','live'].includes(b.id))||(running&&b.closest('#workspace')!==null)||b.dataset.locked==='true'}$('module').disabled=busy||running}
+ function confirmDirty(){return !dirty||confirm('There are unsaved changes. Discard them?')}
+ function itemTitle(item){return ({rebuild:'Deterministic rebuild',agent:'OpenCode proposal',document:'Current document'})[item.kind]||item.title}
+-function list(){if(!data)return;$('snapshot').textContent=data.snapshot;const box=$('items');box.replaceChildren();const all=data.items;const proposals=all.filter(i=>i.kind!=='diagram');const counts=[['Proposals',proposals.length],['Blockers',proposals.filter(i=>i.status==='BLOCKED').length],['Approved',all.filter(i=>['APPROVED','PUBLISHED_REVIEWED','APPLIED'].includes(i.status)).length]];$('stats').replaceChildren(...counts.map(([title,n])=>{const d=el('div','stat');d.append(el('b','',n),el('small','',title));return d}));const q=$('search').value.toLowerCase();const items=filter==='history'?data.history:filter==='diagrams'?all.filter(i=>i.kind.startsWith('diagram')):proposals;for(const i of items.filter(i=>(itemTitle(i)+' '+i.path).toLowerCase().includes(q))){const b=el('button','item'+(row?.id===i.id?' selected':''));b.append(el('strong','',itemTitle(i)),el('small','',i.path),badge(i.status));const blockers=i.findings?.filter(f=>f.severity==='BLOCKER').length;if(blockers)b.append(el('small','',blockers+' blockers'));if(i.kind==='rebuild'&&i.findings?.length)b.append(el('small','',i.findings.map(f=>f.detail).join(' · ')));if(i.reason)b.append(el('small','history',i.reason));b.onclick=()=>{if(confirmDirty())perform(async()=>{row=await request('open',{module:data.module,id:i.id});dirty=false;preview=null;show();list()})};box.append(b)}if(!box.childElementCount)box.append(el('p','muted','No items in this view.'));disable()}
++function list(){if(!data)return;$('snapshot').textContent=data.snapshot;const box=$('items');box.replaceChildren();const all=data.items;const proposals=all.filter(i=>i.view==='proposals');const counts=[['Proposals',proposals.length],['Blockers',proposals.filter(i=>i.status==='BLOCKED').length],['Approved',all.filter(i=>['APPROVED','PUBLISHED_REVIEWED','APPLIED'].includes(i.status)).length]];$('stats').replaceChildren(...counts.map(([title,n])=>{const d=el('div','stat');d.append(el('b','',n),el('small','',title));return d}));const q=$('search').value.toLowerCase();const items=filter==='history'?data.history:filter==='evidence'?data.evidence:all.filter(i=>i.view===filter);for(const i of items.filter(i=>(itemTitle(i)+' '+i.path).toLowerCase().includes(q))){const b=el('button','item'+(row?.id===i.id?' selected':''));b.append(el('strong','',itemTitle(i)),el('small','',i.path),badge(i.status));const blockers=i.findings?.filter(f=>f.severity==='BLOCKER').length;if(blockers)b.append(el('small','',blockers+' blockers'));if(i.kind==='rebuild'&&i.findings?.length)b.append(el('small','',i.findings.map(f=>f.detail).join(' · ')));if(i.reason)b.append(el('small','history',i.reason));b.onclick=()=>{if(confirmDirty())perform(async()=>{row=i.kind==='evidence'?await request('evidence?module='+encodeURIComponent(data.module)+'&name='+encodeURIComponent(i.id)):await request('open',{module:data.module,id:i.id});dirty=false;preview=null;show();list()})};box.append(b)}if(!box.childElementCount)box.append(el('p','muted','No items in this view.'));disable()}
+ async function refresh(){data=await request('items?module='+encodeURIComponent($('module').value));list()}
+-function show(){const w=$('workspace');w.replaceChildren();if(!row){w.append(el('div','empty','Select a proposal'));return}const diagram=row.kind.startsWith('diagram');const title=el('div','topline');title.append(el('h2','',itemTitle(row)),badge(row.status));w.append(title,el('p','path',row.path));if(row.patch)w.append(el('p','muted','Source: '+row.patch));if(row.status==='APPLIED'||row.status==='REJECTED')w.append(el('p','muted',row.reason));const fields=el('div','editors');const left=el('div','field');left.append(el('label','','Current file / base'),el('pre','',row.original??'(new file)'));const right=el('div','field');const editor=el('textarea');editor.id='content';editor.value=row.content;editor.spellcheck=false;right.append(el('label','','Editable result'),editor);fields.append(left,right);w.append(fields);const patchView=el('details');patchView.append(el('summary','','View diff of the saved version'),el('pre','log',row.review_diff||'(No differences)'));w.append(patchView);let purpose=null,subject=null;
++function show(){const w=$('workspace');w.replaceChildren();if(!row){w.append(el('div','empty','Select an item'));return}if(row.kind==='evidence'){w.append(el('h2','',row.title),el('p','path',row.path),el('p','muted','Read-only Harness output. This is reference material, not a publication proposal.'),el('pre','log evidence-content',row.content));return}const diagram=row.kind.startsWith('diagram');const title=el('div','topline');title.append(el('h2','',itemTitle(row)),badge(row.status));w.append(title,el('p','path',row.path));if(row.patch)w.append(el('p','muted','Source: '+row.patch));if(row.status==='APPLIED'||row.status==='REJECTED')w.append(el('p','muted',row.reason));const fields=el('div','editors');const left=el('div','field');left.append(el('label','','Current file / base'),el('pre','',row.original??'(new file)'));const right=el('div','field');const editor=el('textarea');editor.id='content';editor.value=row.content;editor.spellcheck=false;right.append(el('label','','Editable result'),editor);fields.append(left,right);w.append(fields);const patchView=el('details');patchView.append(el('summary','','View diff of the saved version'),el('pre','log',row.review_diff||'(No differences)'));w.append(patchView);let purpose=null,subject=null;
+ if(diagram){const p=el('div','field');purpose=el('input');purpose.type='text';purpose.id='purpose';purpose.maxLength=500;purpose.value=row.purpose||'';p.append(el('label','','Architectural purpose'),purpose);const s=el('div','field');subject=el('select');subject.id='subject';for(const [value,title] of [['','No specific request'],['package_imports','Package dependencies'],['initialization_composite','Initialization Composite']]){const o=el('option','',title);o.value=value;subject.append(o)}subject.value=row.subject||'';subject.disabled=row.kind==='diagram_patch';s.append(el('label','','Link to a supported request (optional)'),subject);w.append(p,s)}
+ const reason=el('textarea','reason');reason.id='reason';reason.placeholder='Reason for decision';reason.value=row.reason||'';const attest=el('input');attest.type='checkbox';attest.id='attest';const check=el('label','check');check.append(attest,el('span','','I confirm that I reviewed the evidence and that the artifact’s claims are supported by the current code.'));
+ const changes=()=>{dirty=true;preview=null;$('previewArea')?.replaceChildren();disable()};editor.oninput=changes;if(purpose)purpose.oninput=changes;if(subject)subject.onchange=changes;
+ const save=async()=>{if(dirty){row=await request('edit',{id:row.id,content:editor.value,purpose:purpose?.value||'',subject:subject?.value||null});dirty=false;preview=null}};
+-const runAudit=async()=>{await save();row=await request('audit',{id:row.id});show();await refresh();msg('Audit updated; doc/ was not modified.')};
+-const tools=el('div','toolbar');tools.append(button('Save edits',()=>perform(async()=>{await save();show();await refresh();msg('Draft saved in output/review_manager/.')})),button('Audit',()=>perform(runAudit)));if(diagram)tools.append(button('Render Mermaid',()=>perform(async()=>{await save();const result=await request('render',{id:row.id});row=result.row;preview=result.png;show();msg('Rendering succeeded. Review the relationships and architectural purpose as well.')})));w.append(tools);const area=el('div','section');area.id='previewArea';if(preview){const img=el('img','preview');img.alt='Mermaid preview';img.src='data:image/png;base64,'+preview;area.append(img)}w.append(area);
++const runAudit=async()=>{await save();row=await request('audit',{id:row.id});if(['diagram_patch','agent'].includes(row.kind)&&!['APPROVED','REJECTED','APPLIED'].includes(row.status))setFilter('proposals');show();await refresh();msg('Audit updated; doc/ was not modified.')};
++const tools=el('div','toolbar');tools.append(button('Save edits',()=>perform(async()=>{await save();if(row.kind==='diagram_patch'||row.kind==='agent')setFilter(row.status==='APPROVED'?(diagram?'diagrams':'approved'):'proposals');show();await refresh();msg('Draft saved in output/review_manager/.')})),button('Audit',()=>perform(runAudit)));if(diagram)tools.append(button('Render Mermaid',()=>perform(async()=>{await save();const result=await request('render',{id:row.id});row=result.row;preview=result.png;if(row.kind==='diagram_patch'&&!['APPROVED','REJECTED','APPLIED'].includes(row.status))setFilter('proposals');show();await refresh();msg('Rendering succeeded. Review the relationships and architectural purpose as well.')})));w.append(tools);const area=el('div','section');area.id='previewArea';if(preview){const img=el('img','preview');img.alt='Mermaid preview';img.src='data:image/png;base64,'+preview;area.append(img)}w.append(area);
+ const findings=el('div','section');findings.append(el('h3','','Audit findings'));if(!row.findings?.length)findings.append(el('p','muted','No saved findings; run Audit to refresh.'));for(const f of row.findings||[]){const d=el('div','finding'+(f.severity==='BLOCKER'?' block':''));d.append(el('b','',f.severity+' · '+f.code),el('div','',f.detail));findings.append(d)}w.append(findings);
+-const final=el('div','section');final.append(el('h3','','Author decision'),reason,check);const actions=el('div','decision');const decide=decision=>perform(async()=>{const note=reason.value;const ok=attest.checked;await save();row=await request('decide',{id:row.id,decision,reason:note,attest:ok});show();await refresh();msg(decision==='APPROVED'?'Approved. No changes have been applied yet.':'Rejection recorded; the repository was not modified.')});actions.append(button('Reject',()=>decide('REJECTED'),'reject'),button('Approve',()=>decide('APPROVED'),'approve'));const publish=button('Publish to doc/',()=>{if(dirty){msg('Save and approve the new version first.',true);return}if(confirm('Apply the exact approved version to doc/? No commit will be created.'))perform(async()=>{row=await request('publish',{id:row.id,confirm:true});show();await refresh();msg('Published to the working tree. Check git status and commit manually.')})},'primary');publish.dataset.locked=String(row.status!=='APPROVED');actions.append(publish);final.append(actions);w.append(final);if(row.events?.length){const history=el('details');history.append(el('summary','','Decision history'));for(const event of row.events.slice().reverse())history.append(el('p','history',event.time+' · '+(labels[event.status]||event.status)+' · '+event.reason));w.append(history)}if(row.status==='APPLIED'){editor.readOnly=true;if(purpose)purpose.disabled=true;if(subject)subject.disabled=true;reason.readOnly=true;attest.disabled=true;for(const b of w.querySelectorAll('button'))b.dataset.locked='true';if(['diagram','document'].includes(row.kind)&&row.original===row.content){w.append(button('Start another review',()=>perform(async()=>{row=await request('reopen',{id:row.id});preview=null;show();await refresh();msg('New review started; history is preserved.')})))}}disable()}
+-$('filters').onclick=e=>{if(e.target.dataset.filter){filter=e.target.dataset.filter;for(const b of $('filters').children)b.classList.toggle('active',b.dataset.filter===filter);list()}};$('search').oninput=list;$('refresh').onclick=()=>perform(refresh);$('module').onchange=()=>{if(!confirmDirty()){$('module').value=data?.module||'parser';return}row=null;dirty=false;preview=null;show();perform(refresh)};
++const final=el('div','section');final.append(el('h3','','Author decision'),reason,check);const actions=el('div','decision');const decide=decision=>perform(async()=>{const note=reason.value;const ok=attest.checked;await save();row=await request('decide',{id:row.id,decision,reason:note,attest:ok});setFilter(decision==='APPROVED'?(diagram?'diagrams':'approved'):'history');show();await refresh();msg(decision==='APPROVED'?'Approved. No changes have been applied yet.':'Rejection recorded; the repository was not modified.')});actions.append(button('Reject',()=>decide('REJECTED'),'reject'),button('Approve',()=>decide('APPROVED'),'approve'));const publish=button('Publish to doc/',()=>{if(dirty){msg('Save and approve the new version first.',true);return}if(confirm('Apply the exact approved version to doc/? No commit will be created.'))perform(async()=>{row=await request('publish',{id:row.id,confirm:true});setFilter(diagram?'diagrams':'history');if(diagram){row=null;preview=null}show();await refresh();msg('Published to the working tree. Check git status and commit manually.')})},'primary');publish.dataset.locked=String(row.status!=='APPROVED');actions.append(publish);final.append(actions);w.append(final);if(row.events?.length){const history=el('details');history.append(el('summary','','Decision history'));for(const event of row.events.slice().reverse())history.append(el('p','history',event.time+' · '+(labels[event.status]||event.status)+' · '+event.reason));w.append(history)}if(row.status==='APPLIED'){editor.readOnly=true;if(purpose)purpose.disabled=true;if(subject)subject.disabled=true;reason.readOnly=true;attest.disabled=true;for(const b of w.querySelectorAll('button'))b.dataset.locked='true';if(['diagram','document'].includes(row.kind)&&row.original===row.content){w.append(button('Start another review',()=>perform(async()=>{row=await request('reopen',{id:row.id});preview=null;show();await refresh();msg('New review started; history is preserved.')})))}}disable()}
++function setFilter(value){filter=value;for(const b of $('filters').children)b.classList.toggle('active',b.dataset.filter===filter);list()}
++$('filters').onclick=e=>{if(e.target.dataset.filter&&confirmDirty()){row=null;dirty=false;preview=null;show();setFilter(e.target.dataset.filter)}};$('search').oninput=list;$('refresh').onclick=()=>perform(refresh);$('module').onchange=()=>{if(!confirmDirty()){$('module').value=data?.module||'parser';return}row=null;dirty=false;preview=null;show();perform(refresh)};
+ function run(live){if(!confirmDirty())return;if(live&&!confirm('This run uses OpenCode and may consume quota or tokens. Continue?'))return;perform(async()=>{row=null;dirty=false;preview=null;show();const result=await request('run',{module:$('module').value,live});running=result.running;$('runDetails').open=true;msg('Run started. See the log.');await poll()})}
+ $('offline').onclick=()=>run(false);$('live').onclick=()=>run(true);
+ async function poll(){try{const state=await request('run');const was=running;running=state.running;$('runState').textContent=running?'Running…':state.returncode==null?'No run in this session':'Finished · exit code '+state.returncode;$('runLog').textContent=state.log_tail||'';if(was&&!running){await refresh();msg('Run finished. Review the statuses and reports; a blocked proposal is an audit outcome.')}disable()}catch(e){msg(e.message,true)}}
+diff --git a/scripts/review_ui.py b/scripts/review_ui.py
+index f265da1..6b56cd4 100644
+--- a/scripts/review_ui.py
++++ b/scripts/review_ui.py
+@@ -150,6 +150,12 @@ class Handler(BaseHTTPRequestHandler):
+                 return self.respond(PAGE.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', self.server.token), html=True)
+             if parsed.path == '/api/run':
+                 return self.respond(self.server.run_state())
++            if parsed.path == '/api/evidence':
++                params = parse_qs(parsed.query)
++                with self.server.lock:
++                    return self.respond(manager.open_evidence(
++                        self.server.root, params.get('module', ['parser'])[0],
++                        params.get('name', [''])[0]))
+             if parsed.path == '/api/items':
+                 module = parse_qs(parsed.query).get('module', ['parser'])[0]
+                 with self.server.lock:
+diff --git a/scripts/tests/test_review_manager.py b/scripts/tests/test_review_manager.py
+index 83e08d9..118af26 100644
+--- a/scripts/tests/test_review_manager.py
++++ b/scripts/tests/test_review_manager.py
+@@ -44,8 +44,11 @@ class ReviewManagerTests(unittest.TestCase):
+         return file
+ 
+     def open(self, kind):
+-        item = next(x for x in rm.inventory(self.root, 'parser')['items'] if x['kind'] == kind)
+-        return rm.open_item(self.root, 'parser', item['id'])
++        # Legacy direct review operations remain compatible, even though
++        # reference documents and rejected items no longer populate the inbox.
++        spec = next(x for x in rm.specs(self.root, 'parser') if x['kind'] == kind)
++        key, _, _ = rm.fingerprint(self.root, spec, self.source)
++        return rm.open_item(self.root, 'parser', key)
+ 
+     def rendered(self, row):
+         # A successful render normally sets this hash through the local UI.
+@@ -177,6 +180,72 @@ class ReviewManagerTests(unittest.TestCase):
+         rm.edit(self.root, row['id'], 'flowchart LR\nA --> C\n', 'New view', None)
+         self.assertEqual(file.read_text(), 'flowchart LR\nA --> B\n')
+ 
++    def test_evidence_is_read_only_and_current_document_hidden(self):
++        self.put('output/document_drafts/parser.md', '# Deterministic draft\n')
++        self.put('output/evidence/modules/parser.json', json.dumps(self.evidence()))
++        self.put('output/proposed_patches/docs_rebuild_parser.patch',
++                 _unified_patch(Path('doc/modules/parser.md'), self.doc.read_text(), '# Draft\n'))
++        listing = rm.inventory(self.root, 'parser')
++        self.assertEqual(listing['items'], [])
++        self.assertEqual({r['id'] for r in listing['evidence']}, {'draft', 'inventory'})
++        self.assertEqual(rm.open_evidence(self.root, 'parser', 'draft')['content'], '# Deterministic draft\n')
++        self.assertEqual(rm.inventory(self.root, 'parser')['history'], [])
++        with self.assertRaises(ValueError):
++            rm.open_evidence(self.root, 'parser', '../doc/modules/parser.md')
++
++    def test_diagram_approval_moves_and_publication_deduplicates(self):
++        # Exercise both a new diagram and an update to an existing diagram.
++        for name, base in [('package_imports', None),
++                           ('initialization_composite', 'classDiagram\nclass Old\n')]:
++            with self.subTest(subject=name):
++                path = f'doc/diagrams/parser_evidence_{name}.mmd'
++                if base is not None:
++                    self.put(path, base)
++                patch_path = f'output/proposed_patches/diagram_parser_{name}.patch'
++                self.put(patch_path, _unified_patch(Path(path), base, 'classDiagram\nclass New\n'))
++                self.put('output/diagram_catalogs/parser.json', json.dumps({
++                    'source_snapshot_sha256': self.source,
++                    'diagrams': [{'path': path, 'subject': name, 'purpose': 'Architecture',
++                                  'proposed_patch': patch_path}]}))
++                def entries():
++                    return [i for i in rm.inventory(self.root, 'parser')['items'] if i['path'] == path]
++                item = next(i for i in entries() if i['view'] == 'proposals')
++                row = rm.open_item(self.root, 'parser', item['id'])
++                self.rendered(row)
++                rm.decide(self.root, row['id'], 'APPROVED', 'Reviewed', True)
++                self.assertEqual([(i['view'], i['status']) for i in entries()], [('diagrams', 'APPROVED')])
++                self.assertEqual(rm.optional(self.root, path), None if base is None else base.encode())
++                rm.publish(self.root, row['id'])
++                # No offline run: the catalog and old patch remain unchanged.
++                self.assertEqual([(i['view'], i['status']) for i in entries()], [('diagrams', 'PUBLISHED_REVIEWED')])
++                self.assertEqual(entries()[0]['kind'], 'diagram')
++                self.assertEqual((self.root / path).read_text(), 'classDiagram\nclass New\n')
++                self.assertTrue((self.root / patch_path).is_file())
++                published = rm.open_item(self.root, 'parser', entries()[0]['id'])
++                self.assertEqual(published['status'], 'APPLIED')
++                self.assertEqual(entries()[0]['status'], 'PUBLISHED_REVIEWED')
++                # Direct edits invalidate the attestation, but must not revive
++                # the already-consumed patch against a different base.
++                self.put(path, 'classDiagram\nclass Edited\n')
++                self.assertEqual(len(entries()), 1)
++                self.assertEqual(entries()[0]['kind'], 'diagram')
++                self.assertNotEqual(entries()[0]['status'], 'PUBLISHED_REVIEWED')
++
++    def test_agent_decisions_leave_proposals(self):
++        old = self.doc.read_text()
++        self.put('output/proposed_patches/docs_update_parser.patch',
++                 _unified_patch(Path('doc/modules/parser.md'), old, '# Approved draft\n'))
++        row = self.open('agent')
++        rm.decide(self.root, row['id'], 'REJECTED', 'Needs refinement')
++        listing = rm.inventory(self.root, 'parser')
++        self.assertEqual(listing['items'], [])
++        self.assertEqual(listing['history'][0]['status'], 'REJECTED')
++        rm.decide(self.root, row['id'], 'APPROVED', 'Reconsidered', True)
++        self.assertEqual(rm.inventory(self.root, 'parser')['items'][0]['view'], 'approved')
++        rm.publish(self.root, row['id'])
++        self.assertEqual(rm.inventory(self.root, 'parser')['items'], [])
++        self.assertEqual(self.doc.read_text(), '# Approved draft\n')
++
+     def test_local_http_token_and_explicit_publish(self):
+         import threading
+         import urllib.error
+@@ -199,7 +268,13 @@ class ReviewManagerTests(unittest.TestCase):
+                 return response.read()
+ 
+         self.assertIn(b'Harness Review', call('/'))
+-        item = next(i for i in json.loads(call('/api/items?module=parser'))['items'] if i['kind'] == 'document')
++        self.put('output/document_drafts/parser.md', '# Read-only draft\n')
++        self.assertEqual(json.loads(call('/api/evidence?module=parser&name=draft'))['content'], '# Read-only draft\n')
++        self.assertEqual(json.loads(call('/api/items?module=parser'))['history'], [])
++        old = self.doc.read_text()
++        self.put('output/proposed_patches/docs_update_parser.patch',
++                 _unified_patch(Path('doc/modules/parser.md'), old, '# Parser\nReviewed.\n'))
++        item = next(i for i in json.loads(call('/api/items?module=parser'))['items'] if i['kind'] == 'agent')
+         key = item['id']
+         with self.assertRaises(urllib.error.HTTPError) as exc:
+             call('/api/open', {'module':'parser', 'id':key}, False)

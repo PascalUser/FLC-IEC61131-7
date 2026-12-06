@@ -1,0 +1,245 @@
+"""Local-only Harness review server. Run on the host, not in Docker."""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import secrets
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from . import review_manager as manager
+from .document_proposal_audit import safe_file
+from .diagram_reviews import digest
+from .rebuild_module_documentation import _unified_patch
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGE = Path(__file__).with_name('review_ui.html')
+DOCKER = ['docker', 'compose', 'exec', '-T', '-u', 'devuser', 'docs']
+# Run inside the existing docs container, using its installed Mermaid and Chromium.
+# Use a PNG, never serve an untrusted SVG/HTML to the review browser.
+RENDER = r'''
+import base64, json, os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+from scripts.render_mermaid import find_chrome_executable
+content = sys.stdin.read()
+cli, chrome = shutil.which('mmdc'), find_chrome_executable()
+if not cli or not chrome:
+    sys.exit('Mermaid CLI or Chromium unavailable')
+with tempfile.TemporaryDirectory(prefix='harness-review-render-') as tmp:
+    root = Path(tmp)
+    (root / 'diagram.mmd').write_text(content, encoding='utf-8')
+    (root / 'mermaid.json').write_text(json.dumps({'securityLevel':'strict','htmlLabels':False}))
+    (root / 'puppeteer.json').write_text(json.dumps({'args':['--no-sandbox','--disable-setuid-sandbox']}))
+    env = dict(os.environ, PUPPETEER_EXECUTABLE_PATH=str(chrome))
+    result = subprocess.run([cli,'-i',str(root/'diagram.mmd'),'-o',str(root/'diagram.png'),
+                             '-c',str(root/'mermaid.json'),'-p',str(root/'puppeteer.json'),'-b','white'],
+                            capture_output=True, timeout=65, env=env)
+    if result.returncode or not (root/'diagram.png').is_file():
+        sys.exit((result.stderr or result.stdout).decode(errors='replace')[:1200])
+    sys.stdout.write(base64.b64encode((root/'diagram.png').read_bytes()).decode('ascii'))
+'''
+
+
+class ReviewServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, root, port, model):
+        self.root = root.resolve()
+        self.model = model
+        self.token = secrets.token_urlsafe(32)
+        self.lock = threading.RLock()
+        self.process = None
+        self.run_info = None
+        super().__init__(('127.0.0.1', port), Handler)
+
+    def running(self):
+        return self.process is not None and self.process.poll() is None
+
+    def start_run(self, module, live):
+        if module not in manager.MODULES or type(live) is not bool:
+            raise ValueError('Invalid run scope')
+        if self.running():
+            raise ValueError('Harness already running')
+        stamp = f'{int(time.time())}-{secrets.token_hex(4)}'
+        base = f'output/review_manager/runs/{stamp}'
+        log = safe_file(self.root, base + '.log')
+        log.parent.mkdir(parents=True, exist_ok=True)
+        # Offline runs must not accidentally include an agent step.
+        steps = [f'module_evidence_{module}', f'docs_source_first_{module}']
+        if live:
+            steps.append(f'docs_update_{module}')
+        steps.append(f'docs_audit_{module}')
+        cmd = DOCKER + ['python3', '-u', 'run_all_agents.py', '--source-first-docs',
+                        '--modules', module, '--only', ','.join(steps), '--skip-thesis',
+                        '--state-file', base + '.json']
+        if live:
+            cmd += ['--resume-agent-sessions', '--agent-session-dir',
+                    f'output/agent_sessions/review_ui_{module}']
+            if self.model:
+                cmd += ['--opencode-model', self.model]
+        else:
+            cmd += ['--skip-opencode']
+        with log.open('xb') as stream:
+            self.process = subprocess.Popen(cmd, cwd=self.root, stdout=stream, stderr=subprocess.STDOUT)
+        self.run_info = {'module': module, 'live': live, 'log': base + '.log',
+                         'manifest': base + '.json', 'command': cmd}
+        return self.run_state()
+
+    def run_state(self):
+        if self.run_info is None:
+            return {'running': False, 'log_tail': ''}
+        file = safe_file(self.root, self.run_info['log'])
+        with file.open('rb') as stream:
+            stream.seek(max(0, file.stat().st_size - 24_000))
+            tail = stream.read().decode(errors='replace')
+        return {**self.run_info, 'running': self.running(),
+                'returncode': self.process.poll(), 'log_tail': tail}
+
+    def render(self, key):
+        row = manager.load(self.root, key)
+        manager.fresh(self.root, row)
+        if not row['kind'].startswith('diagram'):
+            raise ValueError('Only Mermaid files can be rendered')
+        content = row['content']
+        # Prevent inline Mermaid configuration from weakening renderer settings.
+        if '%%{' in content or content.lstrip().startswith('---'):
+            raise ValueError('Remove Mermaid configuration directives/front matter before rendering')
+        if len(content.encode()) > 250_000:
+            raise ValueError('Mermaid exceeds preview size limit')
+        proc = subprocess.run(DOCKER + ['python3', '-c', RENDER], cwd=self.root,
+                              input=content.encode(), capture_output=True, timeout=90)
+        if proc.returncode:
+            raise ValueError('Mermaid render: ' + proc.stderr.decode(errors='replace')[:1500])
+        png = base64.b64decode(proc.stdout, validate=True)
+        if not png.startswith(b'\x89PNG\r\n\x1a\n') or len(png) > 8_000_000:
+            raise ValueError('Invalid or oversized PNG preview')
+        row['rendered_sha256'] = digest(content.encode())
+        manager.save(self.root, row)
+        return {'row': row, 'png': proc.stdout.decode('ascii')}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: ReviewServer
+
+    def respond(self, value, status=200, html=False):
+        payload = value.encode() if html else json.dumps(value, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'text/html; charset=utf-8' if html else 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(payload)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def allowed(self):
+        return self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}'
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.respond({'error': 'Use the printed loopback URL'}, 403)
+        parsed = urlsplit(self.path)
+        try:
+            if parsed.path == '/':
+                return self.respond(PAGE.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', self.server.token), html=True)
+            if parsed.path == '/api/run':
+                with self.server.lock:
+                    return self.respond(self.server.run_state())
+            if parsed.path == '/api/evidence':
+                params = parse_qs(parsed.query)
+                with self.server.lock:
+                    return self.respond(manager.open_evidence(
+                        self.server.root, params.get('module', ['parser'])[0],
+                        params.get('name', [''])[0]))
+            if parsed.path == '/api/history':
+                params = parse_qs(parsed.query)
+                with self.server.lock:
+                    return self.respond(manager.open_history(
+                        self.server.root, params.get('module', ['parser'])[0],
+                        params.get('id', [''])[0], params.get('version', [''])[0]))
+            if parsed.path == '/api/items':
+                module = parse_qs(parsed.query).get('module', ['parser'])[0]
+                with self.server.lock:
+                    return self.respond(manager.inventory(self.server.root, module))
+            return self.respond({'error': 'Not found'}, 404)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            return self.respond({'error': str(exc)}, 400)
+
+    def do_POST(self):
+        origin = f'http://127.0.0.1:{self.server.server_port}'
+        if (not self.allowed() or self.headers.get('Origin') != origin
+                or not secrets.compare_digest(self.headers.get('X-Review-Token', ''), self.server.token)):
+            return self.respond({'error': 'Invalid local origin or token'}, 403)
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 5_000_000:
+                raise ValueError('Invalid request size')
+            body = json.loads(self.rfile.read(size))
+            if not isinstance(body, dict):
+                raise ValueError('Expected an object')
+            action = urlsplit(self.path).path.removeprefix('/api/')
+            root = self.server.root
+            with self.server.lock:
+                if self.server.running():
+                    raise ValueError('Wait for the running Harness before reviewing or publishing')
+                if action == 'run':
+                    value = self.server.start_run(body['module'], body['live'])
+                elif action == 'reset':
+                    value = manager.reset_workspace(root, body.get('confirmation'),
+                                                    body.get('include_published', False))
+                    self.server.process = None
+                    self.server.run_info = None
+                elif action == 'open':
+                    value = manager.open_item(root, body['module'], body['id'])
+                elif action == 'edit':
+                    value = manager.edit(root, body['id'], body['content'], body.get('purpose', ''), body.get('subject'))
+                elif action == 'audit':
+                    value = manager.audit(root, body['id'])
+                elif action == 'render':
+                    value = self.server.render(body['id'])
+                elif action == 'decide':
+                    value = manager.decide(root, body['id'], body['decision'], body['reason'], body.get('attest'))
+                elif action == 'reopen':
+                    value = manager.reopen(root, body['id'])
+                elif action == 'publish':
+                    if body.get('confirm') is not True:
+                        raise ValueError('Explicit publication confirmation required')
+                    value = manager.publish(root, body['id'])
+                else:
+                    return self.respond({'error': 'Unknown action'}, 404)
+            # Attach a transient diff for the editor; never store it as a competing
+            # proposed patch or modify the Harness-generated output.
+            target = value.get('row', value) if isinstance(value, dict) else {}
+            if 'original' in target and 'content' in target:
+                target = {**target, 'review_diff': _unified_patch(Path(target['path']), target['original'], target['content'])}
+                value = {**value, 'row': target} if 'row' in value else target
+            return self.respond(value)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            return self.respond({'error': str(exc)}, 400)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--model', default=None, help='Optional OpenCode model for live runs')
+    args = parser.parse_args()
+    server = ReviewServer(ROOT, args.port, args.model)
+    print(f'Harness Review: http://127.0.0.1:{server.server_port}', flush=True)
+    print('Local host only. Do not run another Harness concurrently. Ctrl+C stops the interface.', flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        if server.running():
+            print('Harness process may still be running; check its log before restarting.', flush=True)
+    finally:
+        server.server_close()
+
+
+if __name__ == '__main__':
+    main()

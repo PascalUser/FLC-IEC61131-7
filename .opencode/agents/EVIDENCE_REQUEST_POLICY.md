@@ -27,10 +27,15 @@ be Java, Bison or JFlex files in `src/`. Generator-correction requests may also
 cite a `scripts/*.py` implementation. No old documentation is valid source
 support. The registry binds sources to content hashes at registration.
 
+For DIAGRAM_REQUEST, state the architectural question in `purpose` and cite
+actual implementation files. A pattern diagram is structural evidence, not a
+benchmark. Use supported subjects listed in `scripts/diagram_evidence.py`;
+other subjects remain DEFERRED until a reviewed generator exists.
+
 A proposed request can be included in an agent's `HARNESS_RESULT_JSON` as the
-extra field `evidence_requests: [ ... ]`. **The existing 0040 orchestrator does
-not ingest this field yet**; integration is reserved for 0047. Before then,
-reviewers can save a JSON array to an untracked inbox in `output/` and run:
+extra field `evidence_requests: [ ... ]`. In source-first mode the orchestrator
+registers valid requests and resolves them after the agent. Reviewers may also
+save a JSON array to an untracked inbox in `output/` and run:
 
 ```sh
 python3 scripts/evidence_requests.py register --input output/request-inbox.json

@@ -1,0 +1,48 @@
+classDiagram
+    class Initialization {
+        <<interface>>
+        +find(path)
+        +copy()
+    }
+
+    class LeafInitialization {
+        <<abstract>>
+    }
+
+    class NodeInitialization {
+        <<abstract>>
+        +put(path, initialization)
+    }
+
+    class DefaultInitialization
+    class EnumeratedInitialization
+    class MacroInitialization
+    class SubrangeInitialization
+    class VariableInitialization
+
+    class StructInitialization
+    class RepeatedInitialization
+    class Interval {
+        <<wrapper>>
+        +initialization : Initialization
+    }
+
+    %% Composite roles
+    Initialization <|.. LeafInitialization : Leaf
+    Initialization <|.. NodeInitialization : Composite
+
+    %% Concrete Leafs
+    LeafInitialization <|-- DefaultInitialization
+    LeafInitialization <|-- EnumeratedInitialization
+    LeafInitialization <|-- MacroInitialization
+    LeafInitialization <|-- SubrangeInitialization
+    LeafInitialization <|-- VariableInitialization
+
+    %% Concrete Composites
+    NodeInitialization <|-- StructInitialization
+    NodeInitialization <|-- RepeatedInitialization
+
+    %% Recursive composition
+    StructInitialization "1" o-- "0..*" Initialization : map values
+    RepeatedInitialization "1" *-- "0..*" Interval : intervals (collection)
+    Interval "1" o-- "1" Initialization : wraps

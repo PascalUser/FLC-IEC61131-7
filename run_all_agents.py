@@ -613,13 +613,29 @@ def persist_manifest(
     state_file.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def run_source_first_audit(spec: StepSpec, rec: StepRecord) -> None:
-    """Run an independent source audit. No proposed patch is applied here."""
+def run_source_first_audit(spec: StepSpec, rec: StepRecord,
+                           *, agent_record: Optional[StepRecord] = None) -> None:
+    """Refresh new evidence, then audit deterministic and current agent candidates."""
     from scripts.evidence_requests import list_requests
     module = spec.step_id.removeprefix("docs_audit_")
     rec.transition_to(StepState.RUNNING)
     started = time.monotonic()
     try:
+        agent_status = None
+        if agent_record is not None and agent_record.state == StepState.SUCCEEDED:
+            from scripts.source_first_workflow import run_module
+            from scripts.document_proposal_audit import safe_file, write_agent_audit
+            if agent_record.evidence_request_ids:
+                refreshed = run_module(ROOT, module)
+                if refreshed["status"] == "BLOCKED":
+                    raise ValueError("Post-agent evidence rebuild is blocked")
+            proposal = None
+            if agent_record.agent_outcome == "PATCH_PROPOSED":
+                if not agent_record.proposed_patch_file:
+                    raise ValueError("Current agent proposal is missing")
+                proposal = safe_file(ROOT, agent_record.proposed_patch_file).read_text(encoding="utf-8")
+            if agent_record.agent_outcome in {"PATCH_PROPOSED", "NO_CHANGES"}:
+                agent_status = write_agent_audit(ROOT, module, proposal)["status"]
         result = audit_module(ROOT, module)
         if not isinstance(result, dict):
             raise ValueError("0046 auditor must return a JSON dict")
@@ -657,7 +673,9 @@ def run_source_first_audit(spec: StepSpec, rec: StepRecord) -> None:
             lost = json.loads(comparison.read_text(encoding="utf-8")).get("possibly_lost_sections", [])
         pending = any(req.get("module") == module and req.get("status") != "FULFILLED"
                       for req in list_requests(ROOT))
-        if status == "EVIDENCE_VALIDATED" and (lost or pending):
+        if agent_status == "BLOCKED":
+            status = "BLOCKED"
+        elif status == "EVIDENCE_VALIDATED" and (lost or pending or agent_status == "REVIEW_REQUIRED"):
             status = "REVIEW_REQUIRED"
         rec.document_audit_status = status
         if status == "BLOCKED":
@@ -687,9 +705,10 @@ def execute_step(
     model_override: Optional[str] = None,
     repair_invalid_result: bool = False,
     jsonl_output: bool = False,
+    agent_record: Optional[StepRecord] = None,
 ) -> None:
     if spec.kind == "audit":
-        run_source_first_audit(spec, rec)
+        run_source_first_audit(spec, rec, agent_record=agent_record)
         return
     command = list(spec.command)
     snapshot = None
@@ -1039,7 +1058,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # Always recheck source-first evidence and drafts even with --resume.
         # A previous command match does not establish current source integrity.
         rerun_source_first = args.source_first_docs and (
-            spec.kind in {"source_first", "opencode"} or
+            spec.kind in {"source_first", "opencode", "audit"} or
             spec.step_id.startswith("module_evidence_"))
         previous = None if rerun_source_first else resumed_map.get(spec.step_id)
         # A command change invalidates the previous step result.
@@ -1132,6 +1151,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             model_override=args.opencode_model,
             repair_invalid_result=args.repair_invalid_agent_result,
             jsonl_output=args.source_first_docs,
+            agent_record=(next((item for item in records if item.step_id ==
+                                "docs_update_" + spec.step_id.removeprefix("docs_audit_")), None)
+                          if spec.kind == "audit" else None),
         )
         persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
 

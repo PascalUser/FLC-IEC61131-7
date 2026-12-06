@@ -16,14 +16,18 @@ import subprocess
 from pathlib import Path
 
 if __package__:
+    from .diagram_evidence import publication, render_subject
+    from .diagram_reviews import PUBLISHED
     from .evidence_requests import ROOT, _safe_output_dir, _write_json, list_requests
     from .resolve_evidence_requests import (
-        EvidenceUnavailable, _diagram, _metrics, _verified_evidence,
+        EvidenceUnavailable, _metrics, _verified_evidence,
     )
 else:
+    from diagram_evidence import publication, render_subject
+    from diagram_reviews import PUBLISHED
     from evidence_requests import ROOT, _safe_output_dir, _write_json, list_requests
     from resolve_evidence_requests import (
-        EvidenceUnavailable, _diagram, _metrics, _verified_evidence,
+        EvidenceUnavailable, _metrics, _verified_evidence,
     )
 
 DRAFTS = Path("output/document_drafts")
@@ -80,8 +84,14 @@ def _verified_fulfillments(root: Path, evidence: dict) -> tuple[list[dict], list
             content = _relative_output(root, image.get("path", "")).read_bytes()
             if hashlib.sha256(content).hexdigest() != image.get("sha256"):
                 raise EvidenceUnavailable("Diagram artifact hash mismatch")
-            if content.decode("utf-8") != _diagram(evidence):
-                raise EvidenceUnavailable("Diagram does not match source imports")
+            expected = render_subject(root, evidence, request["subject"])
+            if content.decode("utf-8") != expected:
+                raise EvidenceUnavailable("Diagram does not match current source-backed generator")
+            pub = publication(root, evidence["module"], request["subject"], expected,
+                              evidence["snapshot"]["sha256"])
+            if pub["status"] not in PUBLISHED:
+                pending.append({"request_id": request["id"], "type": request["type"],
+                                "subject": request["subject"], "status": "PENDING_PUBLICATION"})
         else:
             raise EvidenceUnavailable("Unexpected completed request type")
         if request["type"] == "METRIC_REQUEST" and "visualization" in payload:
@@ -89,7 +99,10 @@ def _verified_fulfillments(root: Path, evidence: dict) -> tuple[list[dict], list
             content = _relative_output(root, img.get("path", "")).read_bytes()
             if hashlib.sha256(content).hexdigest() != img.get("sha256"):
                 raise EvidenceUnavailable("Chart artifact hash mismatch")
-        supported.append({"request": request, "report": payload})
+        record = {"request": request, "report": payload}
+        if request["type"] == "DIAGRAM_REQUEST":
+            record["publication"] = pub
+        supported.append(record)
     return supported, pending
 
 
@@ -107,11 +120,12 @@ def draft_document(evidence: dict, fulfillments: list[dict]) -> str:
              _table_row("Source root", "Snapshot SHA-256"), "|---|---|",
              _table_row(f'`{evidence["source_root"]}`', f'`{evidence["snapshot"]["sha256"]}`'),
              "", "## Verified Packages", "",
-             _table_row("Declared Java package", "Java sources", "Source references"), "|---|---:|---|"]
+             _table_row("Package relative to compiler", "Java sources", "Source references"), "|---|---:|---|"]
     for pkg in evidence["packages"]:
         sources = pkg["source_files"]
         refs = ", ".join(f"`{p}`" for p in sources)
-        lines.append(_table_row(f'`{pkg["name"]}`', len(sources), refs))
+        label = pkg["name"].removeprefix("compiler.")
+        lines.append(_table_row(f'`{label}`', len(sources), refs))
     lines += ["", "## Verified Top-Level Types", "",
               _table_row("Type", "Declaration", "Source location", "Generated"),
               "|---|---|---|---|"]
@@ -153,12 +167,18 @@ def draft_document(evidence: dict, fulfillments: list[dict]) -> str:
                                             result["method"]))
     diagrams = [record for record in fulfillments if record["report"]["type"] == "DIAGRAM_REQUEST"]
     if diagrams:
-        lines += ["", "## Verified Diagrams", "",
-                  "Diagrams below display only source-derived explicit import dependencies.", ""]
+        lines += ["", "## Diagram Evidence", "",
+                  "Diagrams are separate artifacts; structural evidence is not a performance proof.", ""]
         for item in diagrams:
-            if item["report"]["subject"] == "package_imports":
-                lines += ["### Package Imports", "", "```mermaid",
-                          _diagram(evidence).rstrip("\n"), "```", ""]
+            subject = item["report"]["subject"]
+            pub = item.get("publication", {})
+            if pub.get("status") in PUBLISHED:
+                name = Path(pub["path"]).name
+                provenance = ("author-reviewed external diagram" if pub["status"] == "PUBLISHED_REVIEWED"
+                              else "source-matched external diagram")
+                lines.append(f"- [{subject}](../diagrams/{name}) — {provenance}.")
+            else:
+                lines.append(f"- {subject}: pending review and publication of a separate diagram patch.")
     lines += ["", "## Extraction Limitations", ""]
     lines.extend("- " + limit for limit in evidence["limitations"])
     lines += ["", "## Review Scope", "",
@@ -171,15 +191,25 @@ def _unified_patch(relative: Path, previous: str | None, current: str) -> str:
     path = relative.as_posix()
     if previous is not None and previous == current:
         return ""
-    old = [] if previous is None else previous.splitlines(keepends=True)
-    new = current.splitlines(keepends=True)
-    diff = list(difflib.unified_diff(old, new,
+    # Git counts LF-delimited lines, not every Unicode line separator.
+    def git_lines(text: str) -> list[str]:
+        parts = text.split("\n")
+        return [line + "\n" for line in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+    old = [] if previous is None else git_lines(previous)
+    new = git_lines(current)
+    diff = difflib.unified_diff(old, new,
                   fromfile="/dev/null" if previous is None else "a/" + path,
-                  tofile="b/" + path, n=3))
+                  tofile="b/" + path, n=3)
     prefix = "diff --git a/" + path + " b/" + path + "\n"
     if previous is None:
         prefix += "new file mode 100644\n"
-    return prefix + "".join(diff)
+    # difflib preserves unterminated data lines but omits Git's EOF marker.
+    # Emit it for deleted, added and context lines without changing their bytes.
+    return prefix + "".join(
+        line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+        for line in diff
+    )
 
 
 def _review(previous: str | None, draft: str, module: str,
