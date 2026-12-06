@@ -9,23 +9,33 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import io
 import json
 from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-if __package__:
-    from .diagram_evidence import SUBJECTS, COMPOSITE_SOURCES, package_imports, render_subject
-    from .evidence_requests import (
-        ROOT, _safe_output_dir, _write_json, list_requests, read_request,
-        transition_request,
-    )
-else:
+if TYPE_CHECKING or not __package__:
     from diagram_evidence import SUBJECTS, COMPOSITE_SOURCES, package_imports, render_subject
     from evidence_requests import (
         ROOT, _safe_output_dir, _write_json, list_requests, read_request,
         transition_request,
     )
+else:
+    _diagram_ev = importlib.import_module(f"{__package__}.diagram_evidence")
+    _evidence_req = importlib.import_module(f"{__package__}.evidence_requests")
+
+    SUBJECTS = _diagram_ev.SUBJECTS
+    COMPOSITE_SOURCES = _diagram_ev.COMPOSITE_SOURCES
+    package_imports = _diagram_ev.package_imports
+    render_subject = _diagram_ev.render_subject
+    ROOT = _evidence_req.ROOT
+    _safe_output_dir = getattr(_evidence_req, "_safe_output_dir")
+    _write_json = getattr(_evidence_req, "_write_json")
+    list_requests = _evidence_req.list_requests
+    read_request = _evidence_req.read_request
+    transition_request = _evidence_req.transition_request
 
 ARTIFACTS = Path("output/requests/artifacts")
 SUPPORTED_METRICS = {"java_file_inventory", "java_file_count_by_package"}
@@ -46,10 +56,11 @@ def _verified_evidence(root: Path, module: str) -> dict:
     if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root):
         raise EvidenceUnavailable("Canonical module evidence missing; run 0042 extractor")
     # The extractor is imported only after discovering the required inventory.
-    if __package__:
-        from .extract_module_evidence import build_module_evidence
-    else:
+    if TYPE_CHECKING or not __package__:
         from extract_module_evidence import build_module_evidence
+    else:
+        _extract_ev = importlib.import_module(f"{__package__}.extract_module_evidence")
+        build_module_evidence = _extract_ev.build_module_evidence
     try:
         cached = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -102,7 +113,7 @@ def _chart(values: dict[str, int]) -> bytes:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     names = list(values)
-    fig, ax = plt.subplots(figsize=(max(6, len(names) * 0.65), 4.2))
+    fig, ax = plt.subplots(figsize=(max(6.0, len(names) * 0.65), 4.2))
     try:
         ax.bar(range(len(names)), [values[name] for name in names])
         ax.set_xticks(range(len(names)), names, rotation=65, ha="right")
@@ -140,6 +151,8 @@ def process_request(root: Path, request_id: str) -> dict:
         return req if req["status"] == "DEFERRED" else transition_request(
             root, request_id, "DEFERRED",
             "No deterministic generator for this subject; do not invent data")
+
+    mermaid: str | None = None
     try:
         _check_request_sources(root, req)
         evidence = _verified_evidence(root, req["module"])
@@ -150,6 +163,7 @@ def process_request(root: Path, request_id: str) -> dict:
     except (ValueError, OSError, KeyError) as exc:
         return req if req["status"] == "DEFERRED" else transition_request(
             root, request_id, "DEFERRED", str(exc)[:500])
+
     if req["status"] in {"PROPOSED", "DEFERRED"}:
         req = transition_request(root, request_id, "SUPPORTED", "Fresh source evidence verified")
     report: dict = {
@@ -164,12 +178,14 @@ def process_request(root: Path, request_id: str) -> dict:
             png = _chart(report["result"]["values"])
             report["visualization"] = _write_asset(root, request_id + ".png", png)
     else:
+        if mermaid is None:
+            raise EvidenceUnavailable("Diagram content was not generated")
         composite = req["subject"] == "initialization_composite"
         report["result"] = {"kind": "mermaid", "type": "classDiagram" if composite else "flowchart",
                             "claim": ("Verified Composite declarations, containment and lookup delegation; no performance claim"
                                       if composite else "Explicit Java imports only; no runtime call-flow claim")}
         report["visualization"] = _write_asset(root, request_id + ".mmd",
-                                                mermaid.encode("utf-8"))
+                                               mermaid.encode("utf-8"))
     relative = ARTIFACTS / (request_id + ".json")
     _write_json(root, relative, report)
     payload = (root / relative).read_bytes()

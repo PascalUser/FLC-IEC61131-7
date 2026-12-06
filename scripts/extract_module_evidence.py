@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic source-first evidence inventories for compiler modules (0042).
-
+"""
 Only Java sources, Bison/JFlex specifications, and test Java are treated as
 facts. Existing Markdown, charts, and statistics are not evidence of behavior.
 Outputs are JSON files in output/evidence/modules; no tracked file is modified.
@@ -9,21 +8,25 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import re
 from collections import defaultdict
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-if __package__:
-    from .extract_architecture import (
-        IMPORT_PATTERN, TYPE_OR_BRACE, resolve_package, scan_source,
-        without_comments_and_literals,
-    )
-else:
+if TYPE_CHECKING or not __package__:
     from extract_architecture import (
         IMPORT_PATTERN, TYPE_OR_BRACE, resolve_package, scan_source,
         without_comments_and_literals,
     )
+else:
+    _extract_arch = importlib.import_module(f"{__package__}.extract_architecture")
+    IMPORT_PATTERN = _extract_arch.IMPORT_PATTERN
+    TYPE_OR_BRACE = _extract_arch.TYPE_OR_BRACE
+    resolve_package = _extract_arch.resolve_package
+    scan_source = _extract_arch.scan_source
+    without_comments_and_literals = _extract_arch.without_comments_and_literals
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION = Path("src/main/java")
@@ -154,12 +157,11 @@ def auxiliary_sources(root: Path, module: str) -> list[dict]:
                   "sha256": sha256_file(path)}
         if path.suffix == ".y":
             # Declaration locations, not guessed token/production counts.
-            matcher = re.compile(r"^\s*%(token|nterm|type|start|parse-param|language|define)\b")
-            result["directive_locations"] = [
-                {"directive": match.group(1), "line": n}
-                for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-                if (match := matcher.match(line))
-            ]
+            result: dict[str, Any] = {
+                "path": rel,
+                "kind": SPEC_KINDS[path.suffix],
+                "sha256": sha256_file(path),
+            }
         specs.append(result)
     return specs
 

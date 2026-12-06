@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Create a consolidated overview from the current production source tree.
-
+"""
 Counts are descriptive inventory metrics, not quality scores. JaCoCo coverage
 is included only when its XML report is present. No estimated complexity,
 hard-coded distributions, or synthetic one-category charts are generated.
@@ -107,12 +106,15 @@ def main():
                         help="Write JSON without rendering the PNG.")
     args = parser.parse_args()
 
+    modules = module_inventory()
+    tests = test_inventory()
+    coverage = jacoco_coverage()
     data = {
         **provenance(ROOT),
         "production_root": "src/main/java/compiler",
-        "modules": module_inventory(),
-        "tests": test_inventory(),
-        "jacoco_line_coverage": jacoco_coverage(),
+        "modules": modules,
+        "tests": tests,
+        "jacoco_line_coverage": coverage,
         "notes": [
             "Lowering is included in compiler.generator.lowers, not a separate module.",
             "Simulation helpers under src/test are test support, not production code.",
@@ -120,6 +122,7 @@ def main():
             "Coverage is omitted when target/site/jacoco/jacoco.xml is unavailable.",
         ],
     }
+
     validate_statistics(data, ROOT)
     JSON_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     JSON_OUTPUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -130,8 +133,8 @@ def main():
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     names = list(MODULES)
-    file_counts = [data["modules"][m]["java_files"] for m in names]
-    loc_counts = [data["modules"][m]["non_comment_lines"] for m in names]
+    file_counts = [modules[m]["java_files"] for m in names]
+    loc_counts = [modules[m]["non_comment_lines"] for m in names]
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
     fig.suptitle("FLC compiler — general statistics", fontsize=15, fontweight="bold")
 

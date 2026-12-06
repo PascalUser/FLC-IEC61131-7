@@ -1,5 +1,5 @@
-"""Evidence contract for the canonical source-backed statistics snapshot.
-
+#!/usr/bin/env python3
+"""
 A fingerprint proves that the snapshot references the current inputs, not that
 JaCoCo was produced by a fresh build. Coverage must be described accordingly.
 """

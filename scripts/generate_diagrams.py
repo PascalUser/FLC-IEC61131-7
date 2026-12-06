@@ -5,8 +5,10 @@ Generates mermaid diagrams (class, sequence, flow, package, object) from current
 Outputs: doc/diagrams/*.mmd
 """
 import argparse
+import importlib
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from extract_architecture import build_inventory
 
@@ -212,258 +214,6 @@ def generate_parser_class_diagram():
     # The new source-backed generator supersedes the historical type inventory.
     from parser_class_diagram import build_parser_class_diagram
     return build_parser_class_diagram(SRC_DIR)
-    sources = read_java_files(SRC_DIR / "parser")
-    for extra in ("utils", "ast/ruleblock"):
-        for java_file in (SRC_DIR / extra).rglob("*.java"):
-            if java_file.name != "package-info.java":
-                sources[str(java_file.relative_to(SRC_DIR))] = java_file.read_text()
-
-    selected = {
-        "parser": ["Parser"],
-        "parser_publishers": [
-            "Publisher", "Declaration", "Block", "DeclarationBlock",
-            "MultipleDeclaration", "SingleDeclaration", "FuzzyDeclaration",
-            "StructureDeclaration", "StructureBlock", "FuzzyBlock",
-            "EnumeratedTypeDeclaration", "AnnonymousEnumeratedVariable",
-            "AnnonymousEnumeratedField",
-        ],
-        "parser_facades": [
-            "DimensionCalculator", "IdentifierParser", "MacrosPublisher",
-            "MembershipFunctionClassifier", "RangesParser", "RuleblockASTBuilder",
-            "SymbolTableCleaner",
-        ],
-        "parser_initializations": ["Initialization", "Factory"],
-        "parser_initializations_leafs": [
-            "LeafInitialization", "DefaultInitialization", "VariableInitialization",
-            "EnumeratedInitialization", "SubrangeInitialization", "MacroInitialization",
-        ],
-        "parser_initializations_nodes": [
-            "NodeInitialization", "StructInitialization", "RepeatedInitialization",
-        ],
-        "parser_metadata": [
-            "FunctionBlockMetadata", "PrimitiveMetadata", "ArrayMetadata",
-            "StringMetadata", "EnumeratedMetadata", "SubrangeMetadata",
-            "StructureMetadata", "MacroMetadata", "CustomMetadata", "TermMetadata",
-            "FuzzifierMetadata", "DefuzzifierMetadata", "PragmaMetadata",
-        ],
-        "parser_tree": ["ParserTreeNode", "ParserLabel"],
-        "parser_utils": [
-            "ParsedIdentifier", "PathInitializationInfo", "ConditionParsingContext",
-            "ArrayParsingContext", "MembershipFunctionShape",
-        ],
-        "utils": ["SymbolTable", "LexemeInfo"],
-        "utils_builders": ["LexemeInfoMutator", "LexemeInfoView", "LexemeInfoBuilder", "Director"],
-        "ast_ruleblock": ["RuleBlockNode"],
-        "ast_ruleblock_operators": ["Operator"],
-    }
-
-    members = {
-        "Parser": [
-            "<<Bison 3.8.2>>",
-            "+Parser(Lexer, SymbolTable)",
-            "+parse() boolean",
-            "+getNumberOfErrors() int",
-        ],
-        "Publisher": [
-            "<<interface>>",
-            "+scope(String) Publisher",
-            "+keys() List~String~",
-            "+publish() void",
-        ],
-        "Declaration": [
-            "<<abstract>>",
-            "#declarationScope String",
-            "#builder LexemeInfoBuilder",
-            "+scope(String) Declaration",
-            "+type(Type) Declaration",
-            "+subtype(Subtype) Declaration",
-            "+customType(String) Declaration",
-            "+source(Source) Declaration",
-            "+use(Use) Declaration",
-            "+inferiorLimits(List~String~) Declaration",
-            "+superiorLimits(List~String~) Declaration",
-            "+parameters(List~String~) Declaration",
-            "+initialValue(Object) Declaration",
-        ],
-        "Block": [
-            "<<abstract>>",
-            "#declarations List~ConcreteDecl~",
-            "+add(ConcreteDecl) void",
-            "+scope(String) Block",
-            "+keys() List~String~",
-            "+publish() void",
-        ],
-        "DeclarationBlock": ["+add(Declaration) void"],
-        "MultipleDeclaration": [
-            "#identifiers List~String~",
-            "+identifiers(List~String~) MultipleDeclaration",
-            "+publish() void",
-            "+keys() List~String~",
-        ],
-        "SingleDeclaration": [
-            "#identifier String",
-            "+identifier(String) SingleDeclaration",
-            "+publish() void",
-            "+keys() List~String~",
-        ],
-        "FuzzyDeclaration": ["+source(Source) FuzzyDeclaration", "+publish() void"],
-        "StructureDeclaration": ["+identifier(String) StructureDeclaration", "+publish() void"],
-        "StructureBlock": ["+add(SingleDeclaration) void", "+getInitializationInfo() List~PathInitializationInfo~"],
-        "FuzzyBlock": ["+add(SingleDeclaration) void", "+getTermNames() List~String~"],
-        "EnumeratedTypeDeclaration": ["+publish()"],
-        "AnnonymousEnumeratedVariable": ["+publish()"],
-        "AnnonymousEnumeratedField": ["+publish()"],
-        "DimensionCalculator": ["<<utility>>", "+calculate(List~String~, List~String~) int"],
-        "IdentifierParser": ["+parse(String, String) ParsedIdentifier"],
-        "MacrosPublisher": ["+publish(SymbolTable, List~String~, String)"],
-        "MembershipFunctionClassifier": ["+classify(List~String~, List~String~) MembershipFunctionShape"],
-        "RangesParser": ["<<utility>>", "+parse(List~String~, List~String~, List~String~)"],
-        "RuleblockASTBuilder": ["+build(ParserTreeNode, List~Operator~) RuleBlockNode"],
-        "SymbolTableCleaner": ["+clean(SymbolTable) void"],
-        "Initialization": [
-            "<<interface>>",
-            "+find(String) Optional~Initialization~",
-            "+variableValue() String",
-            "+copy() Initialization",
-        ],
-        "Factory": ["<<utility>>", "+createPrimitiveInitialization(SymbolTable, Subtype) DefaultInitialization"],
-        "LeafInitialization": ["<<abstract>>", "+find(String) Optional~Initialization~"],
-        "DefaultInitialization": [
-            "+bool(SymbolTable) DefaultInitialization",
-            "+real(SymbolTable) DefaultInitialization",
-            "+integer(SymbolTable) DefaultInitialization",
-            "+string(SymbolTable) DefaultInitialization",
-            "+wstring(SymbolTable) DefaultInitialization",
-        ],
-        "VariableInitialization": ["+variableValue() String"],
-        "EnumeratedInitialization": ["+variableValue() String"],
-        "SubrangeInitialization": ["+variableValue() String"],
-        "MacroInitialization": ["+variableValue() String"],
-        "NodeInitialization": ["<<abstract>>", "+put(String, Initialization) Initialization"],
-        "StructInitialization": ["+put(String, Initialization) Initialization", "+find(String) Optional~Initialization~"],
-        "RepeatedInitialization": ["+put(String, Initialization) Initialization", "+find(String) Optional~Initialization~"],
-        "FunctionBlockMetadata": [],
-        "PrimitiveMetadata": [],
-        "ArrayMetadata": [],
-        "StringMetadata": [],
-        "EnumeratedMetadata": [],
-        "SubrangeMetadata": [],
-        "StructureMetadata": [],
-        "MacroMetadata": [],
-        "CustomMetadata": [],
-        "TermMetadata": [],
-        "FuzzifierMetadata": [],
-        "DefuzzifierMetadata": [],
-        "PragmaMetadata": [],
-        "ParserTreeNode": ["+label() ParserLabel", "+symbolReference() String", "+children() List~ParserTreeNode~"],
-        "ParsedIdentifier": ["+mangled() String", "+scope() String", "+name() String"],
-        "PathInitializationInfo": ["+name() String", "+initialValue() Initialization"],
-        "ConditionParsingContext": ["+addOperator(ParserLabel)", "+addOperand(ParserTreeNode)", "+getConditionNode() ParserTreeNode"],
-        "ArrayParsingContext": ["+getMaxValue() int", "+getPathsInfo() List~PathInitializationInfo~"],
-        "MembershipFunctionShape": ["+subtype() Subtype", "+parameters() List~String~"],
-        "SymbolTable": ["+put(String, LexemeInfo) LexemeInfo", "+putIfAbsent(String, LexemeInfo) LexemeInfo", "+get(String) LexemeInfo", "+size() int"],
-        "LexemeInfoMutator": ["<<interface>>", "+type(Type)", "+subtype(Subtype)", "+initialValue(Object)"],
-        "LexemeInfoView": ["<<interface>>", "+type() Type", "+subtype() Subtype", "+initialValue() Object"],
-        "LexemeInfoBuilder": ["+build() LexemeInfo"],
-        "Director": [
-            "<<utility>>",
-            "+makeWithMetadata(LexemeInfoMutator, LexemeInfoView) void",
-            "+makeLiteral(LexemeInfoMutator) void",
-            "+makeIntegerZeroConstant(LexemeInfoMutator) String",
-            "+makeBooleanTrueConstant(LexemeInfoMutator) String",
-            "+makeDefaultInteger(LexemeInfoMutator) String",
-            "+makeDefaultReal(LexemeInfoMutator) String",
-            "+makeDefaultBoolean(LexemeInfoMutator) String",
-            "+makeDefaultString(LexemeInfoMutator) String",
-            "+makeDefaultWString(LexemeInfoMutator) String",
-        ],
-    }
-
-    for namespace, names in selected.items():
-        for name in names:
-            matches = [(path, content) for path, content in sources.items() if Path(path).stem == name]
-            if len(matches) != 1 or not re.search(r'\b(class|interface|enum)\s+' + name + r'\b', matches[0][1]):
-                raise ValueError(f"Missing parser type: {namespace}.{name}")
-
-    lines = ["classDiagram"]
-    for namespace, names in selected.items():
-        lines.append(f"    namespace {namespace} {{")
-        for name in names:
-            body = members.get(name)
-            if body:
-                lines.append(f"        class {name} {{")
-                for line in body:
-                    if line.startswith("<<") and line.endswith(">>"):
-                        inner_text = line[2:-2]
-                        sanitized = re.sub(r'[^a-zA-Z0-9_]', '_', inner_text)
-                        lines.append(f"            <<{sanitized}>>")
-                    else:
-                        safe_line = line.replace("<", "~").replace(">", "~")
-                        lines.append(f"            {safe_line}")
-                lines.append("        }")
-            else:
-                lines.append(f"        class {name}")
-        lines.append("    }")
-
-    lines += [
-        "    utils_builders_LexemeInfoMutator <|-- parser_publishers_Publisher",
-        "    parser_publishers_Publisher <|.. parser_publishers_Declaration",
-        "    parser_publishers_Publisher <|.. parser_publishers_Block",
-        "    parser_publishers_Declaration <|-- parser_publishers_MultipleDeclaration",
-        "    parser_publishers_Declaration <|-- parser_publishers_SingleDeclaration",
-        "    parser_publishers_Block <|-- parser_publishers_DeclarationBlock",
-        "    parser_publishers_Block <|-- parser_publishers_StructureBlock",
-        "    parser_publishers_Block <|-- parser_publishers_FuzzyBlock",
-        "    parser_publishers_SingleDeclaration <|-- parser_publishers_FuzzyDeclaration",
-        "    parser_publishers_SingleDeclaration <|-- parser_publishers_StructureDeclaration",
-        "    parser_publishers_SingleDeclaration <|-- parser_publishers_EnumeratedTypeDeclaration",
-        "    parser_publishers_SingleDeclaration <|-- parser_publishers_AnnonymousEnumeratedField",
-        "    parser_publishers_MultipleDeclaration <|-- parser_publishers_AnnonymousEnumeratedVariable",
-        "    parser_initializations_Initialization <|.. parser_initializations_leafs_LeafInitialization",
-        "    parser_initializations_Initialization <|.. parser_initializations_nodes_NodeInitialization",
-        "    parser_initializations_leafs_LeafInitialization <|-- parser_initializations_leafs_DefaultInitialization",
-        "    parser_initializations_leafs_LeafInitialization <|-- parser_initializations_leafs_VariableInitialization",
-        "    parser_initializations_leafs_LeafInitialization <|-- parser_initializations_leafs_EnumeratedInitialization",
-        "    parser_initializations_leafs_LeafInitialization <|-- parser_initializations_leafs_SubrangeInitialization",
-        "    parser_initializations_leafs_LeafInitialization <|-- parser_initializations_leafs_MacroInitialization",
-        "    parser_initializations_nodes_NodeInitialization <|-- parser_initializations_nodes_StructInitialization",
-        "    parser_initializations_nodes_NodeInitialization <|-- parser_initializations_nodes_RepeatedInitialization",
-        "    utils_builders_LexemeInfoMutator <|.. utils_builders_LexemeInfoBuilder",
-        "    utils_builders_LexemeInfoView <|.. utils_builders_LexemeInfoBuilder",
-        "    utils_SymbolTable --> utils_LexemeInfo : stores",
-        "    utils_builders_LexemeInfoBuilder ..> utils_LexemeInfo : builds",
-        "    utils_builders_Director ..> utils_builders_LexemeInfoMutator : configures",
-        "    utils_builders_Director ..> utils_builders_LexemeInfoView : reads",
-        "    parser_Parser --> parser_publishers_Publisher : creates",
-        "    parser_Parser --> parser_facades_RuleblockASTBuilder : builds AST",
-        "    parser_Parser --> utils_SymbolTable : writes",
-        "    parser_publishers_Declaration --> utils_builders_LexemeInfoBuilder : holds",
-        "    parser_publishers_FuzzyDeclaration --> parser_publishers_FuzzyBlock : publishes terms",
-        "    parser_publishers_StructureDeclaration --> parser_publishers_StructureBlock : publishes fields",
-        "    parser_publishers_StructureBlock ..> parser_utils_PathInitializationInfo : exposes",
-        "    parser_publishers_EnumeratedTypeDeclaration ..> parser_facades_MacrosPublisher : registers macros",
-        "    parser_publishers_AnnonymousEnumeratedField ..> parser_facades_MacrosPublisher : registers macros",
-        "    parser_publishers_AnnonymousEnumeratedVariable ..> parser_facades_MacrosPublisher : registers macros",
-        "    parser_facades_MacrosPublisher ..> parser_metadata_MacroMetadata : builds",
-        "    parser_facades_MacrosPublisher --> utils_SymbolTable : writes",
-        "    parser_facades_IdentifierParser ..> parser_utils_ParsedIdentifier : returns",
-        "    parser_facades_MembershipFunctionClassifier ..> parser_utils_MembershipFunctionShape : returns",
-        "    parser_facades_RuleblockASTBuilder ..> parser_tree_ParserTreeNode : traverses",
-        "    parser_facades_RuleblockASTBuilder ..> ast_ruleblock_RuleBlockNode : returns",
-        "    parser_facades_RuleblockASTBuilder ..> ast_ruleblock_operators_Operator : configured by",
-        "    parser_initializations_Factory ..> parser_initializations_leafs_DefaultInitialization : creates",
-        "    parser_initializations_nodes_StructInitialization --> parser_initializations_Initialization : fields",
-        "    parser_initializations_nodes_RepeatedInitialization --> parser_initializations_Initialization : intervals",
-        "    parser_metadata_TermMetadata ..> parser_facades_MembershipFunctionClassifier : classifies",
-        "    parser_metadata_ArrayMetadata ..> parser_facades_DimensionCalculator : sizes",
-        "    parser_metadata_ArrayMetadata ..> parser_facades_RangesParser : splits ranges",
-        "    parser_metadata_ArrayMetadata ..> parser_initializations_nodes_RepeatedInitialization : creates",
-        "    parser_utils_ConditionParsingContext --> parser_tree_ParserTreeNode : builds",
-    ]
-    for name in selected["parser_metadata"]:
-        lines.append(f"    utils_builders_LexemeInfoView <|.. parser_metadata_{name}")
-    return "\n".join(lines)
-
 
 def generate_lexer_parser_sequence():
     """Scanner to parser flow checked against Lexer.flex and SemanticAnalyzer.java."""
@@ -1549,11 +1299,11 @@ def generate_compiler_class_diagram():
 
 def generate_compiler_pipeline_sequence():
     """CLI-to-C++ pipeline, with call sites checked against the current Java API."""
-    main = (SRC_DIR / "Main.java").read_text(encoding="utf-8")
+    main_source = (SRC_DIR / "Main.java").read_text(encoding="utf-8")
     application = (SRC_DIR / "api" / "Application.java").read_text(encoding="utf-8")
     compiler = (SRC_DIR / "compiler" / "FlcCompiler.java").read_text(encoding="utf-8")
     evidence = [
-        ("Main.java", main, [
+        ("Main.java", main_source, [
             "import api.Application;",
             "Application.run(args, System.out, System.err)",
         ]),
@@ -1729,10 +1479,11 @@ def main():
 
     # Reviewed diagrams are author-owned. Even stale approvals must not cause
     # a legacy generator to silently overwrite the author's work.
-    if __package__:
-        from .diagram_reviews import review_index
-    else:
+    if TYPE_CHECKING or not __package__:
         from diagram_reviews import review_index
+    else:
+        _diagram_reviews = importlib.import_module(f"{__package__}.diagram_reviews")
+        review_index = _diagram_reviews.review_index
     protected, reviewed = review_index(ROOT)
 
     for name in targets:

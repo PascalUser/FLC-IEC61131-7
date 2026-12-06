@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""0047: deterministic source-first documentation pipeline for one module.
-
+"""
 Evidence -> resolve registered requests -> rebuild -> independent audit. This
 workflow never modifies tracked files or silently promotes unresolved claims.
 OpenCode requests are registered by the orchestrator after contract validation.
@@ -8,23 +7,35 @@ OpenCode requests are registered by the orchestrator after contract validation.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-if __package__:
-    from .audit_module_documentation import write_audit
-    from .diagram_evidence import write_catalog
-    from .evidence_requests import ROOT, _write_json
-    from .extract_module_evidence import write_module_evidence
-    from .rebuild_module_documentation import build_rebuild, _verified_fulfillments
-    from .resolve_evidence_requests import resolve_all, _verified_evidence
-else:
+if TYPE_CHECKING or not __package__:
     from audit_module_documentation import write_audit
     from diagram_evidence import write_catalog
     from evidence_requests import ROOT, _write_json
     from extract_module_evidence import write_module_evidence
     from rebuild_module_documentation import build_rebuild, _verified_fulfillments
     from resolve_evidence_requests import resolve_all, _verified_evidence
+else:
+    _audit_doc = importlib.import_module(f"{__package__}.audit_module_documentation")
+    _diagram_ev = importlib.import_module(f"{__package__}.diagram_evidence")
+    _evidence_req = importlib.import_module(f"{__package__}.evidence_requests")
+    _extract_ev = importlib.import_module(f"{__package__}.extract_module_evidence")
+    _rebuild = importlib.import_module(f"{__package__}.rebuild_module_documentation")
+    _resolve_req = importlib.import_module(f"{__package__}.resolve_evidence_requests")
+
+    write_audit = _audit_doc.write_audit
+    write_catalog = _diagram_ev.write_catalog
+    ROOT = _evidence_req.ROOT
+    _write_json = getattr(_evidence_req, "_write_json")
+    write_module_evidence = _extract_ev.write_module_evidence
+    build_rebuild = _rebuild.build_rebuild
+    _verified_fulfillments = getattr(_rebuild, "_verified_fulfillments")
+    resolve_all = _resolve_req.resolve_all
+    _verified_evidence = getattr(_resolve_req, "_verified_evidence")
 
 REPORTS = Path("output/source_first_harness")
 

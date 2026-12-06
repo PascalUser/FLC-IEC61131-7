@@ -1,15 +1,19 @@
+#!/usr/bin/env python3
 """Author attestations, separate from deterministic generator equivalence."""
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-if __package__:
-    from .document_proposal_audit import safe_file
-else:
+if TYPE_CHECKING or not __package__:
     from document_proposal_audit import safe_file
+else:
+    _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
+    safe_file = _proposal_audit.safe_file
 
 NAME = re.compile(r'[A-Za-z0-9_-]+\.mmd\Z')
 IDENTIFIER = re.compile(r'[a-z][a-z0-9_]*\Z')
@@ -74,10 +78,11 @@ def review_index(root: Path) -> tuple[set[str], dict[str, dict]]:
     protected, active = set(), {}
     if not directory.is_dir():
         return protected, active
-    if __package__:
-        from .extract_module_evidence import build_module_evidence
-    else:
+    if TYPE_CHECKING or not __package__:
         from extract_module_evidence import build_module_evidence
+    else:
+        _extract_evidence = importlib.import_module(f"{__package__}.extract_module_evidence")
+        build_module_evidence = _extract_evidence.build_module_evidence
     for sub in sorted(directory.iterdir()):
         if not IDENTIFIER.fullmatch(sub.name):
             continue

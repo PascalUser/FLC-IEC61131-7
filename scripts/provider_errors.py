@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Classify provider failures without confusing them with agent-contract errors."""
 from __future__ import annotations
 

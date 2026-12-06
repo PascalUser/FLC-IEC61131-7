@@ -1,21 +1,32 @@
+#!/usr/bin/env python3
 """Small, explicit source-backed diagram registry. No tracked writes."""
 from __future__ import annotations
 
 import hashlib
+import importlib
 import re
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-if __package__:
-    from .extract_architecture import without_comments_and_literals
-    from .evidence_requests import _write_json, _safe_output_dir
-    from .document_proposal_audit import safe_file
-    from .diagram_reviews import PUBLISHED, approved_subject, reviewed_diagrams
-else:
+if TYPE_CHECKING or not __package__:
     from extract_architecture import without_comments_and_literals
     from evidence_requests import _write_json, _safe_output_dir
     from document_proposal_audit import safe_file
     from diagram_reviews import PUBLISHED, approved_subject, reviewed_diagrams
+else:
+    _extract_arch = importlib.import_module(f"{__package__}.extract_architecture")
+    _evidence_req = importlib.import_module(f"{__package__}.evidence_requests")
+    _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
+    _diagram_rev = importlib.import_module(f"{__package__}.diagram_reviews")
+
+    without_comments_and_literals = _extract_arch.without_comments_and_literals
+    _write_json = getattr(_evidence_req, "_write_json")
+    _safe_output_dir = getattr(_evidence_req, "_safe_output_dir")
+    safe_file = _proposal_audit.safe_file
+    PUBLISHED = _diagram_rev.PUBLISHED
+    approved_subject = _diagram_rev.approved_subject
+    reviewed_diagrams = _diagram_rev.reviewed_diagrams
 
 SUBJECTS = {'package_imports', 'initialization_composite'}
 BASE = 'src/main/java/compiler/parser/initializations/'
@@ -36,27 +47,29 @@ def package_imports(evidence: dict) -> str:
     for pkg in sorted(packages):
         parts = pkg.split('.')
         for i in range(1, len(parts) + 1):
-            parent, child = '.'.join(parts[:i-1]), '.'.join(parts[:i])
+            parent, child = '.'.join(parts[:i - 1]), '.'.join(parts[:i])
             children.setdefault(parent, set()).add(child)
     nodes = {p: 'p' + str(i) for i, p in enumerate(sorted(packages))}
     groups = {p: 'g' + str(i) for i, p in enumerate(sorted({x for xs in children.values() for x in xs}))}
     lines = ['flowchart LR', '    %% Explicit Java import declarations; no runtime call claims.']
-    def emit(parent, depth):
+
+    def emit(current_parent: str, depth: int) -> None:
         pad = '    ' * depth
-        for pkg in sorted(children.get(parent, ())):
-            label = pkg.rsplit('.', 1)[-1]
+        for child_pkg in sorted(children.get(current_parent, ())):
+            label = child_pkg.rsplit('.', 1)[-1]
             # The compiler root is a container, not a visible prefix on labels.
-            if pkg == 'compiler' and pkg not in packages:
-                emit(pkg, depth)
+            if child_pkg == 'compiler' and child_pkg not in packages:
+                emit(child_pkg, depth)
                 continue
-            if children.get(pkg):
-                lines.append(f'{pad}subgraph {groups[pkg]}["{label}"]')
-                if pkg in packages:
-                    lines.append(f'{pad}    {nodes[pkg]}["{label}"]')
-                emit(pkg, depth + 1)
+            if children.get(child_pkg):
+                lines.append(f'{pad}subgraph {groups[child_pkg]}["{label}"]')
+                if child_pkg in packages:
+                    lines.append(f'{pad}    {nodes[child_pkg]}["{label}"]')
+                emit(child_pkg, depth + 1)
                 lines.append(pad + 'end')
             else:
-                lines.append(f'{pad}{nodes[pkg]}["{label}"]')
+                lines.append(f'{pad}{nodes[child_pkg]}["{label}"]')
+
     emit('', 1)
     # Fully qualified names in comments provide traceability, not display labels.
     for pkg, node in nodes.items():
@@ -75,8 +88,11 @@ def initialization_composite(root: Path, evidence: dict) -> str:
         (r'\binterface\s+Initialization\b', r'\bfind\s*\(', r'\bcopy\s*\('),
         (r'\bclass\s+LeafInitialization\s+implements\s+Initialization\b',),
         (r'\bclass\s+NodeInitialization\s+implements\s+Initialization\b', r'\bput\s*\('),
-        (r'\bclass\s+StructInitialization\s+extends\s+NodeInitialization\b', r'\bMap\s*<\s*String\s*,\s*Initialization\s*>\s+map\b', r'\bchild\s*\.\s*find\s*\('),
-        (r'\bclass\s+RepeatedInitialization\s+extends\s+NodeInitialization\b', r'\bList\s*<\s*Interval\s*>\s+intervals\b', r'\bclass\s+Interval\b', r'\bInitialization\s+initialization\s*;', r'\binterval\s*\.\s*initialization\s*\.\s*find\s*\('),
+        (r'\bclass\s+StructInitialization\s+extends\s+NodeInitialization\b',
+         r'\bMap\s*<\s*String\s*,\s*Initialization\s*>\s+map\b', r'\bchild\s*\.\s*find\s*\('),
+        (r'\bclass\s+RepeatedInitialization\s+extends\s+NodeInitialization\b',
+         r'\bList\s*<\s*Interval\s*>\s+intervals\b', r'\bclass\s+Interval\b', r'\bInitialization\s+initialization\s*;',
+         r'\binterval\s*\.\s*initialization\s*\.\s*find\s*\('),
     )
     for path, patterns in zip(COMPOSITE_SOURCES, checks):
         data = safe_file(root, path).read_bytes()
@@ -150,10 +166,12 @@ def publication(root: Path, module: str, subject: str, content: str,
 
 def write_catalog(root: Path, evidence: dict, fulfillments: list[dict]) -> dict:
     """Catalog existing diagrams and separately propose verified artifacts."""
-    if __package__:
-        from .rebuild_module_documentation import _unified_patch
-    else:
+    if TYPE_CHECKING or not __package__:
         from rebuild_module_documentation import _unified_patch
+    else:
+        _rebuild = importlib.import_module(f"{__package__}.rebuild_module_documentation")
+        _unified_patch = getattr(_rebuild, "_unified_patch")
+
     module = evidence['module']
     directory = safe_file(root, 'doc/diagrams')
     entries = {}
@@ -191,7 +209,8 @@ def write_catalog(root: Path, evidence: dict, fulfillments: list[dict]) -> dict:
             safe_file(root, out.as_posix()).write_text(patch, encoding='utf-8')
             record['proposed_patch'] = out.as_posix()
         entries[relative] = record
-    supported = [{'subject': 'package_imports', 'purpose': 'Explicit imports with nested package containers; no runtime call claim'}]
+    supported = [{'subject': 'package_imports',
+                  'purpose': 'Explicit imports with nested package containers; no runtime call claim'}]
     if module == 'parser':
         supported.append({'subject': 'initialization_composite',
                           'purpose': 'Structural extensibility and nested initialization lookup; no performance claim',

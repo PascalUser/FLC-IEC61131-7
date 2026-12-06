@@ -399,6 +399,91 @@ class ReviewManagerTests(unittest.TestCase):
         self.assertTrue(state.exists())
         self.assertTrue(self.doc.exists())
 
+    def test_existing_diagram_label_and_metadata_only_registration(self):
+        file = self.put('doc/diagrams/architecture.mmd', 'flowchart LR\nA --> B\n')
+        original = file.read_bytes()
+        before = file.stat().st_mtime_ns
+        item = rm.inventory(self.root, 'parser')['items'][0]
+        self.assertEqual(item['display_status'], 'EXISTING_NOT_REVIEWED')
+        row = self.open('diagram')
+        self.assertEqual(rm.inventory(self.root, 'parser')['items'][0]['display_status'],
+                         'EXISTING_NOT_REVIEWED')
+        row = rm.edit(self.root, row['id'], row['content'], 'Architecture', None)
+        with self.assertRaisesRegex(ValueError, 'Render'):
+            rm.register_approval(self.root, row['id'], 'Reviewed', True)
+        self.rendered(row)
+        with self.assertRaisesRegex(ValueError, 'attestation'):
+            rm.register_approval(self.root, row['id'], 'Reviewed', False)
+        result = rm.register_approval(self.root, row['id'], 'Reviewed', True)
+        self.assertEqual(result['status'], 'APPLIED')
+        self.assertEqual(file.read_bytes(), original)
+        self.assertEqual(file.stat().st_mtime_ns, before)
+        listing = rm.inventory(self.root, 'parser')
+        self.assertEqual(len(listing['items']), 1)
+        self.assertEqual(listing['items'][0]['display_status'], 'PUBLISHED_REVIEWED')
+        self.assertEqual(len(listing['history']), 1)
+        self.assertEqual(listing['history'][0]['display_status'], 'APPROVAL_REGISTERED')
+        self.assertTrue(listing['history'][0]['current'])
+        self.assertEqual(len(reviewed_diagrams(self.root, 'parser', self.source)), 1)
+        self.assertEqual(write_catalog(self.root, self.evidence(), [])['diagrams'][0]['status'],
+                         'PUBLISHED_REVIEWED')
+
+    def test_changed_diagram_requires_explicit_publication(self):
+        file = self.put('doc/diagrams/architecture.mmd', 'flowchart LR\nA --> B\n')
+        row = self.open('diagram')
+        row = rm.edit(self.root, row['id'], 'flowchart LR\nA --> C\n', 'Architecture', None)
+        self.rendered(row)
+        self.assertEqual(rm.inventory(self.root, 'parser')['items'][0]['display_status'],
+                         'CHANGES_REVIEW_REQUIRED')
+        with self.assertRaisesRegex(ValueError, 'publish changes'):
+            rm.register_approval(self.root, row['id'], 'Reviewed', True)
+        rm.decide(self.root, row['id'], 'APPROVED', 'Reviewed', True)
+        self.assertEqual(file.read_text(), 'flowchart LR\nA --> B\n')
+        rm.publish(self.root, row['id'])
+        self.assertEqual(file.read_text(), 'flowchart LR\nA --> C\n')
+
+    def test_metadata_edit_preserves_exact_render_but_content_edit_invalidates(self):
+        self.put('doc/diagrams/architecture.mmd', 'flowchart LR\nA --> B\n')
+        row = self.rendered(self.open('diagram'))
+        rendered = row['rendered_sha256']
+        row = rm.edit(self.root, row['id'], row['content'], 'New purpose', None)
+        self.assertEqual(row['rendered_sha256'], rendered)
+        row = rm.edit(self.root, row['id'], 'flowchart LR\nA --> C\n', 'New purpose', None)
+        self.assertIsNone(row['rendered_sha256'])
+
+    def test_assets_are_read_only_and_exclude_symlinks_and_non_raster(self):
+        import base64
+        paths = ['doc/assets/chart.png', 'doc/assets/rendered_diagrams/diagram.png']
+        # Minimal PNG fixture: this tests safe byte transport, not a renderer.
+        image = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jr1sAAAAASUVORK5CYII=')
+        for path in paths:
+            file = self.put(path, '')
+            file.write_bytes(image)
+        self.put('doc/assets/unsafe.svg', '<svg/>')
+        (self.root / 'doc/assets/link.png').symlink_to(self.java)
+        listing = rm.inventory(self.root, 'parser')
+        self.assertEqual(listing['items'], [])
+        self.assertEqual(listing['history'], [])
+        self.assertEqual({i['path']: i['status'] for i in listing['assets']},
+                         {paths[0]: 'EXISTING_IMAGE', paths[1]: 'DERIVED_IMAGE'})
+        opened = rm.open_asset(self.root, paths[1])
+        self.assertEqual(base64.b64decode(opened['image']), image)
+        self.assertEqual(opened['mime'], 'image/png')
+        for invalid in ['doc/assets/link.png', 'doc/assets/unsafe.svg', '../chart.png', self.java.as_posix()]:
+            with self.assertRaises(ValueError):
+                rm.open_asset(self.root, invalid)
+        self.assertFalse((self.root / rm.STORE).exists())
+
+    def test_existing_approval_becomes_unreviewed_when_snapshot_changes(self):
+        self.put('doc/diagrams/architecture.mmd', 'flowchart LR\nA --> B\n')
+        row = self.open('diagram')
+        row = self.rendered(rm.edit(self.root, row['id'], row['content'], 'Architecture', None))
+        rm.register_approval(self.root, row['id'], 'Reviewed', True)
+        self.source = 'b' * 64
+        listing = rm.inventory(self.root, 'parser')
+        self.assertEqual(listing['items'][0]['display_status'], 'EXISTING_NOT_REVIEWED')
+        self.assertFalse(listing['history'][0]['current'])
+
     def test_local_http_token_and_explicit_publish(self):
         import threading
         import urllib.error
@@ -421,6 +506,12 @@ class ReviewManagerTests(unittest.TestCase):
                 return response.read()
 
         self.assertIn(b'Harness Review', call('/'))
+        self.put('doc/assets/rendered_diagrams/diagram.png', '').write_bytes(b'\x89PNG\r\n\x1a\n')
+        self.assertEqual(json.loads(call('/api/asset?name=doc/assets/rendered_diagrams/diagram.png'))['status'],
+                         'DERIVED_IMAGE')
+        with self.assertRaises(urllib.error.HTTPError) as exc:
+            call('/api/asset?name=../.env')
+        self.assertEqual(exc.exception.code, 400)
         self.put('output/document_drafts/parser.md', '# Read-only draft\n')
         self.assertEqual(json.loads(call('/api/evidence?module=parser&name=draft'))['content'], '# Read-only draft\n')
         self.assertEqual(json.loads(call('/api/items?module=parser'))['history'], [])
@@ -453,6 +544,18 @@ class ReviewManagerTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as exc:
                 call('/api/reset', {'confirmation':'RESET'})
             self.assertEqual(exc.exception.code, 400)
+        file = self.put('doc/diagrams/existing.mmd', 'flowchart LR\nA --> B\n')
+        row = self.open('diagram')
+        row = self.rendered(rm.edit(self.root, row['id'], row['content'], 'Architecture', None))
+        request = {'id':row['id'], 'reason':'Reviewed', 'attest':True, 'confirm':True}
+        with self.assertRaises(urllib.error.HTTPError) as exc:
+            call('/api/register_approval', {**request, 'confirm':False})
+        self.assertEqual(exc.exception.code, 400)
+        with self.assertRaises(urllib.error.HTTPError) as exc:
+            call('/api/register_approval', request, False)
+        self.assertEqual(exc.exception.code, 403)
+        self.assertEqual(json.loads(call('/api/register_approval', request))['status'], 'APPLIED')
+        self.assertEqual(file.read_text(), 'flowchart LR\nA --> B\n')
         archive = json.loads(call('/api/reset', {'confirmation':'RESET'}))['archive']
         self.assertTrue((self.root / archive).is_dir())
         self.assertEqual(json.loads(call('/api/items?module=parser'))['history'], [])

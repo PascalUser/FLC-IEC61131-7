@@ -1,5 +1,5 @@
-"""Deterministic, read-only unified diffs from exact agent-proposed text edits.
-
+#!/usr/bin/env python3
+"""
 The agent describes intent and exact anchors. Python owns hunk locations,
 context, and counts. A stale or ambiguous anchor is a rejected proposal, not a
 best-effort edit. The repository itself is never written by this module.

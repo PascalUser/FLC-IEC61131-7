@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only, source-backed documentation audit for handwritten Java and Bison actions.
-
+"""
 The scanner is intentionally conservative: it reports candidate declarations and
 complex methods for human review, not guaranteed Java semantic understanding.
 Use Maven Javadoc for link/tag resolution and an agent for documenting behavior.
@@ -23,7 +22,7 @@ METHOD = re.compile(
     r'(?m)^[ \t]*(?:(?:public|protected|private|static|final|synchronized|'
     r'abstract|native|default|strictfp)\s+)*'
     r'(?:<[^\n{};]+>\s+)?'
-    r'(?:(?:[\w.$?<>\[\],]+)\s+)?'
+    r'(?:[\w.$?<>\[\],]+\s+)?'
     r'(?P<name>[A-Za-z_$][\w$]*)\s*\('
 )
 TYPE = re.compile(r'\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)\b')

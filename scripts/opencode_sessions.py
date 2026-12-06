@@ -1,5 +1,5 @@
-"""Opt-in, source-bound OpenCode v2 session handoff for HARNESS agents.
-
+#!/usr/bin/env python3
+"""
 Only a session ID is persisted. No claim is made about completed subtasks until
 validate_agent_output verifies the current turn's HARNESS_RESULT_JSON and diff.
 """

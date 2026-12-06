@@ -1,71 +1,59 @@
 #!/usr/bin/env bash
-# Compiles doc/thesis/*.md (in alphabetical file order) to a single
-# Tesis.docx using pandoc. First renders Mermaid diagrams to PNG via mmdc.
-#
-# Usage:
-#   bash scripts/build_thesis.sh                 -> generates Tesis.docx in root
-#   bash scripts/build_thesis.sh --out other.docx  -> chooses output name
+# Compile staged copies of doc/thesis/*.md in alphabetical order.
+# Resolve local Mermaid links and render legacy inline Mermaid in output/ only.
+# Usage: bash scripts/build_thesis.sh [--out other.docx]
 set -euo pipefail
+shopt -s nullglob
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 THESIS_DIR="$ROOT_DIR/doc/thesis"
+CONFIG_DIR="$ROOT_DIR/config/pandoc"
 OUT="$ROOT_DIR/output/Tesis.docx"
 
-if [[ "${1:-}" == "--out" ]]; then
-  OUT="$2"
+if [[ "${1:-}" == "--out" && $# -eq 2 ]]; then
+  OUT="$(realpath -m -- "$2")"
+elif [[ $# -ne 0 ]]; then
+  echo "Usage: $0 [--out other.docx]" >&2
+  exit 2
 fi
-
-mkdir -p "$(dirname "$OUT")"
 
 if ! command -v pandoc >/dev/null 2>&1; then
-  echo "ERROR: pandoc not installed. Install it (e.g., apt-get install pandoc) and retry." >&2
+  echo "ERROR: pandoc not installed." >&2
   exit 1
 fi
-
-if ! command -v npx >/dev/null 2>&1; then
-  echo "ERROR: npx not installed. Install Node.js/npm and retry." >&2
+if [[ ! -f "$CONFIG_DIR/defaults.yaml" ]]; then
+  echo "ERROR: $CONFIG_DIR/defaults.yaml not found" >&2
   exit 1
 fi
-
-if [[ ! -d "$THESIS_DIR" ]]; then
-  echo "ERROR: $THESIS_DIR does not exist" >&2
+if [[ -L "$ROOT_DIR/output" ]]; then
+  echo "ERROR: output/ must not be a symlink" >&2
   exit 1
 fi
+mkdir -p "$ROOT_DIR/output" "$(dirname "$OUT")"
+BUILD_DIR="$(mktemp -d "$ROOT_DIR/output/thesis-build.XXXXXXXX")"
+trap 'rm -rf -- "$BUILD_DIR"' EXIT
 
-echo "Rendering Mermaid diagrams to PNG..."
-python3 "$ROOT_DIR/scripts/render_mermaid.py"
-
-# Prepare assets directory for pandoc (flat structure matching relative paths in markdown)
-ASSETS_BUILD_DIR="/tmp/build/assets"
-rm -rf "$ASSETS_BUILD_DIR"
-mkdir -p "$ASSETS_BUILD_DIR/rendered_diagrams"
-cp -r "$ROOT_DIR/doc/assets/"* "$ASSETS_BUILD_DIR/" 2>/dev/null || true
-
-CHAPTERS=("$THESIS_DIR"/*.md)
+echo "Preparing chapter copies and rendering Mermaid diagrams..."
+python3 "$ROOT_DIR/scripts/render_mermaid.py" --workspace "$BUILD_DIR"
+CHAPTERS=("$BUILD_DIR/chapters"/*.md)
 if [[ ${#CHAPTERS[@]} -eq 0 ]]; then
-  echo "ERROR: no .md chapters in $THESIS_DIR" >&2
+  echo "ERROR: no .md chapters prepared" >&2
   exit 1
 fi
 
 echo "Chapters to compile (in this order):"
 printf '  - %s\n' "${CHAPTERS[@]##*/}"
-
-CONFIG_DIR="$ROOT_DIR/config/pandoc"
-if [[ ! -f "$CONFIG_DIR/defaults.yaml" ]]; then
-  echo "ERROR: $CONFIG_DIR/defaults.yaml not found" >&2
-  exit 1
-fi
-
 echo "Using pandoc template: config/pandoc/defaults.yaml"
-
 echo "Compiling thesis with pandoc..."
 (
   cd "$CONFIG_DIR"
+  # Preserve legacy chapter-relative assets, root-relative assets and the
+  # generated PNG paths. Nothing in doc/ is rewritten during compilation.
   pandoc "${CHAPTERS[@]}" \
     -d defaults.yaml \
-    --resource-path="$ROOT_DIR:$ASSETS_BUILD_DIR" \
+    --resource-path="$BUILD_DIR:$THESIS_DIR:$ROOT_DIR:$ROOT_DIR/doc:$ROOT_DIR/doc/assets:$CONFIG_DIR" \
     --bibliography=references.bib \
-    -o "$OUT"
+    -o "$BUILD_DIR/Tesis.docx"
 )
-
+mv -- "$BUILD_DIR/Tesis.docx" "$OUT"
 echo "OK -> $(realpath --relative-to="$ROOT_DIR" "$OUT" 2>/dev/null || echo "$OUT")"

@@ -1,6 +1,9 @@
-"""Local review operations. Only explicit publish writes to doc/; never commit."""
+#!/usr/bin/env python3
+"""Local review operations. Only explicit publication/registration writes doc/."""
 from __future__ import annotations
 
+import base64
+import importlib
 import json
 import os
 import re
@@ -9,12 +12,32 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from .diagram_reviews import digest, review_path, reviewed_diagrams, approved_subject, NAME
-from .document_proposal_audit import inspect_document, safe_file
-from .extract_module_evidence import build_module_evidence
-from .rebuild_module_documentation import _unified_patch, HEADING
-from .diagram_evidence import SUBJECTS
+if TYPE_CHECKING or not __package__:
+    from diagram_reviews import digest, review_path, reviewed_diagrams, approved_subject, NAME
+    from document_proposal_audit import inspect_document, safe_file
+    from extract_module_evidence import build_module_evidence
+    from rebuild_module_documentation import _unified_patch, HEADING
+    from diagram_evidence import SUBJECTS
+else:
+    _diagram_rev = importlib.import_module(f"{__package__}.diagram_reviews")
+    _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
+    _extract_ev = importlib.import_module(f"{__package__}.extract_module_evidence")
+    _rebuild = importlib.import_module(f"{__package__}.rebuild_module_documentation")
+    _diagram_ev = importlib.import_module(f"{__package__}.diagram_evidence")
+
+    digest = _diagram_rev.digest
+    review_path = _diagram_rev.review_path
+    reviewed_diagrams = _diagram_rev.reviewed_diagrams
+    approved_subject = _diagram_rev.approved_subject
+    NAME = _diagram_rev.NAME
+    inspect_document = _proposal_audit.inspect_document
+    safe_file = _proposal_audit.safe_file
+    build_module_evidence = _extract_ev.build_module_evidence
+    _unified_patch = getattr(_rebuild, "_unified_patch")
+    HEADING = _rebuild.HEADING
+    SUBJECTS = _diagram_ev.SUBJECTS
 
 MODULES = ('parser', 'lexer', 'ast', 'generator', 'repository')
 STORE = 'output/review_manager'
@@ -90,6 +113,7 @@ def git(root, *args, data=None):
 
 def candidate(root, path, base, patch):
     """Materialize an untrusted patch only in an isolated repository."""
+    _ = root
     with tempfile.TemporaryDirectory(prefix='harness-review-') as temp:
         directory = Path(temp)
         git(directory, 'init', '-q')
@@ -209,6 +233,60 @@ def open_evidence(root, module, name):
     raise ValueError('Unknown or unavailable evidence')
 
 
+# Assets are derived images or illustrations, not Mermaid review targets.
+ASSET_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+               '.gif': 'image/gif', '.webp': 'image/webp'}
+ASSET_LIMIT = 8_000_000
+
+
+def asset_items(root):
+    directory = safe_file(root, 'doc/assets')
+    result = []
+    for file in sorted(directory.rglob('*')):
+        if file.suffix.lower() not in ASSET_TYPES or not file.is_file():
+            continue
+        path = file.relative_to(root).as_posix()
+        try:
+            safe_file(root, path)
+        except ValueError:
+            continue  # do not expose symlink targets
+        status = ('DERIVED_IMAGE' if path.startswith('doc/assets/rendered_diagrams/')
+                  else 'EXISTING_IMAGE')
+        result.append(dict(id=path, path=path, title=file.stem, kind='asset',
+                           status=status, view='assets'))
+    return result
+
+
+def open_asset(root, name):
+    for item in asset_items(root):
+        if item['id'] == name:
+            file = safe_file(root, item['path'])
+            if file.stat().st_size > ASSET_LIMIT:
+                raise ValueError('Image exceeds preview size limit')
+            data = read(root, item['path'])
+            if len(data) > ASSET_LIMIT:
+                raise ValueError('Image exceeds preview size limit')
+            return {**item, 'mime': ASSET_TYPES[file.suffix.lower()],
+                    'image': base64.b64encode(data).decode('ascii')}
+    raise ValueError('Unknown or unavailable image')
+
+
+def display_status(row):
+    """Presentation only: existing bytes are not awaiting publication."""
+    status = row['status']
+    if row['kind'] == 'diagram':
+        if status in {'PENDING', 'REVIEW_REQUIRED', 'EDITED'}:
+            if row.get('original') != row.get('content'):
+                return 'CHANGES_REVIEW_REQUIRED'
+            return 'EXISTING_NOT_REVIEWED'
+        if status == 'APPLIED':
+            return 'PUBLISHED_REVIEWED'
+    if (row['kind'].startswith('diagram') and status == 'APPROVED' and
+            row.get('original') is not None and row['original'] == row.get('content')):
+        return 'APPROVAL_READY'
+    return status
+
+
 def inventory(root, module):
     source = snapshot(root, module)
     approved = {row['path']: row for row in reviewed_diagrams(root, module, source)}
@@ -265,6 +343,7 @@ def inventory(root, module):
             view = 'proposals'
         records.append({**spec, 'id': key, 'status': status, 'findings': findings,
                         'approved_diagram': previous, 'view': view,
+                        'display_status': display_status({**(row or {}), 'kind': kind, 'status': status}),
                         'reason': row.get('reason', '') if row else (previous or {}).get('reason', '')})
     # Exactly one active diagram entry per target. An approved, not-yet-
     # published proposal takes precedence over the older file on disk.
@@ -287,7 +366,7 @@ def inventory(root, module):
     visible.extend(diagrams.values())
     history = decision_history(root, stored, source, current_keys, visible, approved)
     return {'module': module, 'snapshot': source, 'items': visible,
-            'evidence': evidence_items(root, module), 'history': history}
+            'evidence': evidence_items(root, module), 'assets': asset_items(root), 'history': history}
 
 
 def decision_history(root, stored, source, current_keys, visible, approved):
@@ -330,8 +409,10 @@ def decision_history(root, stored, source, current_keys, visible, approved):
                 active = by_path.get(row['path']) if current and row['kind'].startswith('diagram') else None
             result.append({k: row[k] for k in ('id','kind','title','path','source_snapshot_sha256')} | {
                 'version': Path(version).stem, 'status': status, 'updated': event['time'],
+                'display_status': ('APPROVAL_REGISTERED' if published and row['kind'].startswith('diagram')
+                                   and row['base_sha256'] == event['content_sha256'] else status),
                 'reason': event['reason'], 'current': current,
-                'current_status': active['status'] if active else (status if current else None),
+                'current_status': active.get('display_status', active['status']) if active else (status if current else None),
                 'active_view': active['view'] if active else None,
                 'active_id': active['id'] if active else None,
                 'can_resume': current and status == 'REJECTED', 'view': 'history'})
@@ -468,7 +549,8 @@ def edit(root, key, content, purpose, subject):
         raise ValueError('Unknown generator subject')
     if row['kind'] == 'diagram_patch' and subject != row.get('subject'):
         raise ValueError('Cannot change the subject of a generated diagram proposal')
-    row.update(content=content, purpose=purpose.strip(), subject=subject, findings=[], rendered_sha256=None)
+    rendered = row.get('rendered_sha256') if content == row['content'] else None
+    row.update(content=content, purpose=purpose.strip(), subject=subject, findings=[], rendered_sha256=rendered)
     return update(root, row, 'EDITED')
 
 
@@ -547,6 +629,7 @@ def publish(root, key):
     if any(f['severity'] == 'BLOCKER' for f in row['findings']):
         raise ValueError('Current structural audit is blocked')
     attestation = None
+    location: str | None = None
     if row['kind'].startswith('diagram'):
         if row.get('rendered_sha256') != row['approved_sha256']:
             raise ValueError('Render this diagram first')
@@ -566,9 +649,21 @@ def publish(root, key):
         git(root, 'apply', '--whitespace=error', '-', data=patch.encode())
     if sha(optional(root, row['path'])) != row['approved_sha256']:
         raise ValueError('Published file differs from approved bytes')
-    if attestation:
+    if attestation is not None and location is not None:
         write(root, location, attestation)
     return update(root, row, 'APPLIED', row['reason'])
+
+
+def register_approval(root, key, reason, attest=False):
+    """Approve an unchanged existing Mermaid and write only its attestation."""
+    row = load(root, key)
+    fresh(root, row)
+    if not row['kind'].startswith('diagram') or row['original'] is None or row['original'] != row['content']:
+        raise ValueError('Only an unchanged existing diagram can register approval; approve and publish changes instead')
+    decide(root, key, 'APPROVED', reason, attest)
+    # publish() verifies the same approved bytes and produces no content patch
+    # when original == content. Existing legacy two-step approvals still work.
+    return publish(root, key)
 
 
 # These are generated workspace paths, not source or document content.

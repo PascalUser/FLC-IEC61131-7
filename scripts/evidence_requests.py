@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""0043: deterministic, source-bound requests for missing documentation evidence.
-
+"""
 Agents may *propose* measurements, diagrams or generator repairs, but never
 claim a value or mark a request fulfilled. The registry writes only to output/.
 """

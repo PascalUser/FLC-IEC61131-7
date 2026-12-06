@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Extract a deterministic, evidence-backed Java architecture inventory.
-
+"""
 This lightweight scanner identifies Java package declarations, explicit imports,
 and top-level type declarations. It is NOT a Java parser: it does not infer
 runtime calls, implicit same-package dependencies, or semantic type bindings.

@@ -1,28 +1,21 @@
 #!/usr/bin/env python3
-"""0046: independent read-only audit of source-first module documentation.
-
+"""
 The auditor compares a stored candidate against a fresh source extraction,
 recomputed reproducible assets, and an exact independently rebuilt patch.
 This proves a *limited set of mechanically checkable facts*, not arbitrary
-natural-language correctness. Prior Markdown is never evidence of a fact.
+natural-language correctness. Previous Markdown is never evidence of a fact.
 No tracked file is modified and no agent success is accepted as verification.
 """
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-if __package__:
-    from .document_proposal_audit import INLINE_MERMAID
-    from .evidence_requests import ROOT, _write_json
-    from .rebuild_module_documentation import (
-        DRAFTS, MODULE_FILE, PATCHES, SAFE_MODULE, _review, _unified_patch,
-        _verified_fulfillments, draft_document,
-    )
-    from .resolve_evidence_requests import _verified_evidence
-else:
+if TYPE_CHECKING or not __package__:
     from document_proposal_audit import INLINE_MERMAID
     from evidence_requests import ROOT, _write_json
     from rebuild_module_documentation import (
@@ -30,6 +23,24 @@ else:
         _verified_fulfillments, draft_document,
     )
     from resolve_evidence_requests import _verified_evidence
+else:
+    _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
+    _evidence_requests = importlib.import_module(f"{__package__}.evidence_requests")
+    _rebuild = importlib.import_module(f"{__package__}.rebuild_module_documentation")
+    _resolve = importlib.import_module(f"{__package__}.resolve_evidence_requests")
+
+    INLINE_MERMAID = _proposal_audit.INLINE_MERMAID
+    ROOT = _evidence_requests.ROOT
+    _write_json = getattr(_evidence_requests, "_write_json")
+    DRAFTS = _rebuild.DRAFTS
+    MODULE_FILE = _rebuild.MODULE_FILE
+    PATCHES = _rebuild.PATCHES
+    SAFE_MODULE = _rebuild.SAFE_MODULE
+    _review = getattr(_rebuild, "_review")
+    _unified_patch = getattr(_rebuild, "_unified_patch")
+    _verified_fulfillments = getattr(_rebuild, "_verified_fulfillments")
+    draft_document = _rebuild.draft_document
+    _verified_evidence = getattr(_resolve, "_verified_evidence")
 
 AUDITS = Path("output/document_audits")
 STATUS = {"EVIDENCE_VALIDATED", "REVIEW_REQUIRED", "BLOCKED"}

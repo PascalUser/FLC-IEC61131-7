@@ -1,5 +1,5 @@
-"""One bounded follow-up to repair an invalid OpenCode agent result.
-
+#!/usr/bin/env python3
+"""
 This is opt-in because it makes an additional paid/provider-limited request.
 Only the new assistant turn is returned for independent contract verification.
 """

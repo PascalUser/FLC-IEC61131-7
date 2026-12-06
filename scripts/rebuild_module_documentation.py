@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""0045: source-first complete module documentation drafts and reviewable diffs.
-
+"""
 The old Markdown is *never* an input to draft_document. It is opened only
 AFTER the new draft exists, to calculate a diff and a possible-loss audit.
 This tool never writes under doc/, src/ or any other tracked path.
@@ -10,25 +9,36 @@ from __future__ import annotations
 import argparse
 import difflib
 import hashlib
+import importlib
 import json
 import re
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-if __package__:
-    from .diagram_evidence import publication, render_subject
-    from .diagram_reviews import PUBLISHED
-    from .evidence_requests import ROOT, _safe_output_dir, _write_json, list_requests
-    from .resolve_evidence_requests import (
-        EvidenceUnavailable, _metrics, _verified_evidence,
-    )
-else:
+if TYPE_CHECKING or not __package__:
     from diagram_evidence import publication, render_subject
     from diagram_reviews import PUBLISHED
     from evidence_requests import ROOT, _safe_output_dir, _write_json, list_requests
     from resolve_evidence_requests import (
         EvidenceUnavailable, _metrics, _verified_evidence,
     )
+else:
+    _diagram_ev = importlib.import_module(f"{__package__}.diagram_evidence")
+    _diagram_rev = importlib.import_module(f"{__package__}.diagram_reviews")
+    _evidence_req = importlib.import_module(f"{__package__}.evidence_requests")
+    _resolve_req = importlib.import_module(f"{__package__}.resolve_evidence_requests")
+
+    publication = _diagram_ev.publication
+    render_subject = _diagram_ev.render_subject
+    PUBLISHED = _diagram_rev.PUBLISHED
+    ROOT = _evidence_req.ROOT
+    _safe_output_dir = getattr(_evidence_req, "_safe_output_dir")
+    _write_json = getattr(_evidence_req, "_write_json")
+    list_requests = _evidence_req.list_requests
+    EvidenceUnavailable = _resolve_req.EvidenceUnavailable
+    _metrics = getattr(_resolve_req, "_metrics")
+    _verified_evidence = getattr(_resolve_req, "_verified_evidence")
 
 DRAFTS = Path("output/document_drafts")
 PATCHES = Path("output/proposed_patches")
@@ -76,6 +86,7 @@ def _verified_fulfillments(root: Path, evidence: dict) -> tuple[list[dict], list
                 payload.get("module") != evidence["module"] or
                 payload.get("subject") != request["subject"]):
             raise EvidenceUnavailable("Fulfilled evidence is stale or inconsistent")
+        pub: dict | None = None
         if request["type"] == "METRIC_REQUEST":
             if payload["result"] != _metrics(evidence, request["subject"]):
                 raise EvidenceUnavailable("Metric result does not match live source")
@@ -100,7 +111,7 @@ def _verified_fulfillments(root: Path, evidence: dict) -> tuple[list[dict], list
             if hashlib.sha256(content).hexdigest() != img.get("sha256"):
                 raise EvidenceUnavailable("Chart artifact hash mismatch")
         record = {"request": request, "report": payload}
-        if request["type"] == "DIAGRAM_REQUEST":
+        if pub is not None:
             record["publication"] = pub
         supported.append(record)
     return supported, pending

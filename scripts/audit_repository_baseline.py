@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only baseline inventory for HARNESS modernization (patch 0041).
-
+"""
 This is an evidence inventory, not proof that an unreferenced file is unused.
 Never reads .env values, invokes generators, deletes files, or changes Git.
 Only its designated JSON report under output/ may be written.
@@ -24,13 +23,13 @@ CONFIG_FILES = (
 )
 DOC_FILES = ("README.md", "doc/HARNESS.md")
 # Explicit backtick-wrapped source/script paths, not arbitrary prose.
-LITERAL_REF = re.compile(r"`((?:scripts/[\w./-]+\.py|src/(?:main|test)/java/[\w./-]+))`")
+LITERAL_REF = re.compile(r"`(scripts/[\w./-]+\.py|src/(?:main|test)/java/[\w./-]+)`")
 # Shell command references to local scripts, including unquoted ones.
 PYTHON_CMD = re.compile(r"\bpython3?\s+((?:\./)?scripts/[\w.-]+\.py)\b")
 # References from source code are candidates, not a proof of runtime use.
 SCRIPT_PATH = re.compile(r"(?<![\w/])scripts/([\w.-]+\.py)\b")
 # Environment variable names only; never consume actual .env content.
-ENV_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)(?::[-?][^}]*)?\}")
+ENV_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)(?::[-?][^}]*)?}")
 SUFFIXES = {".py", ".md", ".txt", ".sh", ".json", ".xml", ".yaml", ".yml", ".toml", ".properties", ".mmd", ".java", ".flex", ".y", ".js", ".ts", ".mjs"}
 EXACT_NAMES = {"Dockerfile", "docker-compose.yml", "entrypoint.sh", ".gitignore", ".dockerignore", ".env.example", "requirements.txt", "Makefile", "pom.xml"}
 MAX_BYTES = 1_000_000
@@ -75,15 +74,14 @@ def fingerprint(root: Path, path: str) -> str | None:
 
 
 def finding(code: str, severity: str, path: str, line: int | None, detail: str,
-            *, status: str = "por_verificar", related: str | None = None) -> dict:
-    data = {"code": code, "severity": severity, "status": status,
-            "path": path, "detail": detail}
+            *, status: str = "por_verificar", related: str | None = None) -> dict[str, str | int]:
+    data: dict[str, str | int] = {"code": code, "severity": severity, "status": status,
+                                  "path": path, "detail": detail}
     if line is not None:
         data["line"] = line
     if related is not None:
         data["related_path"] = related
     return data
-
 
 def env_names(text: str) -> list[str]:
     """Extract .env.example keys without persisting values or comments."""
@@ -148,7 +146,7 @@ def audit(root: Path) -> dict:
     if re.search(r"^\s*env_file\s*:\s*", compose, re.MULTILINE) and re.search(r"(?:\./)?\.env:/", compose):
         findings.append(finding("REDUNDANT_ENV_MOUNT_CANDIDATE", "warning", "docker-compose.yml", None,
                                 "Compose uses env_file and also bind-mounts .env; review necessity and secret exposure."))
-    if re.search(r"pip(?:3)?\s+install\b[^\n]*\bmatplotlib\b", dockerfile) and "requirements.txt" in tracked_set:
+    if re.search(r"pip3?\s+install\b[^\n]*\bmatplotlib\b", dockerfile) and "requirements.txt" in tracked_set:
         findings.append(finding("DEPENDENCY_SOURCE_DUPLICATION", "warning", "Dockerfile", None,
                                 "Dockerfile installs matplotlib independently of requirements.txt; verify dependency policy."))
     if ".dockerignore" not in tracked_set:

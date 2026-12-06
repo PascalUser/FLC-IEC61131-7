@@ -1,8 +1,10 @@
+#!/usr/bin/env python3
 """Local-only Harness review server. Run on the host, not in Docker."""
 from __future__ import annotations
 
 import argparse
 import base64
+import importlib
 import json
 import secrets
 import subprocess
@@ -10,12 +12,23 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import parse_qs, urlsplit
 
-from . import review_manager as manager
-from .document_proposal_audit import safe_file
-from .diagram_reviews import digest
-from .rebuild_module_documentation import _unified_patch
+if TYPE_CHECKING or not __package__:
+    import review_manager as manager
+    from document_proposal_audit import safe_file
+    from diagram_reviews import digest
+    from rebuild_module_documentation import _unified_patch
+else:
+    manager = importlib.import_module(f"{__package__}.review_manager")
+    _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
+    _diagram_rev = importlib.import_module(f"{__package__}.diagram_reviews")
+    _rebuild = importlib.import_module(f"{__package__}.rebuild_module_documentation")
+
+    safe_file = _proposal_audit.safe_file
+    digest = _diagram_rev.digest
+    _unified_patch = getattr(_rebuild, "_unified_patch")
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_name('review_ui.html')
@@ -55,7 +68,7 @@ class ReviewServer(ThreadingHTTPServer):
         self.lock = threading.RLock()
         self.process = None
         self.run_info = None
-        super().__init__(('127.0.0.1', port), Handler)
+        super().__init__(('127.0.0.1', port), cast(Any, Handler))
 
     def running(self):
         return self.process is not None and self.process.poll() is None
@@ -126,7 +139,7 @@ class ReviewServer(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     server: ReviewServer
 
-    def respond(self, value, status=200, html=False):
+    def respond(self, value: Any, status: int = 200, html: bool = False) -> None:
         payload = value.encode() if html else json.dumps(value, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'text/html; charset=utf-8' if html else 'application/json; charset=utf-8')
@@ -141,6 +154,7 @@ class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         return self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}'
 
+    # noinspection PyPep8Naming
     def do_GET(self):
         if not self.allowed():
             return self.respond({'error': 'Use the printed loopback URL'}, 403)
@@ -151,6 +165,10 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/api/run':
                 with self.server.lock:
                     return self.respond(self.server.run_state())
+            if parsed.path == '/api/asset':
+                params = parse_qs(parsed.query)
+                with self.server.lock:
+                    return self.respond(manager.open_asset(self.server.root, params.get('name', [''])[0]))
             if parsed.path == '/api/evidence':
                 params = parse_qs(parsed.query)
                 with self.server.lock:
@@ -171,6 +189,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             return self.respond({'error': str(exc)}, 400)
 
+    # noinspection PyPep8Naming
     def do_POST(self):
         origin = f'http://127.0.0.1:{self.server.server_port}'
         if (not self.allowed() or self.headers.get('Origin') != origin
@@ -207,6 +226,10 @@ class Handler(BaseHTTPRequestHandler):
                     value = manager.decide(root, body['id'], body['decision'], body['reason'], body.get('attest'))
                 elif action == 'reopen':
                     value = manager.reopen(root, body['id'])
+                elif action == 'register_approval':
+                    if body.get('confirm') is not True:
+                        raise ValueError('Explicit approval registration confirmation required')
+                    value = manager.register_approval(root, body['id'], body['reason'], body.get('attest'))
                 elif action == 'publish':
                     if body.get('confirm') is not True:
                         raise ValueError('Explicit publication confirmation required')

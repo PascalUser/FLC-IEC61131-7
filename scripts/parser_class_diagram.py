@@ -1,5 +1,5 @@
-"""Build a Mermaid class diagram from current parser Java declarations.
-
+#!/usr/bin/env python3
+"""
 Only inheritance and implementation relations explicitly present in source
 are shown; imports and names alone are not treated as class relationships.
 """
@@ -50,7 +50,7 @@ def build_parser_class_diagram(src_dir: Path):
     for qualified, (pkg, name) in sorted(types.items()):
         content = declarations[qualified]
         imported = {q.rsplit('.', 1)[-1]: q for q in IMPORT.findall(content) if q in types}
-        for match in re.finditer(r'\b(?:class|interface)\s+' + re.escape(name) + r'\b([^\{;]*)\{', content):
+        for match in re.finditer(r'\b(?:class|interface)\s+' + re.escape(name) + r'\b([^{;]*)\{', content):
             header = match.group(1)
             # Java generic arguments are not parent types; strip them.
             header = re.sub(r'<[^<>]*>', '', header)

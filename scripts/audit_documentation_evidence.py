@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only, deterministic evidence inventory for maintained Markdown.
-
+"""
 Flags mechanically verifiable issues for agents to examine; this is NOT a
 semantic validator. Reports are written only to output/, never to doc/ or README.
 """
@@ -14,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = Path('output/documentation_evidence.json')
 DOCUMENTS = (Path('README.md'), Path('doc/HARNESS.md'))
-SOURCE_REF = re.compile(r'(?<![\w/])(?:src/(?:main|test)/java/)[\w./*{}-]+')
+SOURCE_REF = re.compile(r'(?<![\w/])src/(?:main|test)/java/[\w./*{}-]+')
 LEGACY_COMMAND = re.compile(r'(?<![\w./])(?:\./)?gradlew\b')
 
 
