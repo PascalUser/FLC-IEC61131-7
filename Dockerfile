@@ -30,7 +30,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     rm -rf /var/lib/apt/lists/*
 
 # Global Python and Node dependencies
-RUN pip install --break-system-packages matplotlib
+RUN pip install --break-system-packages matplotlib python-docx
 RUN npm install -g @mermaid-js/mermaid-cli yauzl remark-cli remark-gfm bun
 
 # 2. Create/configure unprivileged user (devuser)
