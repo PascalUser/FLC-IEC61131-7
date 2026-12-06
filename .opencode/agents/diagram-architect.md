@@ -41,6 +41,7 @@ Hard rules:
    * All class/enum declarations MUST have explicit keyword: `class ClassName {` not `ClassName {`
 10. **Mermaid flowchart syntax rules:**
     * Node labels with parentheses MUST be quoted: `A["Lexer (JFlex)"]` not `A[Lexer (JFlex)]`
+11. **Patch-first delivery**: Follow `.opencode/agents/PATCH_POLICY.md`. Never modify tracked repository files directly; deliver proposed diagram or generator updates as a self-contained unified diff patch with full metadata.
 
 Scope argument (single value):
 
@@ -56,5 +57,3 @@ Workflow:
 * Resolve supported subjects via `scripts/resolve_evidence_requests.py`.
 * For unsupported subjects, propose a generator correction for human review.
 * Validate candidate diagrams in isolation; never apply or commit automatically.
-
-11. **Patch-first delivery**: Follow `.opencode/agents/PATCH_POLICY.md`. Never modify tracked repository files directly; deliver proposed diagram or generator updates as a self-contained unified diff patch with full metadata.

@@ -23,6 +23,7 @@ Hard rules — validate and FAIL if any violation:
 9. **Mermaid classDiagram syntax**: No dots in namespace names, no `< >` generics (use `~`), no inheritance inside namespaces, all class/enum declarations have `class`/`enum` keyword.
 10. **Mermaid flowchart syntax**: Node labels with parentheses `()` must be quoted (e.g., `A["Label (text)"]`).
 11. **Thesis image paths**: Must use `../assets/` not `doc/assets/` in Markdown image syntax.
+12. **Read-only enforcement**: Follow `.opencode/agents/PATCH_POLICY.md`. Operate strictly in read-and-report mode; never modify files or append to `/.opencode/log.txt`.
 
 Validation script: `python3 scripts/validate_docs.py`
 
@@ -33,5 +34,3 @@ Workflow:
 * Exit code 0 = all clean, 1 = violations found
 * Called by: readme-writer (after write), doc-writer (after write), thesis-writer (after each chapter), diagram-architect (after generating .mmd files)
 * Never modify files — only validate and report
-
-12. **Read-only enforcement**: Follow `.opencode/agents/PATCH_POLICY.md`. Operate strictly in read-and-report mode; never modify files or append to `/.opencode/log.txt`.
