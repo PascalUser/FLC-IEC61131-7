@@ -67,99 +67,7 @@ flowchart LR
 
 Declarations, inheritance, and interface implementation extracted from the Java files in `src/main/java/lexer/`; the two associations of the scanner with the registries come from the `preprocessor` and `analyzer` fields in `src/main/java/lexer/Lexer.flex`.
 
-```mermaid
-classDiagram
-    namespace lexer {
-        class Lexer
-    }
-    namespace lexer_internals {
-        class LexicalPreprocessors
-        class LexicalAnalyzers
-    }
-    namespace lexer_transformers {
-        class Transformer
-        class UnderscoreRemover
-        class UpperCaseConverter
-        class StripLeadingZeros
-        class StripTrailingZeros
-        class StripBaseNumberLeadingZeros
-        class StringEscapeResolver
-        class Nothing
-        class OmitLeadingZeroMagnitudes
-        class OmitTrailingZeroMagnitudes
-        class OmitLeadingZerosInMagnitudes
-        class OmitTrailingZerosInMagnitudes
-    }
-    namespace lexer_transformers_hex_resolvers {
-        class HexResolver
-        class StringHexResolver
-        class WStringHexResolver
-    }
-    namespace lexer_transformers_utils {
-        class ExponentFinder
-    }
-    namespace lexer_semantics {
-        class SemanticAnalyzer
-        class Identifiers
-        class Intervals
-        class Dates
-        class DayTimes
-        class DateAndDayTimes
-    }
-    namespace lexer_semantics_numbers {
-        class NumbersAnalyzer
-        class Naturals
-        class Integers
-        class Reals
-    }
-    namespace lexer_semantics_numbers_bases {
-        class BaseNumbersAnalyzer
-        class Binary
-        class Octal
-        class Hexadecimal
-    }
-    namespace lexer_semantics_strings {
-        class StringsAnalyzer
-        class Strings
-        class WStrings
-    }
-    namespace lexer_semantics_utils {
-        class ReservedWords
-    }
-    SemanticAnalyzer <|-- DateAndDayTimes
-    SemanticAnalyzer <|-- Dates
-    SemanticAnalyzer <|-- DayTimes
-    SemanticAnalyzer <|-- Identifiers
-    SemanticAnalyzer <|-- Intervals
-    NumbersAnalyzer <|-- Integers
-    NumbersAnalyzer <|-- Naturals
-    SemanticAnalyzer <|-- NumbersAnalyzer
-    NumbersAnalyzer <|-- Reals
-    NumbersAnalyzer <|-- BaseNumbersAnalyzer
-    BaseNumbersAnalyzer <|-- Binary
-    BaseNumbersAnalyzer <|-- Hexadecimal
-    BaseNumbersAnalyzer <|-- Octal
-    StringsAnalyzer <|-- Strings
-    SemanticAnalyzer <|-- StringsAnalyzer
-    StringsAnalyzer <|-- WStrings
-    Transformer <|-- Nothing
-    Transformer <|-- OmitLeadingZeroMagnitudes
-    Transformer <|-- OmitLeadingZerosInMagnitudes
-    Transformer <|-- OmitTrailingZeroMagnitudes
-    Transformer <|-- OmitTrailingZerosInMagnitudes
-    Transformer <|-- StringEscapeResolver
-    Transformer <|-- StripBaseNumberLeadingZeros
-    Transformer <|-- StripLeadingZeros
-    Transformer <|-- StripTrailingZeros
-    Transformer <|-- UnderscoreRemover
-    Transformer <|-- UpperCaseConverter
-    Transformer <|-- HexResolver
-    HexResolver <|-- StringHexResolver
-    HexResolver <|-- WStringHexResolver
-    Lexer --> LexicalPreprocessors : uses
-    Lexer --> LexicalAnalyzers : uses
-
-```
+[Diagram: lexer class diagram](../diagrams/lexer_class_diagram.mmd)
 
 | Class                                                 | Responsibility                                                                                                | Pattern or role         |
 |-------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|-------------------------|
@@ -248,17 +156,7 @@ Chart: `assets/transformer_chain_lengths.png` — number of constructor calls in
 
 Instances and order extracted from the `INTERVALS` declaration in `src/main/java/lexer/internals/LexicalPreprocessors.java`:
 
-```mermaid
-flowchart LR
-    root["LexicalPreprocessors.INTERVALS"] --> node0["UnderscoreRemover"]
-    node0 --> node1["UpperCaseConverter"]
-    node1 --> node2["OmitLeadingZeroMagnitudes"]
-    node2 --> node3["OmitTrailingZeroMagnitudes"]
-    node3 --> node4["OmitLeadingZerosInMagnitudes"]
-    node4 --> node5["OmitTrailingZerosInMagnitudes"]
-    node5 --> endNode["null"]
-
-```
+[Diagram: lexer intervals object](../diagrams/lexer_intervals_object.mmd)
 
 ## Results and Errors
 
@@ -273,38 +171,7 @@ flowchart LR
 
 Flow verified with `src/main/java/lexer/Lexer.flex`, `src/main/java/lexer/internals/LexicalPreprocessors.java`, `src/main/java/lexer/internals/LexicalAnalyzers.java`, `src/main/java/lexer/semantics/SemanticAnalyzer.java`, `src/main/java/lexer/semantics/numbers/NumbersAnalyzer.java`, `src/main/java/lexer/semantics/strings/StringsAnalyzer.java`, and `src/main/java/parser/Parser.java`:
 
-```mermaid
-sequenceDiagram
-    participant P as Parser (Bison)
-    participant L as Lexer.java
-    participant T as Transformer
-    participant A as SemanticAnalyzer
-    participant S as SymbolTable
-    participant D as DiagnosticsHandler
-    P->>L: yylex()
-    L->>T: transform(yytext())
-    loop Chained transformers
-        T->>T: giveToNext(lexeme)
-    end
-    T-->>L: preprocessedLexeme
-    L->>A: analyze(LexicalContext)
-    opt Semantic warning or error
-        A->>D: add(Diagnostic)
-    end
-    opt Valid literal or numeric fallback
-        A->>S: putIfAbsent(lexeme, LexemeInfo)
-    end
-    A-->>L: Result(lexeme, token)
-    L->>L: yylval = result.lexeme
-    alt token != YYerror
-        L-->>P: token
-        P->>L: getLVal()
-        L-->>P: yylval
-    else token == YYerror
-        L->>L: yybegin(YYINITIAL)
-    end
-
-```
+[Diagram: lexer parser sequence](../diagrams/lexer_parser_sequence.mmd)
 
 ## How to Test
 

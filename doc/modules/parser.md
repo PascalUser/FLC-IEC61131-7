@@ -8,53 +8,7 @@ The parser package consumes tokens from the lexer through the Bison-generated `P
 
 ## Package Diagram
 
-```mermaid
-flowchart LR
-    subgraph ParserModule["Parser"]
-        direction TB
-        Core["<b>Parser</b><br/><i>Core logic</i>"]
-        Metadata["<b>Metadata</b><br/><i>Builds Symbol Table entry<br/>contents per data type</i>"]
-        Publishers["<b>Publishers</b><br/><i>Publishes entries into<br/>the Symbol Table</i>"]
-        Semantics["<b>Semantics</b><br/><i>Validates IEC-61131-7 code</i>"]
-
-        subgraph Initializations["Initializations (Composite)<br/><i>Initializer representation in Symbol Table</i>"]
-            direction LR
-            Nodes["<b>Nodes</b><br/><i>Composite</i>"]
-            Leafs["<b>Leafs</b><br/><i>Leaf</i>"]
-            Nodes -->|contains| Leafs
-            Nodes -->|contains| Nodes
-        end
-
-        subgraph CrossCutting["Shared / Passive Packages"]
-            direction LR
-            Facades["<b>Facades</b><br/><i>Abstracts logic behind a name</i>"]
-            Utils["<b>Utils</b><br/><i>Shared structures (DTOs)</i>"]
-        end
-
-        Core -->|builds types with| Metadata
-        Metadata -->|builds initializers with| Initializations
-        Core -->|passes loaded builder to| Publishers
-        Core -->|validates code with| Semantics
-    end
-
-    subgraph ASTModule["AST"]
-        direction TB
-        ASTCore["<b>Abstract Syntax Tree</b><br/><i>Program representation</i>"]
-    end
-
-    subgraph Repository["Repository"]
-        direction TB
-        Enums["<b>Enums</b><br/><i>Valid enum values</i>"]
-        Builders["<b>Builders</b><br/><i>Symbol Table entry builders</i>"]
-    end
-
-    SymbolTable[("<b>Symbol Table</b>")]
-
-%% Main outputs & dependencies
-    Core -->|builds| ASTModule
-    Publishers -->|populates| SymbolTable
-    ParserModule -->|uses| Repository
-```
+[Diagram: parser package flowchart](../diagrams/parser_package_flowchart.mmd)
 
 The flow moves from the lexer into `Parser`, which coordinates `Director` and `LexemeInfoBuilder` recipes, delegates declaration publishing to `Publisher` implementations, and writes results into `SymbolTable`. Metadata objects implement `LexemeInfoView` to describe symbol attributes.
 
@@ -62,158 +16,27 @@ The flow moves from the lexer into `Parser`, which coordinates `Director` and `L
 
 ### Facades
 
-```mermaid
-classDiagram
-    namespace Facades {
-        class ComponentResolver
-        class DimensionCalculator
-        class IdentifierInitializerParser
-        class MembershipFunctionClassifier
-        class RangesParser
-        class RightOperandResolver
-        class RuleblockASTBuilder
-        class SymbolTableCleaner
-    }
-```
+[Diagram: parser class diagram facades](../diagrams/parser_class_diagram_facades.mmd)
+
 ### Initializations
 
-```mermaid
-classDiagram
-    namespace Initializations {
-        class Factory
-        class Initialization
-    }
-    namespace Leafs {
-        class DefaultInitialization
-        class EnumeratedInitialization
-        class LeafInitialization
-        class MacroInitialization
-        class SubrangeInitialization
-        class VariableInitialization
-    }
-    namespace Nodes {
-        class NodeInitialization
-        class RepeatedInitialization
-        class StructInitialization
-    }
-
-    Initialization <|.. LeafInitialization
-    Initialization <|.. NodeInitialization
-    LeafInitialization <|-- DefaultInitialization
-    LeafInitialization <|-- EnumeratedInitialization
-    LeafInitialization <|-- MacroInitialization
-    LeafInitialization <|-- SubrangeInitialization
-    LeafInitialization <|-- VariableInitialization
-    NodeInitialization <|-- RepeatedInitialization
-    NodeInitialization <|-- StructInitialization
-```
+[Diagram: parser class diagram initializations](../diagrams/parser_class_diagram_initializations.mmd)
 
 ### Metadata
 
-```mermaid
-classDiagram
-    namespace Metadata {
-        class ArrayMetadata
-        class CustomMetadata
-        class DefuzzifierMetadata
-        class EnumeratedMetadata
-        class FunctionBlockMetadata
-        class FuzzifierMetadata
-        class MacroMetadata
-        class PragmaMetadata
-        class PrimitiveMetadata
-        class RuleBlockMetadata
-        class StringMetadata
-        class StructureMetadata
-        class SubrangeMetadata
-        class TermMetadata
-    }
-```
+[Diagram: parser class diagram metadata](../diagrams/parser_class_diagram_metadata.mmd)
 
 ### Publishers
 
-```mermaid
-classDiagram
-    namespace Publishers {
-        class Publisher
-    }
-    namespace Leafs {
-        class Declaration
-    }
-    namespace Multiple {
-        class AnnonymousEnumeratedVariable
-        class MultipleDeclaration
-    }
-    namespace Single {
-        class AnnonymousEnumeratedField
-        class EnumeratedTypeDeclaration
-        class FuzzyDeclaration
-        class MacrosPublisher
-        class SingleDeclaration
-        class StructureDeclaration
-    }
-    namespace Nodes {
-        class Block
-        class DeclarationBlock
-        class FuzzyBlock
-        class StructureBlock
-    }
-
-    Publisher <|.. Block
-    Publisher <|.. Declaration
-    Block <|-- DeclarationBlock
-    Block <|-- FuzzyBlock
-    Block <|-- StructureBlock
-    Declaration <|-- MultipleDeclaration
-    Declaration <|-- SingleDeclaration
-    MultipleDeclaration <|-- AnnonymousEnumeratedVariable
-    SingleDeclaration <|-- AnnonymousEnumeratedField
-    SingleDeclaration <|-- EnumeratedTypeDeclaration
-    SingleDeclaration <|-- FuzzyDeclaration
-    SingleDeclaration <|-- StructureDeclaration
-```
+[Diagram: parser class diagram publishers](../diagrams/parser_class_diagram_publishers.mmd)
 
 ### Semantics
 
-```mermaid
-classDiagram
-    namespace Semantics {
-        class ConstantAcceptingType
-        class DeclaredType
-        class DistinctNames
-        class EnumeratorOfType
-        class ExistingField
-        class FreshKeys
-        class InitializerIsEnumeratedValue
-        class OrderedBounds
-        class RuleIs
-        class RuleTermsBelongToVariables
-        class RuleVariableRoles
-        class SemanticAnalyzer
-    }
-
-    SemanticAnalyzer <|.. ConstantAcceptingType
-    SemanticAnalyzer <|.. DeclaredType
-    SemanticAnalyzer <|.. EnumeratorOfType
-    SemanticAnalyzer <|.. ExistingField
-    SemanticAnalyzer <|.. InitializerIsEnumeratedValue
-    SemanticAnalyzer <|.. RuleTermsBelongToVariables
-    SemanticAnalyzer <|.. RuleVariableRoles
-```
+[Diagram: parser class diagram semantics](../diagrams/parser_class_diagram_semantics.mmd)
 
 ### Utils
 
-```mermaid
-classDiagram
-    namespace Utils {
-        class ArrayParsingContext
-        class ConditionParsingContext
-        class IdentifierResolver
-        class MembershipFunctionShape
-        class ParsedInitializer
-        class PathInitializationInfo
-    }
-```
+[Diagram: parser class diagram utils](../diagrams/parser_class_diagram_utils.mmd)
 
 ## Class Table
 
@@ -398,68 +221,7 @@ Path syntax uses `#` as separator, for example `RGB#R` or `2#X`.
 
 ## Initializations Hierarchy and Usage
 
-```mermaid
-classDiagram
-    class Initialization {
-        <<interface>>
-        +find(String) Optional~Initialization~
-        +variableValue() String
-        +copy() Initialization
-    }
-    class LeafInitialization {
-        <<abstract>>
-        +find(String) Optional~Initialization~
-        +copy() Initialization
-    }
-    class DefaultInitialization {
-        +bool(SymbolTable) DefaultInitialization
-        +real(SymbolTable) DefaultInitialization
-        +integer(SymbolTable) DefaultInitialization
-        +string(SymbolTable) DefaultInitialization
-        +wstring(SymbolTable) DefaultInitialization
-        +variableValue() String
-    }
-    class VariableInitialization {
-        +VariableInitialization(String)
-        +variableValue() String
-    }
-    class EnumeratedInitialization {
-        +EnumeratedInitialization(List~String~)
-        +variableValue() String
-    }
-    class SubrangeInitialization {
-        +SubrangeInitialization(String, String)
-        +variableValue() String
-    }
-    class MacroInitialization {
-        +MacroInitialization(SymbolTable, Integer)
-        +variableValue() String
-    }
-    class NodeInitialization {
-        <<abstract>>
-        +put(String, Initialization) Initialization
-        +find(String) Optional~Initialization~
-    }
-    class StructInitialization {
-        +put(String, Initialization) Initialization
-        +find(String) Optional~Initialization~
-        +variableValue() String
-    }
-    class RepeatedInitialization {
-        +put(String, Initialization) Initialization
-        +find(String) Optional~Initialization~
-        +variableValue() String
-    }
-    Initialization <|-- LeafInitialization
-    Initialization <|-- NodeInitialization
-    LeafInitialization <|-- DefaultInitialization
-    LeafInitialization <|-- VariableInitialization
-    LeafInitialization <|-- EnumeratedInitialization
-    LeafInitialization <|-- SubrangeInitialization
-    LeafInitialization <|-- MacroInitialization
-    NodeInitialization <|-- StructInitialization
-    NodeInitialization <|-- RepeatedInitialization
-```
+[Diagram: parser class diagram initializations hierarchy](../diagrams/parser_class_diagram_initializations_hierarchy.mmd)
 
 ### Default Value Table
 
@@ -491,61 +253,11 @@ for their complete textual representations.
 
 ## Lexer Parser SymbolTable Flow
 
-```mermaid
-sequenceDiagram
-    participant Lexer
-    participant Parser as parser.Parser
-    participant Publisher as parser.publishers.Publisher
-    participant Director as utils.builders.Director
-    participant Builder as utils.builders.LexemeInfoBuilder
-    participant ST as utils.SymbolTable
-
-    Lexer->>Parser: yylex() returns token + lval
-    Parser->>Director: makeWithMetadata / makeDefaultXxx
-    Director->>Builder: configure attributes
-    Parser->>Publisher: new Declaration / MultipleDeclaration / SingleDeclaration
-    Publisher->>Builder: type/subtype/source/use/initialValue
-    Publisher->>ST: put(scope#identifier, builder.build())
-    ST-->>Publisher: previous LexemeInfo or null
-    Publisher-->>Parser: keys() list of published names
-    Parser-->>Lexer: continue reduction
-```
+[Diagram: parser sequence diagram lexer](../diagrams/parser_sequence_diagram_lexer.mmd)
 
 ## Publisher to SymbolTable Sequence
 
-```mermaid
-sequenceDiagram
-    participant Parser as parser.Parser
-    participant Publisher as parser.publishers.*
-    participant Director as utils.builders.Director
-    participant Metadata as Metadata View
-    participant Builder as utils.builders.LexemeInfoBuilder
-    participant ST as utils.SymbolTable
-    participant MacroPub as parser.facades.MacrosPublisher
-    participant Factory as parser.initializations.Factory
-
-    Parser->>Publisher: new SingleDeclaration / MultipleDeclaration / DeclarationBlock
-    Parser->>Director: makeWithMetadata(publisher, metadata)
-    Director->>Metadata: read type, subtype, use, source, limits, parameters, initialValue
-    Director->>Builder: copy attributes into LexemeInfoBuilder
-    Parser->>Publisher: identifier(name) or identifiers(list)
-    Parser->>Publisher: scope(programName)
-    Publisher->>Builder: build()
-    Publisher->>ST: put(scope#identifier, LexemeInfo)
-    ST-->>Publisher: previous LexemeInfo or null
-    Publisher-->>Parser: keys()
-
-    opt Array or STRING metadata
-        Metadata->>Factory: createPrimitiveInitialization(symbolTable, subtype)
-        Factory-->>Metadata: DefaultInitialization
-    end
-
-    opt Enumeration declaration
-        Publisher->>MacroPub: publish(symbolTable, macroNames, prefix)
-        MacroPub->>Director: makeWithMetadata(builder, new MacroMetadata(...))
-        MacroPub->>ST: put(prefix + macroName, LexemeInfo)
-    end
-```
+[Diagram: publisher sequence](../diagrams/publisher_sequence.mmd)
 
 ## Symbol Table Population from the Parser
 
@@ -613,7 +325,7 @@ Chart: `assets/test_coverage.png` — line coverage per package from the JaCoCo 
 | Declared tokens      | 82              | src/main/java/compiler/parser/Parser.y %token declarations       |
 | Non-terminals        | 141             | src/main/java/parser/Parser.java SymbolKind S_YYACCEPT and above |
 | Initialization types | 7               | concrete parser.initializations leafs and nodes classes          |
-| Parser generator     | GNU Bison 3.8.2 | src/main/java/compiler/parser/Parser.java bisonVersion                    |
+| Parser generator     | GNU Bison 3.8.2 | src/main/java/compiler/parser/Parser.java bisonVersion           |
 
 ### Main IEC 61131-7 Blocks
 

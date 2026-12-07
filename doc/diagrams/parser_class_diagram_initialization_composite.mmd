@@ -43,6 +43,6 @@ classDiagram
     NodeInitialization <|-- RepeatedInitialization
 
     %% Recursive composition
-    StructInitialization "1" o-- "0..*" Initialization : map values
+    StructInitialization "1" *-- "0..*" Initialization : map values
     RepeatedInitialization "1" *-- "0..*" Interval : intervals (collection)
     Interval "1" o-- "1" Initialization : wraps

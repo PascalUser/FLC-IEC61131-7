@@ -42,7 +42,8 @@ separate manifest/log paths under `output/review_manager/runs/`.
    render the exact saved bytes using the installed CLI in the docs container.
 6. Provide a reason. **Reject** records the decision without applying changes.
    **Approve** requires author confirmation and records the exact approved
-   content. Neither button edits `doc/`.
+   content. Neither button edits `doc/`. An unchanged existing diagram instead
+   offers **Register approval** (see below).
 7. **Publish to doc/** explicitly applies a newly computed Git-compatible diff
    to the target file only, after verifying the original target, proposal and
    source snapshot are still unchanged. For diagrams it additionally records
@@ -54,6 +55,9 @@ The inbox separates artifacts by role:
 - **Diagrams**: existing Mermaid files and approved diagram proposals awaiting
   publication. An approved proposal replaces the older entry for its target
   until publication; the published file then appears exactly once.
+- **Assets**: read-only raster image previews from `doc/assets/`, shared by all
+  modules. `rendered_diagrams/` images are derived output, not independent
+  review targets. No approval, publication, or history entry is created.
 - **Approved**: approved document proposals awaiting explicit publication.
 - **Evidence**: source inventory, deterministic rebuild, comparison, audits
   and diagram catalog. These are read-only reference artifacts, not decisions.
@@ -67,8 +71,9 @@ The current document is shown as the base of the OpenCode proposal, not as a
 separate inbox item. A deterministic rebuild remains available in Evidence;
 its generated patch is not deleted. Previous legacy document/rebuild review records remain on disk, but are not
 shown in the inbox.
-Approving does not publish; an approved diagram can still be opened from
-Diagrams and published separately. Rejected proposals remain in History.
+Approving changed content does not publish; an approved diagram can still be
+opened from Diagrams and published separately. Registering approval of unchanged
+Mermaid is an explicit metadata-only operation. Rejected proposals remain in History.
 Old consumed patch files are preserved for experiment traceability but no
 longer reappear as new active proposals against the same source snapshot.
 
@@ -78,8 +83,15 @@ Use the **Diagrams** view, which includes existing `doc/diagrams/*.mmd` even
 without a generated proposal. Select the module that consumes it and the file,
 edit it in the UI (or edit it externally first and then refresh/open), provide
 a concise architectural purpose, and optionally associate it with an existing
-supported request. Render, approve, then publish. A publication with unchanged
-Mermaid bytes only creates/updates the approval record. The record is versionable:
+supported request. Render the saved diagram, then:
+
+- For an unchanged existing Mermaid, select **Register approval** and confirm.
+  Only the approval record is created/updated in `doc/`; Mermaid bytes remain
+  untouched. Existing unreviewed files are displayed as **Existing · not reviewed**.
+- For modified existing Mermaid, use **Approve changes**, then **Publish changes**.
+- For a new diagram, use **Approve**, then **Publish to doc/**.
+
+The approval record is versionable:
 
 ```text
 doc/diagram_reviews/<module>/<diagram>.mmd.json
