@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import re
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
-from evidence_requests import _write_json
-from extract_architecture import scan_source
+if TYPE_CHECKING or not __package__:
+    from evidence_requests import _write_json
+    from extract_architecture import scan_source
+else:
+    _evidence_req = importlib.import_module(f"{__package__}.evidence_requests")
+    _extract_arch = importlib.import_module(f"{__package__}.extract_architecture")
+    _write_json = getattr(_evidence_req, "_write_json")
+    scan_source = _extract_arch.scan_source
 
 MODULE = re.compile(r"[a-z][a-z0-9_]*\Z")
 INLINE_MERMAID = re.compile(r"(?im)^\s*(?:>\s*)?(?:`{3,}|~{3,})\s*(?:\{\s*\.?)?mermaid\b")
@@ -127,8 +134,15 @@ def inspect_document(root: Path, content: str, module: str | None = None) -> lis
 
     approved: set[str] = set()
     if module and DIAGRAM_REF.search(content) and safe_file(root, f'doc/diagram_reviews/{module}').is_dir():
-        from diagram_reviews import reviewed_diagrams
-        from extract_module_evidence import build_module_evidence
+        # Keep these imports lazy: diagram_reviews itself imports safe_file.
+        if TYPE_CHECKING or not __package__:
+            from diagram_reviews import reviewed_diagrams
+            from extract_module_evidence import build_module_evidence
+        else:
+            _diagram_rev = importlib.import_module(f"{__package__}.diagram_reviews")
+            _extract_ev = importlib.import_module(f"{__package__}.extract_module_evidence")
+            reviewed_diagrams = _diagram_rev.reviewed_diagrams
+            build_module_evidence = _extract_ev.build_module_evidence
 
         snapshot = build_module_evidence(root, module)['snapshot']['sha256']
         approved = {row['path'] for row in reviewed_diagrams(root, module, snapshot)}
