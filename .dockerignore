@@ -1,0 +1,30 @@
+# Allow only files used by COPY in Dockerfile. Runtime mounts are separate.
+**
+!Dockerfile
+!entrypoint.sh
+!requirements.txt
+!pom.xml
+!doc/
+!doc/**
+!src/
+!src/**
+!scripts/
+!scripts/**
+# Never send nested credential files, caches or dependency installations.
+**/.env
+**/.env.*
+**/.git
+**/.git/**
+**/.venv
+**/.venv/**
+**/__pycache__
+**/__pycache__/**
+**/*.py[cod]
+**/node_modules
+**/node_modules/**
+**/.pytest_cache
+**/.pytest_cache/**
+**/output
+**/output/**
+**/target
+**/target/**

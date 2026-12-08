@@ -42,3 +42,9 @@ log.txt
 
 # Sensible Data
 .env
+.env.*
+!.env.example
+
+# Python local artifacts
+*.py[cod]
+.pytest_cache/

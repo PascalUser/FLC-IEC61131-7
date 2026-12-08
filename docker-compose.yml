@@ -11,7 +11,6 @@ services:
       - ./.opencode:/workspace/.opencode:rw
       # Expose local Git metadata read-only for source-bound session checkpoints.
       - ./.git:/workspace/.git:ro
-      - ./.env:/workspace/.env:ro
       # Persistent OpenCode session database (not checked into Git)
       - flc-opencode-data:/home/devuser/.local/share/opencode
       # Project
@@ -22,6 +21,13 @@ services:
       - ./output:/workspace/output:rw
       - ./opencode.json:/workspace/opencode.json:ro
       - ./pom.xml:/workspace/pom.xml:ro
+      # Read-only build inputs for environment configuration tests; never mount .env.
+      - ./Dockerfile:/workspace/Dockerfile:ro
+      - ./docker-compose.yml:/workspace/docker-compose.yml:ro
+      - ./.dockerignore:/workspace/.dockerignore:ro
+      - ./.gitignore:/workspace/.gitignore:ro
+      - ./.env.example:/workspace/.env.example:ro
+      - ./requirements.txt:/workspace/requirements.txt:ro
       - ./README.md:/workspace/README.md:rw
       - ./run_all_agents.py:/workspace/run_all_agents.py:ro
     working_dir: /workspace

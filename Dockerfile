@@ -30,8 +30,10 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     rm -rf /var/lib/apt/lists/*
 
 # Global Python and Node dependencies
-RUN pip install --break-system-packages matplotlib python-docx
-RUN npm install -g @mermaid-js/mermaid-cli yauzl remark-cli remark-gfm bun
+COPY requirements.txt /opt/harness/requirements.txt
+RUN python3 -m pip install --break-system-packages --no-cache-dir -r /opt/harness/requirements.txt && \
+    python3 -m pip check
+RUN npm install -g @mermaid-js/mermaid-cli@11.17.1 yauzl@3.4.0 remark-cli@12.0.1 remark-gfm@4.0.1 bun@1.4.5
 
 # 2. Create/configure unprivileged user (devuser)
 ARG USER_ID=1000
@@ -72,7 +74,8 @@ ENV PATH="/home/devuser/.opencode/bin:${PATH}"
 
 # Install Puppeteer
 ENV PUPPETEER_CACHE_DIR=/opt/puppeteer/cache
-RUN npx --yes puppeteer browsers install chrome-headless-shell --path=/opt/puppeteer/cache && \
+RUN puppeteer_cli="$(node -e 'const path=require("node:path"); const {createRequire}=require("node:module"); const req=createRequire(path.join(process.argv[1], "@mermaid-js/mermaid-cli/package.json")); const pkg=req.resolve("puppeteer/package.json"); const bin=require(pkg).bin; console.log(path.resolve(path.dirname(pkg), typeof bin==="string" ? bin : bin.puppeteer));' "$(npm root -g)")" && \
+    node "$puppeteer_cli" browsers install chrome-headless-shell --path=/opt/puppeteer/cache && \
     browser="$(find /opt/puppeteer/cache/chrome-headless-shell -type f -name chrome-headless-shell -print -quit)" && \
     test -n "$browser" && test -x "$browser" && \
     ln -s "$browser" /opt/puppeteer/chrome-headless-shell && \

@@ -7,6 +7,7 @@ Filters out deprecated/local-only content (LucaInfo, Luca.y).
 
 Output: doc/_synthesis_context.json
 """
+import json
 import re
 from pathlib import Path
 from typing import Dict, List, Any
@@ -301,5 +302,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import json
     main()

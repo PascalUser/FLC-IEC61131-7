@@ -1,0 +1,63 @@
+# HARNESS environment and dependency configuration
+
+## Configuration matrix
+
+Copy `.env.example` to `.env` locally if it does not already exist. Do not
+commit `.env`, print its values, or paste the resolved `docker compose config`
+output into logs. Use `docker compose config --quiet` for validation.
+
+| Variable | Consumer | Meaning |
+|---|---|---|
+| `UID`, `GID` | Compose build arguments | Host identity, defaults 1000/1000; set to `id -u` / `id -g` values |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | OpenCode Google provider | Optional Google credential |
+| `OPENROUTER_API_KEY` | OpenCode OpenRouter provider | Optional OpenRouter credential |
+| `FLC_LLM_INTERVAL_MS` | Google quota guard | Fallback interval, 16000 ms by default; 1000–300000 |
+| `FLC_LLM_MODEL_INTERVALS_JSON` | Google quota guard | Exact model ID without provider prefix to interval mapping; empty means fallback |
+| `FLC_LLM_MAX_OUTPUT_TOKENS` | Google quota guard | Optional cap 1024–65536; blank means no forced cap |
+| `PUPPETEER_CACHE_DIR` | Dockerfile, Mermaid renderer | Container-managed browser cache |
+| `PUPPETEER_EXECUTABLE_PATH` | Dockerfile, Mermaid renderer | Container-managed executable path |
+
+The quota guard is scoped to Google; it does not set limits on OpenRouter or
+OpenCode-hosted models. Model availability and provider quotas are external.
+Compose still injects the local env file into the service environment for
+compatibility with provider authentication. It no longer mounts the file
+itself. Credentials remain accessible to processes inside the service: this
+is not a sandbox or a secret manager. The OpenCode named volume and read-only
+Git metadata mount remain unchanged.
+
+## Dependency policy
+
+`requirements.txt` declares the direct Python dependencies used by the image.
+The Dockerfile installs the exact direct Python and global npm versions
+observed in the previously working docs container. No arbitrary upgrade is
+part of this change. The Mermaid browser installer uses the Puppeteer CLI
+resolved from the installed Mermaid CLI, not an independently fetched latest
+Puppeteer. Keep the stable browser path introduced in 0048.
+
+Direct pins are not a complete dependency lock: transitive packages, the
+Maven base image, apt packages, NodeSource and the OpenCode v2 installer remain
+external build inputs. Their versions and compatibility still need to be
+verified at build time. Do not claim byte-for-byte image reproducibility.
+`yauzl`, `remark-cli`, `remark-gfm`, `bun` and `python-docx` are retained until
+consumer analysis in 0050. The host Review Manager uses the standard library.
+
+## Validation
+
+From the host, use `docker compose config --quiet`, then
+`docker compose build docs` and `docker compose up -d --force-recreate docs`.
+Run `docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_container.sh`
+and `docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q`.
+The smoke script is located in `scripts/tests/system/`. Do not remove the
+named OpenCode volume.
+
+The environment configuration unit tests inspect the current build inputs
+through read-only file mounts in `/workspace`: `Dockerfile`,
+`docker-compose.yml`, `.dockerignore`, `.gitignore`, `.env.example` and
+`requirements.txt`. The actual `.env` file is not mounted. Recreate the
+service after changing its volume configuration; an image rebuild is not
+required for mount-only changes.
+
+`.dockerignore` intentionally allows only the current Dockerfile COPY inputs;
+update it together with any new COPY input. It is independent of the runtime
+bind mounts. Git ignores local environment variants and Python caches. Existing
+tracked files are not untracked by ignore rules; check the inventory separately.
