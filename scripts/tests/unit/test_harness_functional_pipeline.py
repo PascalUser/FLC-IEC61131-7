@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from run_all_agents import (  # noqa: E402
     FUNCTIONAL_AREAS, StepRecord, StepState, build_pipeline,

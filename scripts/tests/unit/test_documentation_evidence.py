@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.audit_documentation_evidence import audit_documentation, main  # noqa: E402
 
 
@@ -44,7 +44,7 @@ class DocumentationEvidenceTests(unittest.TestCase):
     def test_machine_report_check_mode_is_read_only(self):
         (self.root / 'doc/thesis/08-testing.md').write_text('Use ./gradlew test\n')
         destination = self.root / 'output/report.json'
-        with patch('audit_documentation_evidence.ROOT', self.root):
+        with patch('scripts.audit_documentation_evidence.ROOT', self.root):
             self.assertEqual(main(['--output', str(destination)]), 0)
             before = destination.read_bytes()
             self.assertEqual(main(['--output', str(destination), '--check']), 0)
@@ -56,7 +56,7 @@ class DocumentationEvidenceTests(unittest.TestCase):
 
 
     def test_pipeline_and_agents_reference_the_inventory(self):
-        repo = Path(__file__).resolve().parents[2]
+        repo = Path(__file__).resolve().parents[3]
         runner = (repo / 'run_all_agents.py').read_text(encoding='utf-8')
         self.assertIn('step_id="documentation_inventory"', runner)
         self.assertIn('scripts/audit_documentation_evidence.py', runner)

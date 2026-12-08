@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.validate_mermaid_integrity import validate_diagrams, inspect_diagrams
 
 
@@ -25,7 +25,7 @@ class MermaidIntegrityTests(unittest.TestCase):
 
     def test_stale_diagram_is_reported(self):
         self.path.write_text('sequenceDiagram\n    A->>B: old')
-        with patch('validate_mermaid_integrity.subprocess.run') as run:
+        with patch('scripts.validate_mermaid_integrity.subprocess.run') as run:
             run.return_value = subprocess.CompletedProcess([], 1, '', 'Parse error')
             result = validate_diagrams(self.root, self.diagrams, cli='mmdc', chrome='chrome')
         self.assertTrue(any('STALE' in error for error in result))
@@ -44,7 +44,7 @@ class MermaidIntegrityTests(unittest.TestCase):
 
     def test_stale_skips_renderer(self):
         self.path.write_text('sequenceDiagram\n    A->>B: old')
-        with patch('validate_mermaid_integrity._render_mermaid') as renderer:
+        with patch('scripts.validate_mermaid_integrity._render_mermaid') as renderer:
             result = inspect_diagrams(self.root, self.diagrams, cli='mmdc', chrome='chrome')
         self.assertEqual(result[0][1], 'STALE')
         renderer.assert_not_called()
@@ -52,7 +52,7 @@ class MermaidIntegrityTests(unittest.TestCase):
     def test_invalid_mermaid_reported_once(self):
         self.path.write_text(self.diagrams['example']())
         received = []
-        with patch('validate_mermaid_integrity._render_mermaid', return_value='Parse error'):
+        with patch('scripts.validate_mermaid_integrity._render_mermaid', return_value='Parse error'):
             result = inspect_diagrams(
                 self.root, self.diagrams, cli='mmdc', chrome='chrome',
                 on_result=lambda name, status, detail: received.append((name, status, detail)),
@@ -63,7 +63,7 @@ class MermaidIntegrityTests(unittest.TestCase):
     def test_successful_mermaid_reported_once(self):
         self.path.write_text(self.diagrams['example']())
         received = []
-        with patch('validate_mermaid_integrity._render_mermaid', return_value=None):
+        with patch('scripts.validate_mermaid_integrity._render_mermaid', return_value=None):
             result = inspect_diagrams(
                 self.root, self.diagrams, cli='mmdc', chrome='chrome',
                 on_result=lambda name, status, detail: received.append((name, status, detail)),

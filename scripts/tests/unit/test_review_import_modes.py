@@ -6,7 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 # Execute in a fresh interpreter so another test cannot mask missing imports
 # by adding scripts/ to sys.path or preloading top-level module aliases.
