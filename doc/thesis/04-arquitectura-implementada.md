@@ -4,7 +4,7 @@
 
 El compilador sigue una arquitectura monolítica de dos fases (léxica y sintáctica) orquestada por el analizador sintáctico, con una tabla de símbolos compartida como repositorio central de estado.
 
-![Vista general](../assets/rendered_diagrams/diagram_962eca4f.png)
+[Vista general](../assets/rendered_diagrams/diagram_962eca4f.png)
 
 **Figura 4.1** — Pipeline de compilación (generado directamente a partir del flujo implementado en `Lexer.processAndSaveYylval` y las acciones semánticas de `Parser.y`).
 
@@ -19,7 +19,7 @@ El paquete `utils` concentra el estado compartido entre fases:
 | `LexemeInfoBuilder` / `LexemeInfoSchema` | Builder fluido que las acciones de la gramática usan para ir completando un `LexemeInfo` a medida que se reducen reglas                                            |
 | `DiagnosticsHandler`                     | Colector de `Diagnostic` (errores y warnings) con un flag `hasErrors()` que decide si la compilación es válida                                                     |
 
-![Repositorio centralizado](../assets/rendered_diagrams/diagram_c2f1eab2.png)
+[Repositorio centralizado](../assets/rendered_diagrams/diagram_c2f1eab2.png)
 
 **Figura 4.2** — Arquitectura del módulo `utils` (Repository pattern).
 
@@ -41,11 +41,11 @@ Cada entrada en la `SymbolTable` es un `LexemeInfo` completo. Los campos relevan
 | ARRAY     | element type                | inferiorLimits, superiorLimits, initialValue=RepeatedInitialization                                                     | `ARRAY[0..9] OF INT := 5(0), 3(10)` |
 | STRUCT    | CUSTOM                      | parameters=nombres de campo, initialValue=parser.initializations.nodes.StructInitialization (mapa campo→Initialization) | `STRUCT(a:=10, b:=20)`              |
 
-![Almacenamiento en SymbolTable por tipo](../assets/rendered_diagrams/diagram_76350cf1.png)
+[Almacenamiento en SymbolTable por tipo](../assets/rendered_diagrams/diagram_76350cf1.png)
 
 **Figura 4.3** — Estructura de almacenamiento en SymbolTable por tipo de símbolo.
 
-## Flujo de publicación — Patrón Publisher
+## Flujo de publicaciones — Patrón Publisher
 
 `parser.facades.Publisher.publish(ParsingContext)` es el único punto que efectivamente escribe en la tabla de símbolos: toma el `LexemeInfo` construido en el contexto activo y lo asocia, para cada identificador declarado en `ctx.declaredIdentifiers()`, a su nombre mangled (`ctx.outerScopes().getNameMangled(identifier)`). Esto separa completamente la *construcción* incremental de metadatos (que ocurre a lo largo de muchas reglas reducidas) de su *publicación* atómica.
 

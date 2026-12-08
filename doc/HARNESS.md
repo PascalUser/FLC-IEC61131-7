@@ -91,67 +91,55 @@ Also outputs `doc/stats.json` with all metrics for synthesis.
 
 ## Relational Diagrams — Mermaid
 
-`scripts/generate_diagrams.py` analyzes current source code for relationships:
+Mermaid source files are stored in `doc/diagrams/`. Technical documents refer to them using Markdown links. The Review Manager registers author approvals separately from generated output.
 
-```bash
-python3 scripts/generate_diagrams.py all           # all diagrams
-python3 scripts/generate_diagrams.py lexer         # lexer diagrams
-python3 scripts/generate_diagrams.py parser        # parser diagrams
-python3 scripts/generate_diagrams.py ast           # AST diagrams
-python3 scripts/generate_diagrams.py utils         # utils diagrams
-python3 scripts/generate_diagrams.py generator       # generator diagrams
-python3 scripts/generate_diagrams.py lowers      # lowers diagrams
-python3 scripts/generate_diagrams.py simulation    # simulation diagrams
-python3 scripts/generate_diagrams.py compiler      # compiler facade diagrams
-python3 scripts/generate_diagrams.py architecture  # architecture diagrams
-```
+The following files exist; their presence alone does not certify their content.
 
-Outputs `.mmd` files to `doc/diagrams/` (raw Mermaid, no Markdown fences):
-
-| Diagram                              | Type                | Purpose                                                 |
-|--------------------------------------|---------------------|---------------------------------------------------------|
-| `package_dependencies.mmd`           | flowchart           | Lexer → Parser → SymbolTable → Diagnostics              |
-| `lexer_class_diagram.mmd`            | classDiagram        | Transformers, SemanticAnalyzers hierarchy               |
-| `parser_class_diagram.mmd`           | classDiagram        | ContextHandler, ParsingContext, NameMangler, Publisher  |
-| `lexer_parser_sequence.mmd`          | sequenceDiagram     | Lexer → Transformer → Analyzer → SymbolTable            |
-| `symboltable_storage.mmd`            | classDiagram/object | STRUCT, ARRAY, ENUM, SUBRANGE storage in LexemeInfo     |
-| `diagnostics_hierarchy.mmd`          | classDiagram        | Error/Warning hierarchy                                 |
-| `architecture_evolution.mmd`         | flowchart           | Architecture evolution timeline                         |
-| `ast_package_flowchart.mmd`          | flowchart           | AST packages and their parser/lowers consumers        |
-| `ast_class_diagram.mmd`              | classDiagram        | AST node hierarchy and operator nodes                   |
-| `ast_construction_sequence.mmd`      | sequenceDiagram     | Parser to AST to lowers construction flow             |
-| `lowering_package_flowchart.mmd`     | flowchart           | Lowering subpackages and their parser/generator deps      |
-| `lowering_class_diagram.mmd`         | classDiagram        | Lowering contexts, strategies, builder, factory         |
-| `lowering_controller_sequence.mmd`   | sequenceDiagram     | ControllerLower to VariableLower, RuleLower, model      |
-| `simulation_package_flowchart.mmd`   | flowchart           | Simulation imports from generator and generator.fuzzysets   |
-| `simulation_class_diagram.mmd`       | classDiagram        | Simulators, comparison result, MIN-MAX evaluation       |
-| `simulation_comparison_sequence.mmd` | sequenceDiagram     | Quantized vs reference over the input grid              |
-| `compiler_package_flowchart.mmd`     | flowchart           | Compiler imports and the Main.java entry point          |
-| `compiler_class_diagram.mmd`         | classDiagram        | FlcCompiler, api.Application, GeneratedFile, collaborators  |
-| `compiler_pipeline_sequence.mmd`     | sequenceDiagram     | api.Application to FlcCompiler to parser, lowers, generator |
-| `utils_class_diagram.mmd`            | classDiagram        | SymbolTable, LexemeInfo, Builder, Director, enums       |
-| `context_handler_sequence.mmd`       | sequenceDiagram     | ContextHandler stack operations                         |
-
-Diagrams are rendered to PNG by `scripts/render_mermaid.py` during thesis build, saved to `doc/assets/rendered_diagrams/`, and referenced in thesis chapters.
+- [architecture_evolution.mmd](diagrams/architecture_evolution.mmd)
+- [ast_class_diagram.mmd](diagrams/ast_class_diagram.mmd)
+- [ast_construction_sequence.mmd](diagrams/ast_construction_sequence.mmd)
+- [ast_package_flowchart.mmd](diagrams/ast_package_flowchart.mmd)
+- [codegen_class_diagram.mmd](diagrams/codegen_class_diagram.mmd)
+- [codegen_controller_sequence.mmd](diagrams/codegen_controller_sequence.mmd)
+- [codegen_package_flowchart.mmd](diagrams/codegen_package_flowchart.mmd)
+- [compiler_class_diagram.mmd](diagrams/compiler_class_diagram.mmd)
+- [compiler_package_flowchart.mmd](diagrams/compiler_package_flowchart.mmd)
+- [compiler_pipeline_sequence.mmd](diagrams/compiler_pipeline_sequence.mmd)
+- [diagnostics_hierarchy.mmd](diagrams/diagnostics_hierarchy.mmd)
+- [lexer_class_diagram.mmd](diagrams/lexer_class_diagram.mmd)
+- [lexer_intervals_object.mmd](diagrams/lexer_intervals_object.mmd)
+- [lexer_package_flowchart.mmd](diagrams/lexer_package_flowchart.mmd)
+- [lexer_parser_sequence.mmd](diagrams/lexer_parser_sequence.mmd)
+- [lowering_class_diagram.mmd](diagrams/lowering_class_diagram.mmd)
+- [lowering_controller_sequence.mmd](diagrams/lowering_controller_sequence.mmd)
+- [lowering_package_flowchart.mmd](diagrams/lowering_package_flowchart.mmd)
+- [package_dependencies.mmd](diagrams/package_dependencies.mmd)
+- [parser_class_diagram_facades.mmd](diagrams/parser_class_diagram_facades.mmd)
+- [parser_class_diagram_initialization_composite.mmd](diagrams/parser_class_diagram_initialization_composite.mmd)
+- [parser_class_diagram_initializations.mmd](diagrams/parser_class_diagram_initializations.mmd)
+- [parser_class_diagram_initializations_hierarchy.mmd](diagrams/parser_class_diagram_initializations_hierarchy.mmd)
+- [parser_class_diagram_metadata.mmd](diagrams/parser_class_diagram_metadata.mmd)
+- [parser_class_diagram_publishers.mmd](diagrams/parser_class_diagram_publishers.mmd)
+- [parser_class_diagram_semantics.mmd](diagrams/parser_class_diagram_semantics.mmd)
+- [parser_class_diagram_utils.mmd](diagrams/parser_class_diagram_utils.mmd)
+- [parser_package_flowchart.mmd](diagrams/parser_package_flowchart.mmd)
+- [parser_sequence_diagram_lexer.mmd](diagrams/parser_sequence_diagram_lexer.mmd)
+- [publisher_sequence.mmd](diagrams/publisher_sequence.mmd)
+- [simulation_class_diagram.mmd](diagrams/simulation_class_diagram.mmd)
+- [simulation_comparison_sequence.mmd](diagrams/simulation_comparison_sequence.mmd)
+- [simulation_package_flowchart.mmd](diagrams/simulation_package_flowchart.mmd)
+- [symboltable_storage.mmd](diagrams/symboltable_storage.mmd)
+- [utils_class_diagram.mmd](diagrams/utils_class_diagram.mmd)
 
 ## Thesis Compilation
 
-`doc/thesis/*.md` concatenated alphabetically → `pandoc` (config/pandoc template) → `Tesis.docx`:
-
 ```bash
-bash scripts/build_thesis.sh                  # generates Tesis.docx in root
-bash scripts/build_thesis.sh --out other.docx  # custom output name
+docker compose exec -u devuser docs bash scripts/build_thesis.sh
 ```
 
-The build process:
+The builder reads chapters in alphabetical order, expands standalone Mermaid links and local figure links in staged copies, renders Mermaid to temporary PNG files, and compiles with Pandoc. Output: `output/Tesis.docx`.
 
-1. Runs `scripts/render_mermaid.py` to convert all `mermaid` code blocks in thesis chapters to PNG images (saved in `doc/assets/rendered_diagrams/`)
-2. Replaces mermaid code blocks with image references
-3. Compiles all chapters with pandoc using `config/pandoc/defaults.yaml` as base configuration (format, styles, filters)
-4. Uses `config/pandoc/reference.docx` as style template and `config/pandoc/thesis.lua` for title page, TOC and image sizing
-5. Uses `config/pandoc/references.bib` for citations via `citeproc`
-
-Validates all referenced images exist; fails with chapter/image name if missing.
+The source Markdown and Mermaid files are not rewritten. Missing Mermaid sources or recognized figure assets block preparation. Existing legacy PNGs remain usable until their Mermaid source is identified.
 
 ## Synthesis Pipeline — Modules to Thesis/README
 
@@ -171,7 +159,7 @@ doc/_synthesis_context.json
 | `utils`      | 04, 07                 | Repository, SymbolTable, LexemeInfo, Diagnostics, Builder/Director, Enums |
 | `parser`     | 06, 07                 | Grammar, Publisher, Initialization hierarchy, Grammar coverage            |
 | `lexer`      | 05, 07                 | Transformer chains, SemanticAnalyzers, Diagnostics classification         |
-| `lowers`   | 04.1, 04.2, 04.3, 04.5 | AST to controller model, unsupported-feature diagnostics, symbol keys     |
+| `lowers`     | 04.1, 04.2, 04.3, 04.5 | AST to controller model, unsupported-feature diagnostics, symbol keys     |
 | `simulation` | 04.4, 07, 08, 10       | Ideal vs quantized simulation, comparison metrics, integration test       |
 | `compiler`   | 04.5                   | End-to-end pipeline facade, command line, exit codes, generated files     |
 

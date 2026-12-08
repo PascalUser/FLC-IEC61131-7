@@ -1,601 +1,166 @@
-# Parser Module Documentation
+# Parser
 
-The IEC 61131-7 parser builds on the Bison-generated LALR(1) grammar to drive syntax analysis, publish symbol declarations to the symbol table with their initializations and rule-block ASTs.
+## Scope
+
+Source inventory of production Java declarations in `compiler.parser`, `compiler.parser.facades`, `compiler.parser.initializations`, `compiler.parser.initializations.leafs`, `compiler.parser.initializations.nodes`, `compiler.parser.metadata`, `compiler.parser.publishers`, `compiler.parser.publishers.leafs`, `compiler.parser.publishers.leafs.multiple`, `compiler.parser.publishers.leafs.single`, `compiler.parser.publishers.nodes`, `compiler.parser.semantics`, `compiler.parser.tree`, `compiler.parser.utils`.
+This is a minimal source-first baseline, not a complete semantic or architectural review.
 
 ## Purpose
 
-The parser package consumes tokens from the lexer through the Bison-generated `Parser` class, executes semantic actions bound to grammar reductions, and populates the `SymbolTable` through `Publisher` implementations. It owns declaration publishing, type metadata, initializations (primitive, enumerated, subrange, array, struct, macro), fuzzify/defuzzify/rule-block linguistic terms, and facade utilities for array ranges, dimensions, macros, identifiers, and membership-function classification.
+The Bison grammar declares the Java Parser in compiler.parser and imports the shared symbol table. Source: [Parser.y](../../src/main/java/compiler/parser/Parser.y).
 
-## Package Diagram
+## Source Packages
 
-[Diagram: parser package flowchart](../diagrams/parser_package_flowchart.mmd)
+| Declared package                            | Java source files |
+|---------------------------------------------|------------------:|
+| `compiler.parser`                           |                 1 |
+| `compiler.parser.facades`                   |                 8 |
+| `compiler.parser.initializations`           |                 2 |
+| `compiler.parser.initializations.leafs`     |                 6 |
+| `compiler.parser.initializations.nodes`     |                 3 |
+| `compiler.parser.metadata`                  |                14 |
+| `compiler.parser.publishers`                |                 1 |
+| `compiler.parser.publishers.leafs`          |                 1 |
+| `compiler.parser.publishers.leafs.multiple` |                 2 |
+| `compiler.parser.publishers.leafs.single`   |                 6 |
+| `compiler.parser.publishers.nodes`          |                 4 |
+| `compiler.parser.semantics`                 |                12 |
+| `compiler.parser.tree`                      |                 2 |
+| `compiler.parser.utils`                     |                 6 |
 
-The flow moves from the lexer into `Parser`, which coordinates `Director` and `LexemeInfoBuilder` recipes, delegates declaration publishing to `Publisher` implementations, and writes results into `SymbolTable`. Metadata objects implement `LexemeInfoView` to describe symbol attributes.
+Total: 68 Java source files in this scope, excluding package and module descriptors. Generated Java files are included if present.
 
-## Class Diagrams
+## Key Sources
 
-### Facades
+- [Parser.y](../../src/main/java/compiler/parser/Parser.y) — `src/main/java/compiler/parser/Parser.y`
+- [Parser.java](../../src/main/java/compiler/parser/Parser.java) — `src/main/java/compiler/parser/Parser.java`
+- [Initialization.java](../../src/main/java/compiler/parser/initializations/Initialization.java) — `src/main/java/compiler/parser/initializations/Initialization.java`
+- [StructInitialization.java](../../src/main/java/compiler/parser/initializations/nodes/StructInitialization.java) — `src/main/java/compiler/parser/initializations/nodes/StructInitialization.java`
+- [RepeatedInitialization.java](../../src/main/java/compiler/parser/initializations/nodes/RepeatedInitialization.java) — `src/main/java/compiler/parser/initializations/nodes/RepeatedInitialization.java`
+- [Publisher.java](../../src/main/java/compiler/parser/publishers/Publisher.java) — `src/main/java/compiler/parser/publishers/Publisher.java`
 
-[Diagram: parser class diagram facades](../diagrams/parser_class_diagram_facades.mmd)
+## Declaration Inventory
 
-### Initializations
+| Source file                                                                                                                                                                    | Declared top-level types               |
+|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------|
+| [compiler/parser/Parser.java](../../src/main/java/compiler/parser/Parser.java)                                                                                                 | `Parser` (class)                       |
+| [compiler/parser/facades/ComponentResolver.java](../../src/main/java/compiler/parser/facades/ComponentResolver.java)                                                           | `ComponentResolver` (class)            |
+| [compiler/parser/facades/DimensionCalculator.java](../../src/main/java/compiler/parser/facades/DimensionCalculator.java)                                                       | `DimensionCalculator` (class)          |
+| [compiler/parser/facades/IdentifierInitializerParser.java](../../src/main/java/compiler/parser/facades/IdentifierInitializerParser.java)                                       | `IdentifierInitializerParser` (class)  |
+| [compiler/parser/facades/MembershipFunctionClassifier.java](../../src/main/java/compiler/parser/facades/MembershipFunctionClassifier.java)                                     | `MembershipFunctionClassifier` (class) |
+| [compiler/parser/facades/RangesParser.java](../../src/main/java/compiler/parser/facades/RangesParser.java)                                                                     | `RangesParser` (class)                 |
+| [compiler/parser/facades/RightOperandResolver.java](../../src/main/java/compiler/parser/facades/RightOperandResolver.java)                                                     | `RightOperandResolver` (class)         |
+| [compiler/parser/facades/RuleblockASTBuilder.java](../../src/main/java/compiler/parser/facades/RuleblockASTBuilder.java)                                                       | `RuleblockASTBuilder` (class)          |
+| [compiler/parser/facades/SymbolTableCleaner.java](../../src/main/java/compiler/parser/facades/SymbolTableCleaner.java)                                                         | `SymbolTableCleaner` (class)           |
+| [compiler/parser/initializations/Factory.java](../../src/main/java/compiler/parser/initializations/Factory.java)                                                               | `Factory` (class)                      |
+| [compiler/parser/initializations/Initialization.java](../../src/main/java/compiler/parser/initializations/Initialization.java)                                                 | `Initialization` (interface)           |
+| [compiler/parser/initializations/leafs/DefaultInitialization.java](../../src/main/java/compiler/parser/initializations/leafs/DefaultInitialization.java)                       | `DefaultInitialization` (class)        |
+| [compiler/parser/initializations/leafs/EnumeratedInitialization.java](../../src/main/java/compiler/parser/initializations/leafs/EnumeratedInitialization.java)                 | `EnumeratedInitialization` (class)     |
+| [compiler/parser/initializations/leafs/LeafInitialization.java](../../src/main/java/compiler/parser/initializations/leafs/LeafInitialization.java)                             | `LeafInitialization` (class)           |
+| [compiler/parser/initializations/leafs/MacroInitialization.java](../../src/main/java/compiler/parser/initializations/leafs/MacroInitialization.java)                           | `MacroInitialization` (class)          |
+| [compiler/parser/initializations/leafs/SubrangeInitialization.java](../../src/main/java/compiler/parser/initializations/leafs/SubrangeInitialization.java)                     | `SubrangeInitialization` (class)       |
+| [compiler/parser/initializations/leafs/VariableInitialization.java](../../src/main/java/compiler/parser/initializations/leafs/VariableInitialization.java)                     | `VariableInitialization` (class)       |
+| [compiler/parser/initializations/nodes/NodeInitialization.java](../../src/main/java/compiler/parser/initializations/nodes/NodeInitialization.java)                             | `NodeInitialization` (class)           |
+| [compiler/parser/initializations/nodes/RepeatedInitialization.java](../../src/main/java/compiler/parser/initializations/nodes/RepeatedInitialization.java)                     | `RepeatedInitialization` (class)       |
+| [compiler/parser/initializations/nodes/StructInitialization.java](../../src/main/java/compiler/parser/initializations/nodes/StructInitialization.java)                         | `StructInitialization` (class)         |
+| [compiler/parser/metadata/ArrayMetadata.java](../../src/main/java/compiler/parser/metadata/ArrayMetadata.java)                                                                 | `ArrayMetadata` (class)                |
+| [compiler/parser/metadata/CustomMetadata.java](../../src/main/java/compiler/parser/metadata/CustomMetadata.java)                                                               | `CustomMetadata` (class)               |
+| [compiler/parser/metadata/DefuzzifierMetadata.java](../../src/main/java/compiler/parser/metadata/DefuzzifierMetadata.java)                                                     | `DefuzzifierMetadata` (class)          |
+| [compiler/parser/metadata/EnumeratedMetadata.java](../../src/main/java/compiler/parser/metadata/EnumeratedMetadata.java)                                                       | `EnumeratedMetadata` (class)           |
+| [compiler/parser/metadata/FunctionBlockMetadata.java](../../src/main/java/compiler/parser/metadata/FunctionBlockMetadata.java)                                                 | `FunctionBlockMetadata` (class)        |
+| [compiler/parser/metadata/FuzzifierMetadata.java](../../src/main/java/compiler/parser/metadata/FuzzifierMetadata.java)                                                         | `FuzzifierMetadata` (class)            |
+| [compiler/parser/metadata/MacroMetadata.java](../../src/main/java/compiler/parser/metadata/MacroMetadata.java)                                                                 | `MacroMetadata` (class)                |
+| [compiler/parser/metadata/PragmaMetadata.java](../../src/main/java/compiler/parser/metadata/PragmaMetadata.java)                                                               | `PragmaMetadata` (class)               |
+| [compiler/parser/metadata/PrimitiveMetadata.java](../../src/main/java/compiler/parser/metadata/PrimitiveMetadata.java)                                                         | `PrimitiveMetadata` (class)            |
+| [compiler/parser/metadata/RuleBlockMetadata.java](../../src/main/java/compiler/parser/metadata/RuleBlockMetadata.java)                                                         | `RuleBlockMetadata` (class)            |
+| [compiler/parser/metadata/StringMetadata.java](../../src/main/java/compiler/parser/metadata/StringMetadata.java)                                                               | `StringMetadata` (class)               |
+| [compiler/parser/metadata/StructureMetadata.java](../../src/main/java/compiler/parser/metadata/StructureMetadata.java)                                                         | `StructureMetadata` (class)            |
+| [compiler/parser/metadata/SubrangeMetadata.java](../../src/main/java/compiler/parser/metadata/SubrangeMetadata.java)                                                           | `SubrangeMetadata` (class)             |
+| [compiler/parser/metadata/TermMetadata.java](../../src/main/java/compiler/parser/metadata/TermMetadata.java)                                                                   | `TermMetadata` (class)                 |
+| [compiler/parser/publishers/Publisher.java](../../src/main/java/compiler/parser/publishers/Publisher.java)                                                                     | `Publisher` (interface)                |
+| [compiler/parser/publishers/leafs/Declaration.java](../../src/main/java/compiler/parser/publishers/leafs/Declaration.java)                                                     | `Declaration` (class)                  |
+| [compiler/parser/publishers/leafs/multiple/AnnonymousEnumeratedVariable.java](../../src/main/java/compiler/parser/publishers/leafs/multiple/AnnonymousEnumeratedVariable.java) | `AnnonymousEnumeratedVariable` (class) |
+| [compiler/parser/publishers/leafs/multiple/MultipleDeclaration.java](../../src/main/java/compiler/parser/publishers/leafs/multiple/MultipleDeclaration.java)                   | `MultipleDeclaration` (class)          |
+| [compiler/parser/publishers/leafs/single/AnnonymousEnumeratedField.java](../../src/main/java/compiler/parser/publishers/leafs/single/AnnonymousEnumeratedField.java)           | `AnnonymousEnumeratedField` (class)    |
+| [compiler/parser/publishers/leafs/single/EnumeratedTypeDeclaration.java](../../src/main/java/compiler/parser/publishers/leafs/single/EnumeratedTypeDeclaration.java)           | `EnumeratedTypeDeclaration` (class)    |
+| [compiler/parser/publishers/leafs/single/FuzzyDeclaration.java](../../src/main/java/compiler/parser/publishers/leafs/single/FuzzyDeclaration.java)                             | `FuzzyDeclaration` (class)             |
+| [compiler/parser/publishers/leafs/single/MacrosPublisher.java](../../src/main/java/compiler/parser/publishers/leafs/single/MacrosPublisher.java)                               | `MacrosPublisher` (class)              |
+| [compiler/parser/publishers/leafs/single/SingleDeclaration.java](../../src/main/java/compiler/parser/publishers/leafs/single/SingleDeclaration.java)                           | `SingleDeclaration` (class)            |
+| [compiler/parser/publishers/leafs/single/StructureDeclaration.java](../../src/main/java/compiler/parser/publishers/leafs/single/StructureDeclaration.java)                     | `StructureDeclaration` (class)         |
+| [compiler/parser/publishers/nodes/Block.java](../../src/main/java/compiler/parser/publishers/nodes/Block.java)                                                                 | `Block` (class)                        |
+| [compiler/parser/publishers/nodes/DeclarationBlock.java](../../src/main/java/compiler/parser/publishers/nodes/DeclarationBlock.java)                                           | `DeclarationBlock` (class)             |
+| [compiler/parser/publishers/nodes/FuzzyBlock.java](../../src/main/java/compiler/parser/publishers/nodes/FuzzyBlock.java)                                                       | `FuzzyBlock` (class)                   |
+| [compiler/parser/publishers/nodes/StructureBlock.java](../../src/main/java/compiler/parser/publishers/nodes/StructureBlock.java)                                               | `StructureBlock` (class)               |
+| [compiler/parser/semantics/ConstantAcceptingType.java](../../src/main/java/compiler/parser/semantics/ConstantAcceptingType.java)                                               | `ConstantAcceptingType` (class)        |
+| [compiler/parser/semantics/DeclaredType.java](../../src/main/java/compiler/parser/semantics/DeclaredType.java)                                                                 | `DeclaredType` (class)                 |
+| [compiler/parser/semantics/DistinctNames.java](../../src/main/java/compiler/parser/semantics/DistinctNames.java)                                                               | `DistinctNames` (class)                |
+| [compiler/parser/semantics/EnumeratorOfType.java](../../src/main/java/compiler/parser/semantics/EnumeratorOfType.java)                                                         | `EnumeratorOfType` (class)             |
+| [compiler/parser/semantics/ExistingField.java](../../src/main/java/compiler/parser/semantics/ExistingField.java)                                                               | `ExistingField` (class)                |
+| [compiler/parser/semantics/FreshKeys.java](../../src/main/java/compiler/parser/semantics/FreshKeys.java)                                                                       | `FreshKeys` (class)                    |
+| [compiler/parser/semantics/InitializerIsEnumeratedValue.java](../../src/main/java/compiler/parser/semantics/InitializerIsEnumeratedValue.java)                                 | `InitializerIsEnumeratedValue` (class) |
+| [compiler/parser/semantics/OrderedBounds.java](../../src/main/java/compiler/parser/semantics/OrderedBounds.java)                                                               | `OrderedBounds` (class)                |
+| [compiler/parser/semantics/RuleIs.java](../../src/main/java/compiler/parser/semantics/RuleIs.java)                                                                             | `RuleIs` (class)                       |
+| [compiler/parser/semantics/RuleTermsBelongToVariables.java](../../src/main/java/compiler/parser/semantics/RuleTermsBelongToVariables.java)                                     | `RuleTermsBelongToVariables` (class)   |
+| [compiler/parser/semantics/RuleVariableRoles.java](../../src/main/java/compiler/parser/semantics/RuleVariableRoles.java)                                                       | `RuleVariableRoles` (class)            |
+| [compiler/parser/semantics/SemanticAnalyzer.java](../../src/main/java/compiler/parser/semantics/SemanticAnalyzer.java)                                                         | `SemanticAnalyzer` (interface)         |
+| [compiler/parser/tree/ParserLabel.java](../../src/main/java/compiler/parser/tree/ParserLabel.java)                                                                             | `ParserLabel` (enum)                   |
+| [compiler/parser/tree/ParserTreeNode.java](../../src/main/java/compiler/parser/tree/ParserTreeNode.java)                                                                       | `ParserTreeNode` (class)               |
+| [compiler/parser/utils/ArrayParsingContext.java](../../src/main/java/compiler/parser/utils/ArrayParsingContext.java)                                                           | `ArrayParsingContext` (class)          |
+| [compiler/parser/utils/ConditionParsingContext.java](../../src/main/java/compiler/parser/utils/ConditionParsingContext.java)                                                   | `ConditionParsingContext` (class)      |
+| [compiler/parser/utils/IdentifierResolver.java](../../src/main/java/compiler/parser/utils/IdentifierResolver.java)                                                             | `IdentifierResolver` (class)           |
+| [compiler/parser/utils/MembershipFunctionShape.java](../../src/main/java/compiler/parser/utils/MembershipFunctionShape.java)                                                   | `MembershipFunctionShape` (class)      |
+| [compiler/parser/utils/ParsedInitializer.java](../../src/main/java/compiler/parser/utils/ParsedInitializer.java)                                                               | `ParsedInitializer` (class)            |
+| [compiler/parser/utils/PathInitializationInfo.java](../../src/main/java/compiler/parser/utils/PathInitializationInfo.java)                                                     | `PathInitializationInfo` (class)       |
 
-[Diagram: parser class diagram initializations](../diagrams/parser_class_diagram_initializations.mmd)
+## Test Sources
 
-### Metadata
+The following test files explicitly import a type or package in this scope. Association is not evidence of execution or coverage.
 
-[Diagram: parser class diagram metadata](../diagrams/parser_class_diagram_metadata.mmd)
+- [integration/lexer/parser/symboltable/ArrayIT.java](../../src/test/java/integration/lexer/parser/symboltable/ArrayIT.java)
+- [integration/lexer/parser/symboltable/DefuzzifierIT.java](../../src/test/java/integration/lexer/parser/symboltable/DefuzzifierIT.java)
+- [integration/lexer/parser/symboltable/EnumerateIT.java](../../src/test/java/integration/lexer/parser/symboltable/EnumerateIT.java)
+- [integration/lexer/parser/symboltable/OptionIT.java](../../src/test/java/integration/lexer/parser/symboltable/OptionIT.java)
+- [integration/lexer/parser/symboltable/PrimitiveIT.java](../../src/test/java/integration/lexer/parser/symboltable/PrimitiveIT.java)
+- [integration/lexer/parser/symboltable/StringIT.java](../../src/test/java/integration/lexer/parser/symboltable/StringIT.java)
+- [integration/lexer/parser/symboltable/StructIT.java](../../src/test/java/integration/lexer/parser/symboltable/StructIT.java)
+- [integration/lexer/parser/symboltable/SubrangeIT.java](../../src/test/java/integration/lexer/parser/symboltable/SubrangeIT.java)
+- [unit/parser/ParserTest.java](../../src/test/java/unit/parser/ParserTest.java)
+- [unit/parser/facades/MembershipFunctionClassifierTest.java](../../src/test/java/unit/parser/facades/MembershipFunctionClassifierTest.java)
+- [unit/parser/facades/SymbolTableCleanerTest.java](../../src/test/java/unit/parser/facades/SymbolTableCleanerTest.java)
+- [unit/parser/initializations/RepeatedInitializationTest.java](../../src/test/java/unit/parser/initializations/RepeatedInitializationTest.java)
+- [unit/parser/initializations/StructInitializationTest.java](../../src/test/java/unit/parser/initializations/StructInitializationTest.java)
+- [unit/parser/semantics/SemanticAnalyzerTest.java](../../src/test/java/unit/parser/semantics/SemanticAnalyzerTest.java)
+- [utils/supports/ParserTestSupport.java](../../src/test/java/utils/supports/ParserTestSupport.java)
 
-### Publishers
+## Diagrams
 
-[Diagram: parser class diagram publishers](../diagrams/parser_class_diagram_publishers.mmd)
+Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-### Semantics
-
-[Diagram: parser class diagram semantics](../diagrams/parser_class_diagram_semantics.mmd)
-
-### Utils
-
-[Diagram: parser class diagram utils](../diagrams/parser_class_diagram_utils.mmd)
-
-## Class Table
-
-| Package                 | Class                          | Responsibility                                                                                                      | Pattern          |
-|-------------------------|--------------------------------|---------------------------------------------------------------------------------------------------------------------|------------------|
-| Parser                  | `Parser`                       | Bison-generated LALR(1) parser; drives syntax analysis and invokes semantic actions that publish symbols            | Generator        |
-| Publishers              | `Publisher`                    | Interface declaring scope, publish, and keys; extends `LexemeInfoMutator`                                           | Interface        |
-| Publishers              | `Declaration`                  | Abstract base holding a `LexemeInfoBuilder` and exposing fluent mutator setters                                     | Abstract base    |
-| Publishers              | `Block`                        | Abstract composite grouping declarations and forwarding mutator and publish calls to each                           | Composite        |
-| Publishers              | `DeclarationBlock`             | Groups IO and variable declarations such as `VAR_INPUT`, `VAR_OUTPUT`, and `VAR`                                    | Composite        |
-| Publishers              | `StructureBlock`               | Groups structure field declarations and exposes initialization info per field                                       | Composite        |
-| Publishers              | `FuzzyBlock`                   | Groups linguistic terms of a fuzzifier or defuzzifier                                                               | Composite        |
-| Publishers              | `MultipleDeclaration`          | Publishes several identifiers sharing the same type and attributes                                                  | Composite        |
-| Publishers              | `SingleDeclaration`            | Publishes a single identifier under the scope name key                                                              | Composite        |
-| Publishers              | `FuzzyDeclaration`             | Publishes a fuzzifier or defuzzifier component with its term block and suffixed keys                                | Composite        |
-| Publishers              | `StructureDeclaration`         | Publishes a structure declaration and delegates to its field block                                                  | Composite        |
-| Publishers              | `EnumeratedTypeDeclaration`    | Publishes an enumerated type and registers its enum macros                                                          | Composite        |
-| Publishers              | `AnnonymousEnumeratedVariable` | Publishes an anonymous enumerated variable and its enum literal macros                                              | Composite        |
-| Publishers              | `AnnonymousEnumeratedField`    | Publishes an anonymous enumerated field and its enum literal macros                                                 | Composite        |
-| Facades                 | `DimensionCalculator`          | Computes total array element count as product of dimension sizes                                                    | Utility Facade   |
-| Facades                 | `RangesParser`                 | Splits alternating range tokens into inferior and superior limit lists                                              | Utility Facade   |
-| Facades                 | `MacrosPublisher`              | Publishes enumerated macro literals under a scope prefix                                                            | Facade           |
-| Facades                 | `IdentifierParser`             | Splits an identifier into scope and name using the hash separator                                                   | Utility Facade   |
-| Facades                 | `MembershipFunctionClassifier` | Classifies membership function shape from point and degree lists                                                    | Utility Facade   |
-| Facades                 | `RuleblockASTBuilder`          | Builds the rule block AST from a tree node using operator configuration                                             | Builder          |
-| Facades                 | `SymbolTableCleaner`           | Removes symbol table entries whose use is unknown                                                                   | Utility Facade   |
-| Initializations         | `Initialization`               | Interface for path-based lookup, value rendering, and copying                                                       | Composite        |
-| Initializations         | `Factory`                      | Static utility creating default primitive initializations for `BOOL`, integer, `REAL`, `LREAL`, `STRING`, `WSTRING` | Factory          |
-| Initializations (Leafs) | `LeafInitialization`           | Abstract base for atomic initializations; `find` resolves only the empty path                                       | Abstract base    |
-| Initializations (Leafs) | `DefaultInitialization`        | Default literal initialization registered in the symbol table via `Director`                                        | Factory method   |
-| Initializations (Leafs) | `VariableInitialization`       | Initialization referencing another variable by name                                                                 | Leaf             |
-| Initializations (Leafs) | `EnumeratedInitialization`     | Initialization holding the selected enumerated literal                                                              | Leaf             |
-| Initializations (Leafs) | `SubrangeInitialization`       | Lower bound initialization for a subrange type                                                                      | Leaf             |
-| Initializations (Leafs) | `MacroInitialization`          | Enum literal macro; registers an `INT` literal in the symbol table                                                  | Leaf             |
-| Initializations (Nodes) | `NodeInitialization`           | Abstract base for composite initializations supporting `put` and `find`                                             | Abstract base    |
-| Initializations (Nodes) | `StructInitialization`         | Struct initialization with named fields and nested path access                                                      | Composite        |
-| Initializations (Nodes) | `RepeatedInitialization`       | Array initialization over disjoint contiguous intervals                                                             | Composite        |
-| Metadata                | `FunctionBlockMetadata`        | Symbol table entry of the function block; parameters are interface variable keys                                    | Metadata View    |
-| Metadata                | `PrimitiveMetadata`            | Primitive type metadata with default initialization from `Factory`                                                  | Metadata View    |
-| Metadata                | `ArrayMetadata`                | Array metadata with bounds and `RepeatedInitialization` default                                                     | Metadata View    |
-| Metadata                | `StringMetadata`               | String metadata with length bounds and default initialization                                                       | Metadata View    |
-| Metadata                | `EnumeratedMetadata`           | Enumerated type metadata with parameter values                                                                      | Metadata View    |
-| Metadata                | `SubrangeMetadata`             | Subrange metadata with inferior and superior limits                                                                 | Metadata View    |
-| Metadata                | `StructureMetadata`            | Structure metadata with field names and `StructInitialization`                                                      | Metadata View    |
-| Metadata                | `MacroMetadata`                | Macro metadata registering an enum ordinal literal                                                                  | Metadata View    |
-| Metadata                | `CustomMetadata`               | Custom type metadata copying the referenced type initial value                                                      | Metadata View    |
-| Metadata                | `TermMetadata`                 | Linguistic term metadata with classified membership function shape                                                  | Metadata View    |
-| Metadata                | `FuzzifierMetadata`            | Fuzzifier component metadata listing term names                                                                     | Metadata View    |
-| Metadata                | `DefuzzifierMetadata`          | Defuzzifier component metadata with range, terms, and default value                                                 | Metadata View    |
-| Metadata                | `PragmaMetadata`               | Pragma entry under function block scope and option name with value literal key                                      | Metadata View    |
-| Tree                    | `ParserTreeNode`               | Tree node with label, symbol reference, and children for rule blocks                                                | Tree Composite   |
-| Tree                    | `ParserLabel`                  | Enumeration of rule block tree labels                                                                               | Enum             |
-| Utils                   | `ParsedIdentifier`             | Holds mangled complete name, scope, and base identifier                                                             | Value object     |
-| Utils                   | `PathInitializationInfo`       | Pairs a field name with its initialization value                                                                    | Value object     |
-| Utils                   | `ConditionParsingContext`      | Builds a condition tree from operands and operators during parsing                                                  | Context          |
-| Utils                   | `ArrayParsingContext`          | Holds max array value and per-path initialization info                                                              | Context          |
-| Utils                   | `MembershipFunctionShape`      | Recognized membership function subtype and defining x coordinates                                                   | Value object     |
-| Repository              | `SymbolTable`                  | Map from symbol name to `LexemeInfo`; `put`, `putIfAbsent`, `get`, `size`                                           | Registry         |
-| Repository              | `LexemeInfo`                   | Immutable DTO holding `type`, `subtype`, `customType`, `use`, `source`, `limits`, `parameters`, `initialValue`      | Value object     |
-| Repository (Builders)   | `Director`                     | Predefined recipes for `LexemeInfo` literals, defaults, and metadata copies                                         | Director Builder |
-| Repository (Builders)   | `LexemeInfoBuilder`            | Fluent builder implementing `LexemeInfoMutator` and `LexemeInfoView`                                                | Builder          |
-| Repository (Builders)   | `LexemeInfoMutator`            | Fluent interface to set `LexemeInfo` semantic attributes                                                            | Fluent interface |
-| Repository (Builders)   | `LexemeInfoView`               | Read-only view of `LexemeInfo` attributes                                                                           | View             |
-
-## Sources by Subpackage
-
-| Subpackage              | Directory                                                  |
-|-------------------------|------------------------------------------------------------|
-| Parser                  | `src/main/java/compiler/parser/`                           |
-| Facades                 | `src/main/java/compiler/parser/facades/`                   |
-| Initializations         | `src/main/java/compiler/parser/initializations/`           |
-| Initializations (Leafs) | `src/main/java/compiler/parser/initializations/leafs/`     |
-| Initializations (Nodes) | `src/main/java/compiler/parser/initializations/nodes/`     |
-| Metadata                | `src/main/java/compiler/parser/metadata/`                  |
-| Publishers              | `src/main/java/compiler/parser/publishers/`                |
-| Publishers (Leafs)      | `src/main/java/compiler/parser/publishers/leafs/`          |
-| Publishers (Multiple)   | `src/main/java/compiler/parser/publishers/leafs/multiple/` |
-| Publishers (Single)     | `src/main/java/compiler/parser/publishers/leafs/single/`   |
-| Publishers (Nodes)      | `src/main/java/compiler/parser/publishers/nodes/`          |
-| Tree                    | `src/main/java/compiler/parser/tree/`                      |
-| Utils                   | `src/main/java/compiler/parser/utils/`                     |
-| Repository              | `src/main/java/compiler/repository/`                       |
-| Repository (Builders)   | `src/main/java/compiler/repository/builders/`              |
-
-## Architecture Overview
-
-The parser follows a Publisher, Director, and Builder architecture. The Bison generated `Parser` reduces grammar rules and, in semantic actions, builds `Publisher` instances, configures them through `Director` recipes and `LexemeInfoBuilder`, then calls `publish` to write into `SymbolTable`. Mangling uses the hash separator inline in publisher implementations and `IdentifierParser`.
-
-```
-                 Parser.y semantic action
-                        |
-                        v
-                 +-------------+
-                 |   Director  |  makeWithMetadata / makeDefaultXxx recipes
-                 +-------------+
-                        |
-                        v
-                 +-------------+
-                 | LexemeInfo  |  fluent build of semantic attributes
-                 |   Builder   |
-                 +-------------+
-                        |
-                        v (passed to)
-                 +-------------+        publish()        +--------------+
-                 |  Publisher  | ----------------------> | SymbolTable  |
-                 | (Declaration|        keys()           | (LexemeInfo) |
-                 |  / Block    )                          +--------------+
-                 +-------------+
-                        |
-                        v (inline mangling scope#name)
-                 SymbolTable keys e.g. MAIN#X, MAIN#Y
-```
-
-## Key Components
-
-### LexemeInfoMutator
-
-`LexemeInfoMutator` is the fluent interface for setting semantic attributes on a lexeme: `type`, `subtype`, `customType`, `source`, `use`, `inferiorLimits`, `superiorLimits`, `parameters`, `initialValue`. Every setter returns the mutator for chaining. `Publisher` extends this interface, so publishers can be configured with the same fluent API before publishing.
-
-### LexemeInfoBuilder
-
-`LexemeInfoBuilder` implements both `LexemeInfoMutator` and `LexemeInfoView`. It holds the mutable attributes and `build` produces an immutable `LexemeInfo`. Used by `Declaration` and directly in semantic actions for linguistic terms.
-
-### Director
-
-`Director` is a static utility providing predefined recipes:
-
-| Recipe                  | Effect                                                                 |
-|-------------------------|------------------------------------------------------------------------|
-| makeWithMetadata        | Copies all attributes from a LexemeInfoView into a LexemeInfoMutator   |
-| makeLiteral             | Sets type SIMPLE, use LITERAL, source NONE                             |
-| makeIntegerZeroConstant | Returns 0; subtype INT, initialValue 0                                 |
-| makeBooleanTrueConstant | Returns TRUE; subtype BOOL, initialValue true                          |
-| makeDefaultInteger      | Delegates to makeIntegerZeroConstant; returns 0                        |
-| makeDefaultReal         | Returns 0.0; subtype REAL, initialValue 0.0                            |
-| makeDefaultBoolean      | Returns FALSE; subtype BOOL, initialValue false                        |
-| makeDefaultString       | Returns the empty STRING literal; subtype STRING, initialValue empty   |
-| makeDefaultWString      | Returns the empty WSTRING literal; subtype WSTRING, initialValue empty |
-
-These recipes guarantee consistent literal and default registration across semantic actions.
-
-### Publisher Hierarchy
-
-`Publisher` is the interface that declares `scope`, `keys`, and `publish`. It extends `LexemeInfoMutator`. Implementations live under `leafs` for declarations and `nodes` for blocks.
-
-```
-Publisher (interface)
-├── leafs.Declaration (abstract)  -- holds LexemeInfoBuilder and declarationScope
-│   ├── multiple.MultipleDeclaration  -- many identifiers, same attributes
-│   │   └── AnnonymousEnumeratedVariable -- anonymous enum variable + macros
-│   └── single.SingleDeclaration    -- one identifier, key scope#name
-│       ├── FuzzyDeclaration  -- fuzzifier/defuzzifier + terms (@fuzzifier/@defuzzifier suffix)
-│       ├── StructureDeclaration  -- struct + field block
-│       ├── EnumeratedTypeDeclaration -- enum + macro registration
-│       └── AnnonymousEnumeratedField -- anonymous enum field + macros
-└── nodes.Block (abstract, generic over declaration type)  -- groups declarations
-    ├── DeclarationBlock  -- IO/variable declarations
-    ├── StructureBlock    -- struct fields + init info
-    └── FuzzyBlock        -- linguistic terms
-```
-
-`Block` forwards `scope`, `type`, `subtype`, `customType`, `source`, `use`, `inferiorLimits`, `superiorLimits`, `parameters`, and `initialValue` to every child declaration before publishing. Keys are mangled inline: scoped variables use `FB#varName`, types use type names. Example: `x, y : INT` in block `MAIN` publishes as `MAIN#X`, `MAIN#Y`.
-
-### Factory and Initialization Hierarchy
-
-`initializations.Factory.createPrimitiveInitialization(SymbolTable, Subtype)` returns a `DefaultInitialization` and supports BOOL, LREAL, REAL, STRING, WSTRING, and all integer subtypes SINT through ULINT; it throws `IllegalArgumentException` otherwise.
-
-```
-Initialization (interface: find, variableValue, copy)
-├── leafs.LeafInitialization (abstract; find only empty path)
-│   ├── DefaultInitialization   -- BOOL / INT / REAL / STRING / WSTRING default
-│   ├── VariableInitialization  -- reference to another variable
-│   ├── EnumeratedInitialization -- selected enum literal
-│   ├── SubrangeInitialization  -- lower bound of subrange
-│   └── MacroInitialization     -- enum ordinal, registered as INT literal
-└── nodes.NodeInitialization (abstract; put / find over paths)
-    ├── StructInitialization    -- named fields, nested # paths
-    └── RepeatedInitialization  -- array over disjoint intervals
-```
-
-Path syntax uses `#` as separator, for example `RGB#R` or `2#X`.
-
-## Initializations Hierarchy and Usage
-
-[Diagram: parser class diagram initializations hierarchy](../diagrams/parser_class_diagram_initializations_hierarchy.mmd)
-
-### Default Value Table
-
-| Initialization class            | Initial value                                     | Supported types/subtypes                                         | SymbolTable integration                                                                                    |
-|---------------------------------|---------------------------------------------------|------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `DefaultInitialization.bool`    | `FALSE`                                           | `BOOL`                                                           | Registers the default literal via `putIfAbsent`, using `Director.makeDefaultBoolean`                       |
-| `DefaultInitialization.integer` | `0`                                               | `SINT`, `INT`, `DINT`, `LINT`, `USINT`, `UINT`, `UDINT`, `ULINT` | Registers the default literal via `putIfAbsent`, using `Director.makeDefaultInteger`                       |
-| `DefaultInitialization.real`    | `0.0`                                             | `REAL`, `LREAL`                                                  | Registers the default literal via `putIfAbsent`, using `Director.makeDefaultReal`                          |
-| `DefaultInitialization.string`  | `''`                                              | `STRING`                                                         | Registers the default literal via `putIfAbsent`, using `Director.makeDefaultString`                        |
-| `DefaultInitialization.wstring` | `""`                                              | `WSTRING`                                                        | Registers the default literal via `putIfAbsent`, using `Director.makeDefaultWString`                       |
-| `VariableInitialization`        | Explicit literal or identifier                    | Depends on the declared type                                     | Stored in `LexemeInfo.initialValue`, referencing an explicit value                                         |
-| `EnumeratedInitialization`      | First enumeration value                           | `ENUMERATE` (`INT` subtype)                                      | Stored in `LexemeInfo.initialValue`; enumeration values are published separately through `MacrosPublisher` |
-| `SubrangeInitialization`        | Lower bound                                       | `SUBRANGE` (declared subtype)                                    | Stored in `LexemeInfo.initialValue`, referencing the lower bound                                           |
-| `MacroInitialization`           | Enumeration ordinal                               | `MACRO` use (`NONE` subtype); ordinal literal uses `INT`         | Registers the ordinal literal via `putIfAbsent` and is stored in the macro's `LexemeInfo.initialValue`     |
-| `StructInitialization`          | Field-to-initialization mapping                   | `STRUCT`                                                         | Stored in `LexemeInfo.initialValue` as a composite initialization containing field initializations         |
-| `RepeatedInitialization`        | List of intervals with associated initializations | `ARRAY` (element subtype)                                        | Stored in `LexemeInfo.initialValue` as a composite initialization containing array element initializations |
-
-All initialization objects associated with published declarations are
-stored in the `SymbolTable` through `LexemeInfo.initialValue`, either
-directly or as part of a composite initialization.
-
-`DefaultInitialization` and `MacroInitialization` additionally register
-literal entries through `SymbolTable.putIfAbsent()`, preventing duplicate
-literal entries.
-
-Declarations are published through `SymbolTable.put()` by the corresponding
-publishers. Composite initializations do not require independent entries
-for their complete textual representations.
-
-## Lexer Parser SymbolTable Flow
-
-[Diagram: parser sequence diagram lexer](../diagrams/parser_sequence_diagram_lexer.mmd)
-
-## Publisher to SymbolTable Sequence
-
-[Diagram: publisher sequence](../diagrams/publisher_sequence.mmd)
-
-## Symbol Table Population from the Parser
-
-```mermaid
-classDiagram
-    class SymbolTable {
-        +put(String, LexemeInfo) LexemeInfo
-        +putIfAbsent(String, LexemeInfo) LexemeInfo
-        +get(String) LexemeInfo
-        +size() int
-    }
-    class LexemeInfo {
-        type Type
-        subtype Subtype
-        customType String
-        use Use
-        source Source
-        inferiorLimits List~String~
-        superiorLimits List~String~
-        parameters List~String~
-        initialValue Object
-    }
-    class Publisher {
-        <<interface>>
-        +publish() void
-        +keys() List~String~
-    }
-    SymbolTable "1" <-- "many" Publisher : writes to
-    Director ..> LexemeInfo : builds
-
-    note "right of SymbolTable: Keys are mangled: FB#varName for scoped variables, TypeName for types"
-```
-
-### Population Table
-
-| Symbol kind           | Published key form       | Metadata class        | Example key            |
-|-----------------------|--------------------------|-----------------------|------------------------|
-| Function block        | function block name      | FunctionBlockMetadata | MAIN                   |
-| IO variable           | scope#identifier         | via Declaration       | MAIN#X                 |
-| Fuzzifier component   | programName#termName     | FuzzifierMetadata     | MAIN#TEMP              |
-| Defuzzifier component | programName#termName     | DefuzzifierMetadata   | MAIN#OUTPUT            |
-| Linguistic term       | identifier               | TermMetadata          | TEMP                   |
-| Enumerated macro      | enumeratedName#macroName | via MacrosPublisher   | COLOR#RED              |
-| Structure field       | structureName#fieldName  | StructureMetadata     | STRUCT#R               |
-| Array element         | arrayName\[index]        | ArrayMetadata         | ARR\[0]                |
-| Pragma                | <fb>@option#NAME         | PragmaMetadata        | MAIN\@option#BIT_WIDTH |
-| Default literal       | literal spelling         | DefaultInitialization | 0, FALSE, 0.0          |
+- [parser_class_diagram_facades.mmd](../diagrams/parser_class_diagram_facades.mmd)
+- [parser_class_diagram_initialization_composite.mmd](../diagrams/parser_class_diagram_initialization_composite.mmd)
+- [parser_class_diagram_initializations.mmd](../diagrams/parser_class_diagram_initializations.mmd)
+- [parser_class_diagram_initializations_hierarchy.mmd](../diagrams/parser_class_diagram_initializations_hierarchy.mmd)
+- [parser_class_diagram_metadata.mmd](../diagrams/parser_class_diagram_metadata.mmd)
+- [parser_class_diagram_publishers.mmd](../diagrams/parser_class_diagram_publishers.mmd)
+- [parser_class_diagram_semantics.mmd](../diagrams/parser_class_diagram_semantics.mmd)
+- [parser_class_diagram_utils.mmd](../diagrams/parser_class_diagram_utils.mmd)
+- [parser_package_flowchart.mmd](../diagrams/parser_package_flowchart.mmd)
+- [parser_sequence_diagram_lexer.mmd](../diagrams/parser_sequence_diagram_lexer.mmd)
+- [publisher_sequence.mmd](../diagrams/publisher_sequence.mmd)
+- [symboltable_storage.mmd](../diagrams/symboltable_storage.mmd)
 
 ## Charts
 
-Chart: `assets/parser_grammar_stats.png` — Bison grammar statistics: declared tokens, non-terminals, and initialization types, counted from `src/main/java/compiler/parser/Parser.y` and `src/main/java/compiler/parser/Parser.java`.
+Existing image artifacts only. Their provenance, freshness and quantitative claims must be verified separately; no values are imported into this baseline.
 
-Chart: `assets/loc_per_module.png` — non-comment lines of code per module, counted from `src/main/java/compiler`; module values come from the canonical snapshot `doc/stats_general.json`.
+- [cyclomatic_complexity.png](../assets/cyclomatic_complexity.png)
+- [loc_per_module.png](../assets/loc_per_module.png)
+- [package_coupling.png](../assets/package_coupling.png)
+- [parser_grammar_stats.png](../assets/parser_grammar_stats.png)
+- [test_coverage.png](../assets/test_coverage.png)
 
-Chart: `assets/cyclomatic_complexity.png` — average cyclomatic complexity per package; no source-backed cyclomatic complexity metric is available, so the value is reported as unavailable.
+## Evidence Limits
 
-Chart: `assets/test_coverage.png` — line coverage per package from the JaCoCo report at `target/site/jacoco/jacoco.xml`; the parser coverage value is unavailable because the report is absent.
-
-## Supported Grammar Summary
-
-### Grammar Metrics
-
-| Metric               | Value           | Source                                                           |
-|----------------------|-----------------|------------------------------------------------------------------|
-| Declared tokens      | 82              | src/main/java/compiler/parser/Parser.y %token declarations       |
-| Non-terminals        | 141             | src/main/java/parser/Parser.java SymbolKind S_YYACCEPT and above |
-| Initialization types | 7               | concrete parser.initializations leafs and nodes classes          |
-| Parser generator     | GNU Bison 3.8.2 | src/main/java/compiler/parser/Parser.java bisonVersion           |
-
-### Main IEC 61131-7 Blocks
-
-| Block                 | Tokens                                   | Purpose                                   |
-|-----------------------|------------------------------------------|-------------------------------------------|
-| Function block        | FUNCTION_BLOCK ... END_FUNCTION_BLOCK    | Top-level program unit with name and body |
-| Fuzzify               | FUZZIFY ... END_FUZZIFY                  | Linguistic fuzzifier component            |
-| Defuzzify             | DEFUZZIFY ... END_DEFUZZIFY              | Linguistic defuzzifier component          |
-| Rule block            | RULEBLOCK ... END_RULEBLOCK              | Fuzzy rule with operators and activation  |
-| Option                | OPTION ... END_OPTION                    | Manufacturer-specific pragmas             |
-| Variable declarations | VAR / VAR_INPUT / VAR_OUTPUT ... END_VAR | Declared variables with scope             |
-
-### Fuzzify / Defuzzify
-
-Fuzzify blocks declare linguistic terms (`TERM name := value;` or membership functions) and are published as components with source FUZZIFY. Defuzzify blocks add an optional `RANGE ( lo .. hi );`, a default value, and a defuzzification method (COG, COGS, COA, LM, RM) and are published with source DEFUZZIFY. Both register term names as parameters.
-
-### Rule Block
-
-A rule block declares OR/AND operators, an activation method, an accumulation method, and rules (`IF condition WITH body`). The parser builds a tree node through `ConditionParsingContext` and converts it to a rule block AST using `RuleblockASTBuilder` with an operator configuration list.
-
-### Variable Declarations Annex B
-
-Variables are declared under `VAR`, `VAR_INPUT`, or `VAR_OUTPUT` with optional retain and initialization lists. Each `DeclarationBlock` is configured with source, use, and declaration scope, then published. Keys use the hash separator.
-
-### Data Types
-
-Elementary types: BOOL, SINT/INT/DINT/LINT, USINT/UINT/UDINT/ULINT, REAL/LREAL, STRING, WSTRING, TIME, DATE, DATE_AND_TIME, TIME_OF_DAY, BYTE/WORD/DWORD/LWORD, plus bit-string and date types. User-defined types: enumerated, subrange, array, structure.
-
-### Initializations
-
-Initialization grammar covers simple spec, boolean spec, custom spec, enumerated spec, array spec, structure spec, string spec, and standard function block spec.
-
-### Data Type Declaration
-
-`TYPE ... END_TYPE` encloses type declarations such as structure, enumerated, subrange, array, and string.
-
-## Key Semantic Actions
-
-Excerpt from `src/main/java/compiler/parser/Parser.y` (reflected in generated `src/main/java/compiler/parser/Parser.java`):
-
-| Grammar rule                               | Semantic action                                                                                                                                                                                                                                             | Effect                                                                                      |
-|--------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|
-| program                                    | SymbolTableCleaner.clean(symbolTable)                                                                                                                                                                                                                       | Removes symbol table entries whose use is unknown                                           |
-| function_block_declaration                 | SingleDeclaration functionBlock = new SingleDeclaration(symbolTable); Director.makeWithMetadata(functionBlock, new FunctionBlockMetadata(list)); functionBlock.identifier(programName).publish(); ast = new AbstractSyntaxTree(programName, ruleBlockNodes) | Publishes the function block under its name with interface variable keys and builds the AST |
-| fb_io_var_declarations                     | DeclarationBlock.source(Source).use(Use.VARIABLE).scope(programName).publish(); yyval = keys()                                                                                                                                                              | Publishes IO variables under programName#identifier and returns keys                        |
-| io_var_decl: VAR_INPUT                     | yyval = Source.IN                                                                                                                                                                                                                                           | Sets input source direction                                                                 |
-| io_var_decl: VAR_OUTPUT                    | yyval = Source.OUT                                                                                                                                                                                                                                          | Sets output source direction                                                                |
-| fuzzify_block                              | Director.makeWithMetadata(fuzzifierDeclaration, new FuzzifierMetadata(fuzzyBlock)); fuzzifierDeclaration.identifier(...).scope(programName).publish()                                                                                                       | Publishes fuzzifier component scoped to the function block                                  |
-| defuzzify_block                            | Director.makeWithMetadata(defuzzifierDeclaration, new DefuzzifierMetadata(range, fuzzyBlock, subtype, default)); defuzzifierDeclaration.identifier(...).scope(programName).publish()                                                                        | Publishes defuzzifier component with range, terms, default                                  |
-| linguistic_term                            | yyval = new SingleDeclaration(this.symbolTable, builder).identifier(name);                                                                                                                                                                                  | Declares a linguistic term as a single declaration                                          |
-| linguistic_term_value: IDENTIFIER          | Director.makeWithMetadata(customTermBuilder, new CustomMetadata(this.symbolTable, ref));                                                                                                                                                                    | Resolves a custom term reference                                                            |
-| linguistic_term_value: membership_function | Director.makeWithMetadata(termBuilder, new TermMetadata(points));                                                                                                                                                                                           | Classifies membership function shape via MembershipFunctionClassifier                       |
-| defuzz_method: COG                         | yyval = Subtype.COG                                                                                                                                                                                                                                         | Maps method token to Subtype                                                                |
-| default_val: numeric_constant              | yyval = new VariableInitialization(value);                                                                                                                                                                                                                  | Wraps a default value literal                                                               |
-| rule_block                                 | yyval = RuleblockASTBuilder.build(componentNode, configuration);                                                                                                                                                                                            | Builds the rule block AST from the tree                                                     |
-
-## Facade Utilities
-
-### DimensionCalculator
-
-Source: `src/main/java/compiler/parser/facades/DimensionCalculator.java`.
-
-```java
-public static int calculate(List<String> inferiorLimits, List<String> superiorLimits) {
-    int dimension = 1;
-    for (int i = 0; i < inferiorLimits.size(); i++) {
-        int ilimit = Integer.parseInt(inferiorLimits.get(i));
-        int slimit = Integer.parseInt(superiorLimits.get(i));
-        dimension *= (slimit + 1 - ilimit);
-    }
-    return dimension;
-}
-```
-
-Computes the total number of array elements as the product of all dimension sizes.
-
-### RangesParser
-
-Source: `src/main/java/compiler/parser/facades/RangesParser.java`.
-
-```java
-public static void parse(final List<String> ranges, final List<String> inferiorLimits,
-        final List<String> superiorLimits) {
-    boolean toInferior = true;
-    for (String rangeLimit : ranges) {
-        if (toInferior) {
-            inferiorLimits.add(rangeLimit);
-        } else {
-            superiorLimits.add(rangeLimit);
-        }
-        toInferior = !toInferior;
-    }
-}
-```
-
-Splits alternating range limit tokens into inferior and superior limit lists.
-
-### MacrosPublisher
-
-Source: `src/main/java/compiler/parser/facades/MacrosPublisher.java`.
-
-```java
-public static void publish(final SymbolTable symbolTable, final List<String> macroNames, final String prefix) {
-    LexemeInfoBuilder macroBuilder = new LexemeInfoBuilder();
-    for (int i = 0; i < macroNames.size(); i++) {
-        String macroName = macroNames.get(i);
-        Director.makeWithMetadata(macroBuilder, new MacroMetadata(symbolTable, i));
-        symbolTable.put(prefix + macroName, macroBuilder.build());
-    }
-}
-```
-
-Publishes enumerated macro literals under a scope prefix.
-
-### IdentifierParser
-
-Source: `src/main/java/compiler/parser/facades/IdentifierParser.java`.
-
-```java
-public static ParsedIdentifier parse(final String identifier, final String possibleScope) {
-    int octothorpeIdx = identifier.indexOf('#');
-    if (-1 == octothorpeIdx) {
-        if (possibleScope != null && !possibleScope.isEmpty()) {
-            return new ParsedIdentifier(possibleScope + '#' + identifier, possibleScope, identifier);
-        }
-        return new ParsedIdentifier(identifier, "", identifier);
-    }
-    String name = identifier.substring(octothorpeIdx + 1);
-    String scope = identifier.substring(0, octothorpeIdx);
-    return new ParsedIdentifier(identifier, scope, name);
-}
-```
-
-Splits a possibly mangled identifier into complete name, scope, and base name.
-
-### MembershipFunctionClassifier
-
-Source: `src/main/java/compiler/parser/facades/MembershipFunctionClassifier.java`.
-
-Classifies a membership function shape from x coordinates and degrees. It returns VARIABLE when an x coordinate is a variable, SINGLETON for one point with degree 1, and COMPLEX for empty lists, mismatched sizes, non-ascending x values, or degrees other than 0 and 1. Redundant points on a flat segment or flat extension are removed before classification: the remaining pattern 1,0 or 0,1 is LINEAR, 0,1,0 is TRIANGLE, 0,1,1,0 is TRAPEZOID, and any other pattern is COMPLEX.
-
-### RuleblockASTBuilder
-
-Source: `src/main/java/compiler/parser/facades/RuleblockASTBuilder.java`.
-
-```java
-public static RuleBlockNode build(final ParserTreeNode ruleblockTree, final List<Operator> configuration) {
-    if (configuration.size() != 4) {
-        throw new IllegalArgumentException("ASTBuilder: missing configuration parameters.");
-    }
-    AbstractAstNode ruleblockAST = getASTWithTreeTraversal(ruleblockTree, configuration);
-    if (!(ruleblockAST instanceof RuleBlockNode)) {
-        throw new IllegalArgumentException("ASTBuilder: invalid ruleblock tree.");
-    }
-    return (RuleBlockNode) ruleblockAST;
-}
-```
-
-Builds the rule block AST from a `ParserTreeNode` using operator configuration (OR, AND, activation, accumulation).
-
-## Differences from Previous Architecture
-
-| Aspect                 | Previous (removed)          | Current                                                                |
-|------------------------|-----------------------------|------------------------------------------------------------------------|
-| Declaration context    | ContextHandler              | Publisher implementations such as Declaration, Block, DeclarationBlock |
-| Parsing context        | ParsingContext              | ConditionParsingContext, ArrayParsingContext, PathInitializationInfo   |
-| Name mangling          | NameMangler class           | Inline scope#name in Publisher implementations and IdentifierParser    |
-| Symbol-table writes    | Direct ContextHandler calls | Publisher publish methods writing LexemeInfo via SymbolTable put       |
-| Default values         | Scattered literal handling  | Director recipes and Factory createPrimitiveInitialization             |
-| Legacy metadata holder | Prior DTO design            | Excluded; LexemeInfo is the current DTO                                |
-
-## How to Test
-
-| Test class                       | Directory                                                                 | Coverage                                    |
-|----------------------------------|---------------------------------------------------------------------------|---------------------------------------------|
-| ParserTest                       | src/test/java/unit/parser/ParserTest.java                                 | Parser grammar and semantic actions         |
-| StructInitializationTest         | src/test/java/unit/parser/initializations/StructInitializationTest.java   | Struct initialization paths                 |
-| RepeatedInitializationTest       | src/test/java/unit/parser/initializations/RepeatedInitializationTest.java | Repeated and array initialization intervals |
-| MembershipFunctionClassifierTest | src/test/java/unit/parser/facades/MembershipFunctionClassifierTest.java   | Membership function shape classification    |
-
-Integration tests live in `src/test/java/integration/lexer/parser/`:
-
-| Test class               | Directory                                                                        | Coverage                               |
-|--------------------------|----------------------------------------------------------------------------------|----------------------------------------|
-| PrimitiveIT              | src/test/java/integration/lexer/parser/symboltable/PrimitiveIT.java              | Primitive type symbol table population |
-| ArrayIT                  | src/test/java/integration/lexer/parser/symboltable/ArrayIT.java                  | Array symbol table population          |
-| StructIT                 | src/test/java/integration/lexer/parser/symboltable/StructIT.java                 | Structure symbol table population      |
-| EnumerateIT              | src/test/java/integration/lexer/parser/symboltable/EnumerateIT.java              | Enumerated type population             |
-| FuzzifierIT              | src/test/java/integration/lexer/parser/symboltable/FuzzifierIT.java              | Fuzzify block population               |
-| DefuzzifierIT            | src/test/java/integration/lexer/parser/symboltable/DefuzzifierIT.java            | Defuzzify block population             |
-| FunctionBlockInterfaceIT | src/test/java/integration/lexer/parser/symboltable/FunctionBlockInterfaceIT.java | Function block interface keys          |
-| OptionIT                 | src/test/java/integration/lexer/parser/symboltable/OptionIT.java                 | Option pragma publication              |
-| DeclarationErrorsIT      | src/test/java/integration/lexer/parser/symboltable/DeclarationErrorsIT.java      | Declaration error cases                |
-| RuleBlockIT              | src/test/java/integration/lexer/parser/ast/RuleBlockIT.java                      | Rule block AST                         |
-
-Run the module tests with Maven:
-
-```
-mvn test -Dtest=ParserTest,StructInitializationTest,RepeatedInitializationTest,MembershipFunctionClassifierTest
-mvn verify -Dit.test=*IT
-```
-
-## File Tree
-
-```
-src/main/java/compiler/parser/
-├── Parser.java
-├── Parser.y
-├── package-info.java
-├── facades/
-│   ├── DimensionCalculator.java
-│   ├── IdentifierParser.java
-│   ├── MacrosPublisher.java
-│   ├── MembershipFunctionClassifier.java
-│   ├── RangesParser.java
-│   ├── RuleblockASTBuilder.java
-│   └── SymbolTableCleaner.java
-├── initializations/
-│   ├── Factory.java
-│   ├── Initialization.java
-│   ├── leafs/
-│   │   ├── DefaultInitialization.java
-│   │   ├── EnumeratedInitialization.java
-│   │   ├── LeafInitialization.java
-│   │   ├── MacroInitialization.java
-│   │   ├── SubrangeInitialization.java
-│   │   └── VariableInitialization.java
-│   └── nodes/
-│       ├── NodeInitialization.java
-│       ├── RepeatedInitialization.java
-│       └── StructInitialization.java
-├── metadata/
-│   ├── ArrayMetadata.java
-│   ├── CustomMetadata.java
-│   ├── DefuzzifierMetadata.java
-│   ├── EnumeratedMetadata.java
-│   ├── FunctionBlockMetadata.java
-│   ├── FuzzifierMetadata.java
-│   ├── MacroMetadata.java
-│   ├── PragmaMetadata.java
-│   ├── PrimitiveMetadata.java
-│   ├── StringMetadata.java
-│   ├── StructureMetadata.java
-│   ├── SubrangeMetadata.java
-│   └── TermMetadata.java
-├── publishers/
-│   ├── Publisher.java
-│   ├── leafs/
-│   │   ├── Declaration.java
-│   │   ├── multiple/
-│   │   │   ├── AnnonymousEnumeratedVariable.java
-│   │   │   └── MultipleDeclaration.java
-│   │   └── single/
-│   │       ├── AnnonymousEnumeratedField.java
-│   │       ├── EnumeratedTypeDeclaration.java
-│   │       ├── FuzzyDeclaration.java
-│   │       ├── SingleDeclaration.java
-│   │       └── StructureDeclaration.java
-│   └── nodes/
-│       ├── Block.java
-│       ├── DeclarationBlock.java
-│       ├── FuzzyBlock.java
-│       └── StructureBlock.java
-├── tree/
-│   ├── ParserLabel.java
-│   └── ParserTreeNode.java
-└── utils/
-    ├── ArrayParsingContext.java
-    ├── ConditionParsingContext.java
-    ├── MembershipFunctionShape.java
-    ├── ParsedIdentifier.java
-    └── PathInitializationInfo.java
-```
+- The inventory is based on declared packages and lexical top-level type detection.
+- Runtime behavior, design-pattern claims, grammar coverage, performance and test coverage require independent evidence.
+- Existing diagram and chart references are candidates, not author approvals.

@@ -15,61 +15,61 @@ A partir de la gramática (`Parser.y`) y el lexer (`Lexer.flex`), el compilador 
 
 ### Distribución de constantes por enum semántico
 
-![Distribución de constantes en enums semánticos](../assets/enum_sizes.png)
+[Distribución de constantes en enums semánticos](../assets/enum_sizes.png)
 
 *Fuente: `src/main/java/utils/enums/{Type,Subtype,Use,Source}.java`*
 
 ### Longitud de la cadena de Transformer por tipo de lexema
 
-![Longitud de la cadena de Transformer por tipo de lexema](../assets/transformer_chain_lengths.png)
+[Longitud de la cadena de Transformer por tipo de lexema](../assets/transformer_chain_lengths.png)
 
 *Fuente: `src/main/java/lexer/internals/LexicalPreprocessors.java`*
 
 ### Diagnósticos por severidad
 
-![Diagnósticos por severidad](../assets/diagnostics_error_vs_warning.png)
+[Diagnósticos por severidad](../assets/diagnostics_error_vs_warning.png)
 
 *Fuente: `src/main/java/utils/diagnostics/*.java`*
 
 ### Estadísticas de la gramática
 
-![Estadísticas de la gramática](../assets/parser_grammar_stats.png)
+[Estadísticas de la gramática](../assets/parser_grammar_stats.png)
 
 *Fuente: `src/main/java/parser/Parser.y` + `Parser.java (SymbolKind)` + `parser/initializations/*.java`*
 
 ### Distribución de tipos en SymbolTable
 
-![Distribución de tipos en SymbolTable](../assets/symboltable_type_distribution.png)
+[Distribución de tipos en SymbolTable](../assets/symboltable_type_distribution.png)
 
 *Fuente: diseño del sistema de tipos en `utils/LexemeInfo.java` y `utils/enums/Type.java`*
 
 ### Población de campos de LexemeInfo por tipo
 
-![Población de campos de LexemeInfo por tipo](../assets/lexemeinfo_field_population.png)
+[Población de campos de LexemeInfo por tipo](../assets/lexemeinfo_field_population.png)
 
 *Fuente: `src/main/java/utils/LexemeInfo.java`*
 
 ### Complejidad ciclomática por paquete
 
-![Complejidad ciclomática por paquete](../assets/cyclomatic_complexity.png)
+[Complejidad ciclomática por paquete](../assets/cyclomatic_complexity.png)
 
 *Fuente: `src/main/java` análisis estático*
 
 ### Líneas de código por módulo
 
-![Líneas de código por módulo](../assets/loc_per_module.png)
+[Líneas de código por módulo](../assets/loc_per_module.png)
 
 *Fuente: `src/main/java` conteo de líneas no vacías, no comentario*
 
 ### Cobertura de tests por paquete
 
-![Cobertura de tests por paquete](../assets/test_coverage.png)
+[Cobertura de tests por paquete](../assets/test_coverage.png)
 
 *Fuente: JaCoCo `target/site/jacoco/jacoco.xml`*
 
 ### Acoplamiento de paquetes
 
-![Acoplamiento de paquetes](../assets/package_coupling.png)
+[Acoplamiento de paquetes](../assets/package_coupling.png)
 
 *Fuente: análisis de imports entre paquetes*
 

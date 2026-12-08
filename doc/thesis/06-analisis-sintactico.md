@@ -100,7 +100,7 @@ Las especificaciones soportadas son: referencia a tipo definido, tipo elemental,
 
 El parser modela cada construcción declarativa como un publicador concreto:
 
-* `Declaration`: clase abstracta base. Contiene el `LexemeInfoBuilder` y expone el API fluido de `LexemeInfoMutator` delegado en el builder.
+* `Declaration`: clase abstracta base. Contiene el `LexemeInfoBuilder` y expone la API fluida de `LexemeInfoMutator` delegado en el builder.
 * `SingleDeclaration`: publica un único identificador bajo `scope#identificador`. Usada para variables simples, componentes y tipos.
 * `MultipleDeclaration`: publica una lista de identificadores que comparten tipo y atributos, bajo el mismo ámbito.
 * `DeclarationBlock`: agrupa varias declaraciones (`DeclarationGroup`) y las publica en lote.
@@ -129,7 +129,7 @@ El mangado de identificadores es inline y no depende de una clase separada. El i
 
 ### Clases eliminadas de la arquitectura
 
-Las clases `ContextHandler`, `ParsingContext`, `NameMangler` y `UnderlyingScopeSearcher` no existen en el código actual y no deben referenciarse como parte de la arquitectura vigente. La resolución de ámbito y el mangado se resuelven con `declarationScope` en los publicadores, `IdentifierParser` y la convención `scope#identificador`. El DTO de símbolos actual es `utils.LexemeInfo`; cualquier DTO de símbolos anterior ha quedado obsoleto y excluido.
+Las clases `ContextHandler`, `ParsingContext`, `NameMangler` y `UnderlyingScopeSearcher` no existen en el código actual y no deben referenciarse como parte de la arquitectura vigente. La resolución de ámbito y el mangado se resuelven con `declarationScope` en los publicadores, `IdentifierParser` y la convención `scope#identificador`. El DTO de símbolos actual es `utils.LexemeInfo`; cualquier DTO de símbolos anteriores ha quedado obsoleto y excluido.
 
 ## Tipos derivados y LexemeInfo
 
@@ -179,7 +179,7 @@ Cada construcción FCL de tipo derivado mapea a un no terminal principal y a una
 
 El flujo de un símbolo desde el analizador léxico hasta la tabla de símbolos se resume en el diagrama siguiente.
 
-![Flujo Léxico Parser Tabla de Símbolos](../assets/rendered_diagrams/diagram_28d99b51.png)
+[Flujo Léxico Parser Tabla de Símbolos](../assets/rendered_diagrams/diagram_28d99b51.png)
 
 Figura 6.1 — Flujo desde el analizador léxico hasta la tabla de símbolos.
 
@@ -187,7 +187,7 @@ Figura 6.1 — Flujo desde el analizador léxico hasta la tabla de símbolos.
 
 La publicación es responsabilidad de los publicadores, no del parser directamente. El parser construye el publicador adecuado, configura su builder mediante `Director` e invoca `publish()`.
 
-![Publicación en la tabla de símbolos](../assets/rendered_diagrams/diagram_2a6a556d.png)
+[Publicación en la tabla de símbolos](../assets/rendered_diagrams/diagram_2a6a556d.png)
 
 Figura 6.2 — Publicación de símbolos a través de la jerarquía Publisher.
 

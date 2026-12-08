@@ -4,7 +4,7 @@
 
 `Lexer.processAndSaveYylval(Transformer, SemanticAnalyzer)` es el punto único por el que pasa todo lexema no trivial (números, cadenas, identificadores, literales temporales). Primero lo transforma, después lo analiza semánticamente:
 
-![Pipeline por lexema](../assets/rendered_diagrams/diagram_ba531375.png)
+[Pipeline por lexema](../assets/rendered_diagrams/diagram_ba531375.png)
 
 ## Cadena de transformadores por familia de lexema
 
@@ -23,7 +23,7 @@ Cada categoría de literal tiene su propia cadena de `Transformer` (`lexer.inter
 
 El patrón **Chain of Responsibility** permite componer transformaciones atómicas y reutilizables. Cada `Transformer` decide si modifica el lexema y si delega al siguiente eslabón vía `giveToNext()`.
 
-![Cadena de transformadores por familia de lexema](../assets/rendered_diagrams/diagram_638db3d0.png)
+[Cadena de transformadores por familia de lexema](../assets/rendered_diagrams/diagram_638db3d0.png)
 
 **Figura 5.1** — Jerarquía de transformadores (Chain of Responsibility).
 
@@ -37,7 +37,7 @@ El patrón **Chain of Responsibility** permite componer transformaciones atómic
 
 Los analizadores se registran en `lexer.internals.LexicalAnalyzers` y cubren 14 categorías léxicas: 3 de fecha/hora, 1 de intervalos, 7 numéricas (3 decimales + 4 con base), 2 de cadenas, y 1 de identificadores.
 
-![Analizadores semánticos numéricos](../assets/rendered_diagrams/diagram_d0772d70.png)
+[Analizadores semánticos numéricos](../assets/rendered_diagrams/diagram_d0772d70.png)
 
 ## Diagnósticos: error vs. warning
 
@@ -51,7 +51,7 @@ El compilador distingue diagnósticos fatales (`Error`, detienen la compilación
 * **Error (fatal)**: detiene la compilación. No hay valor de reemplazo semánticamente razonable (literales temporales mal formados).
 * **Warning (no fatal)**: se reporta y se sigue con valor de reemplazo bien definido (desbordamientos numéricos).
 
-![Diagnósticos: error vs. warning](../assets/rendered_diagrams/diagram_0d36130f.png)
+[Diagnósticos: error vs. warning](../assets/rendered_diagrams/diagram_0d36130f.png)
 
 ## Punto de integración único
 

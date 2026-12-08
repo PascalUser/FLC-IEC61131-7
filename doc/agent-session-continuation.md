@@ -1,10 +1,10 @@
-# Continuación de sesiones de agentes OpenCode (HARNESS)
+# Resuming OpenCode Agent Sessions (HARNESS)
 
-Desde el patch 0037, la continuación de sesiones es **optativa**. No es lo mismo
-que `--resume`: ese flag omite etapas `SUCCEEDED` del manifiesto; el nuevo
-`--resume-agent-sessions` retoma una conversación OpenCode que quedó incompleta.
+Since patch 0037, session resumption is **opt-in**. It is not the same as
+`--resume`: that flag skips `SUCCEEDED` stages from the manifest; the new
+`--resume-agent-sessions` resumes an incomplete OpenCode conversation.
 
-## Ejecución
+## Execution
 
 ```bash
 docker compose exec -u devuser docs python3 run_all_agents.py \
@@ -14,9 +14,9 @@ docker compose exec -u devuser docs python3 run_all_agents.py \
   --opencode-model google/gemini-3.6-flash
 ```
 
-Si el agente devuelve un error de cuota, el HARNESS conserva el ID de sesión
-**si OpenCode lo emitió** mediante `--format json`. Cuando tengas otro modelo
-disponible, podés continuar la misma tarea en su historial:
+If the agent returns a quota error, the HARNESS preserves the session ID
+**if OpenCode emitted one** via `--format json`. Once you have another model
+available, you can continue the same task within its history:
 
 ```bash
 docker compose exec -u devuser docs python3 run_all_agents.py \
@@ -26,46 +26,47 @@ docker compose exec -u devuser docs python3 run_all_agents.py \
   --opencode-model google/gemini-3.5-flash
 ```
 
-El flag `--opencode-model` selecciona el modelo solo para esa invocación; no
-requiere modificar `opencode.json`. No cambia el nombre ni las instrucciones
-del agente, aunque puede cambiarse el modelo de la misma sesión.
+The `--opencode-model` flag selects the model for that invocation only; it does
+not require modifying `opencode.json`. It does not change the agent's name or
+instructions, though the model can be switched within the same session.
 
 ## Checkpoints
 
-- `output/agent_sessions/docs_update_parser.json` conserva estado `PAUSED` o
-  `COMPLETED`, ID de sesión, modelo utilizado e identificadores SHA256.
-- El historial real de herramientas y mensajes vive en la base local de
-  OpenCode, no en este JSON. Docker Compose incluye un volumen nombrado
-  `flc-opencode-data` que conserva el historial ante recreaciones **futuras**.
-  Las sesiones que ya existían exclusivamente en el contenedor anterior no
-  migran automáticamente al volumen nuevo.
-- La continuación se cancela si cambia el comando/tarea, el commit o el diff
-  de archivos versionados. Los archivos no versionados no se incluyen en ese
-  fingerprint: el agente siempre debe volver a verificar la evidencia.
-- Si se perdió la sesión de OpenCode, eliminá únicamente el checkpoint de la
-  etapa (por ejemplo, `rm output/agent_sessions/docs_update_parser.json`) y
-  ejecutá de nuevo. No utilices `--continue`, que podría seleccionar otra tarea.
-- Si OpenCode falla antes de emitir un ID de sesión, el HARNESS no inventa uno.
-- El estado `PAUSED` **no certifica progreso**. Sólo `HARNESS_RESULT_JSON` del
-  turno actual, validado por `validate_agent_output` y `git apply --check`,
-  permite aprobar un resultado. Los patches siguen sin aplicarse automáticamente.
+- `output/agent_sessions/docs_update_parser.json` stores the `PAUSED` or
+  `COMPLETED` state, session ID, model used, and SHA256 identifiers.
+- The actual history of tools and messages lives in OpenCode's local database,
+  not in this JSON. Docker Compose includes a named volume `flc-opencode-data`
+  that preserves history across **future** recreations. Sessions that previously
+  existed exclusively in the old container do not automatically migrate to the
+  new volume.
+- Resumption is aborted if the command/task, commit, or diff of tracked files
+  changes. Untracked files are not included in this fingerprint: the agent must
+  always re-verify the evidence.
+- If the OpenCode session is lost, delete only the stage checkpoint (for example,
+  `rm output/agent_sessions/docs_update_parser.json`) and run again. Do not use
+  `--continue`, as it could select a different task.
+- If OpenCode fails before emitting a session ID, the HARNESS does not fabricate one.
+- The `PAUSED` state **does not certify progress**. Only `HARNESS_RESULT_JSON`
+  from the current turn, validated by `validate_agent_output` and
+  `git apply --check`, allows a result to be approved. Patches are still not
+  applied automatically.
 
-## Intervalos de Gemini por modelo
+## Gemini Intervals per Model
 
-Podés configurarlos en `.env`:
+You can configure them in `.env`:
 
 ```dotenv
 FLC_LLM_INTERVAL_MS=16000
 FLC_LLM_MODEL_INTERVALS_JSON={"gemini-3.6-flash":16000,"gemini-3.5-flash":25000}
 ```
 
-Esos intervalos son **ejemplos**, no las cuotas reales. Consultá
-[Google AI Studio](https://aistudio.google.com/rate-limit) para tu cuenta y
-proyecto. Si un modelo no aparece en el mapa, usa el intervalo predeterminado.
-El plugin sólo actúa para `providerID: google`; el estado de cada modelo se
-guarda por separado en `output/`. Se respeta la frecuencia de llamadas, pero
-**no se garantiza** la disponibilidad de una cuota diaria o TPM. Las solicitudes
-hechas desde otras aplicaciones consumen la cuota del proveedor igualmente.
+These intervals are **examples**, not actual quotas. Check
+[Google AI Studio](https://aistudio.google.com/rate-limit) for your account and
+project. If a model is not listed in the map, the default interval is used. The
+plugin only acts for `providerID: google`; each model's state is stored
+separately in `output/`. Call frequency is respected, but daily quota or TPM
+availability is **not guaranteed**. Requests made from other applications still
+consume the provider's quota.
 
-Para verificar el resultado, ejecutá la suite de Python y revisá
-`output/harness_state.json`, los checkpoints y `output/harness_logs/`.
+To verify the result, run the Python suite and check
+`output/harness_state.json`, the checkpoints, and `output/harness_logs/`.

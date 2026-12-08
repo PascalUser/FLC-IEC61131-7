@@ -44,12 +44,12 @@ Se ha diseñado, implementado y validado un **compilador completo para FCL (IEC 
 
 ### Mediano plazo — extensión IEC 61131-3
 
-| Extensión                | Cambios necesarios                                                                               |
-|--------------------------|--------------------------------------------------------------------------------------------------|
-| **ST (Structured Text)** | Extender `Parser.y` con expresiones ST; reutilizar `SymbolTable`, `LexemeInfo`, `Initialization` |
-| **LD/FBD/SFC/IL**        | Nuevos parsers (Bison/Flex) compartiendo `SymbolTable`, `LexemeInfo`, `DiagnosticsHandler`       |
-| **Generación de código** | Backend generator (C, IEC 61131-3 IL, bytecode) usando `SymbolTable` + `Initialization` hierarchy  |
-| **Ejecución en PLC**     | Runtime interpreter / generator para target PLC                                                    |
+| Extensión                | Cambios necesarios                                                                                |
+|--------------------------|---------------------------------------------------------------------------------------------------|
+| **ST (Structured Text)** | Extender `Parser.y` con expresiones ST; reutilizar `SymbolTable`, `LexemeInfo`, `Initialization`  |
+| **LD/FBD/SFC/IL**        | Nuevos parsers (Bison/Flex) compartiendo `SymbolTable`, `LexemeInfo`, `DiagnosticsHandler`        |
+| **Generación de código** | Backend generator (C, IEC 61131-3 IL, bytecode) usando `SymbolTable` + `Initialization` hierarchy |
+| **Ejecución en PLC**     | Runtime interpreter / generator para target PLC                                                   |
 
 ### Largo plazo — ecosistema
 

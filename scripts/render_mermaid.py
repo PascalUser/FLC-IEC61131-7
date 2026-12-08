@@ -130,6 +130,29 @@ def diagram_source(root: Path, chapter: Path, destination: str) -> Path | None:
     return path
 
 
+def asset_source(root: Path, chapter: Path, destination: str) -> Path | None:
+    """Recognize standalone local image references under doc/assets/."""
+    raw = destination.removeprefix("<").removesuffix(">")
+    url = urlsplit(raw)
+    decoded = unquote(url.path)
+    if Path(decoded).suffix.lower() not in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}:
+        return None
+    if url.scheme or url.netloc or url.query or url.fragment or decoded.startswith("/") or "\\" in decoded or "\x00" in decoded:
+        return None
+    relative = Path(os.path.normpath(str(chapter.parent.relative_to(root) / decoded)))
+    if not relative.is_relative_to(Path("doc/assets")):
+        return None
+    current = chapter.parent
+    for part in Path(decoded).parts:
+        current = current.parent if part == ".." else current / part
+        if not current.is_relative_to(root) or current.is_symlink():
+            raise ValueError(f"Unsafe asset reference: {destination}")
+    path = safe_path(root, relative)
+    if not path.is_file():
+        raise ValueError(f"Missing figure asset: {relative}")
+    return path
+
+
 def prepare_chapter(
         root: Path,
         chapter: Path,
@@ -198,6 +221,10 @@ def prepare_chapter(
                 source = diagram_source(root, chapter, link[2])
                 if source is not None:
                     result.append(f"![{link[1]}]({image(source.read_text(encoding='utf-8'))})\n")
+                    continue
+                asset = asset_source(root, chapter, link[2])
+                if asset is not None:
+                    result.append(line if stripped.lstrip().startswith("![") else f"![{link[1]}]({link[2]})\n")
                     continue
             except (ValueError, OSError, UnicodeError) as exc:
                 raise ValueError(f"{chapter.name}:{index + 1}: {exc}") from exc

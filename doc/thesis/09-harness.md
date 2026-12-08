@@ -58,13 +58,7 @@ Cambio de código
 
 ## Flujo mermaid → PNG en tesis
 
-1. `thesis-writer` escribe capítulos con bloques `mermaid` (contenido desde `thesis_view.diagrams` en síntesis)
-2. `build_thesis.sh` ejecuta `render_mermaid.py`:
-   * Busca bloques `mermaid` en `doc/thesis/*.md`
-   * Extrae contenido, renderiza con `npx mmdc` (config puppeteer: `--no-sandbox --disable-setuid-sandbox`)
-   * Guarda PNG en `../assets/rendered_diagrams/diagram_<hash>.png`
-   * Reemplaza bloque `mermaid` por `![Caption](../assets/rendered_diagrams/diagram_<hash>.png)`
-3. `pandoc` compila con `-d config/pandoc/defaults.yaml` y `--resource-path="$ROOT_DIR:$ROOT_DIR/doc/assets:$ROOT_DIR/doc/assets/rendered_diagrams"`
+Los capítulos referencian los diagramas Mermaid de `doc/diagrams/` y los gráficos existentes de `doc/assets/`. El constructor prepara copias temporales bajo `output/`, expande las referencias y renderiza los Mermaid con `mmdc`. Pandoc compila esas copias con `config/pandoc/defaults.yaml` y produce `output/Tesis.docx`. No se modifican los capítulos originales ni los Mermaid durante la compilación.
 
 ## Agents y validación
 

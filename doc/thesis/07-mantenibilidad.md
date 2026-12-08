@@ -2,7 +2,7 @@
 
 ## Atributo de calidad: Mantenibilidad
 
-La **mantenibilidad** fue el atributo de calidad principal que guió las decisiones arquitectónicas. Según ISO/IEC 25010, la mantenibilidad comprende: modularidad, reutilizabilidad, analizabilidad, modificabilidad y testeabilidad.
+La **mantenibilidad** fue el atributo de calidad principal que guio las decisiones arquitectónicas. Según ISO/IEC 25010, la mantenibilidad comprende: modularidad, reutilizabilidad, analizabilidad, modificabilidad y testeabilidad.
 
 ## Decisiones de diseño → QA
 
@@ -79,7 +79,7 @@ El build (`pom.xml`) integra en fase `verify`:
 
 ## Javadoc
 
-El proyecto mantiene Javadoc completo en todas las APIs públicas:
+El proyecto mantiene Javadoc completo en todas las API públicas:
 
 ```bash
 # Genera y verifica Javadoc

@@ -46,7 +46,7 @@ separate manifest/log paths under `output/review_manager/runs/`.
    offers **Register approval** (see below).
 7. **Publish to doc/** explicitly applies a newly computed Git-compatible diff
    to the target file only, after verifying the original target, proposal and
-   source snapshot are still unchanged. For diagrams it additionally records
+   source snapshot are still unchanged. For diagrams, it additionally records
    the author attestation. Review `git status` and commit manually if desired.
 
 The inbox separates artifacts by role:
@@ -63,7 +63,7 @@ The inbox separates artifacts by role:
   and diagram catalog. These are read-only reference artifacts, not decisions.
 - **History**: explicit author approvals and rejections only. Merely opening,
   editing or auditing an item never creates a history entry. Published approvals
-  are labelled as published. Each entry opens the exact decided version, read-only,
+  are labeled as published. Each entry opens the exact decided version, read-only,
   and indicates whether the decision is still current or historical. A current
   rejection can be resumed explicitly; the previous decision remains recorded.
 
