@@ -6,16 +6,16 @@ Copy `.env.example` to `.env` locally if it does not already exist. Do not
 commit `.env`, print its values, or paste the resolved `docker compose config`
 output into logs. Use `docker compose config --quiet` for validation.
 
-| Variable | Consumer | Meaning |
-|---|---|---|
-| `UID`, `GID` | Compose build arguments | Host identity, defaults 1000/1000; set to `id -u` / `id -g` values |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | OpenCode Google provider | Optional Google credential |
-| `OPENROUTER_API_KEY` | OpenCode OpenRouter provider | Optional OpenRouter credential |
-| `FLC_LLM_INTERVAL_MS` | Google quota guard | Fallback interval, 16000 ms by default; 1000–300000 |
-| `FLC_LLM_MODEL_INTERVALS_JSON` | Google quota guard | Exact model ID without provider prefix to interval mapping; empty means fallback |
-| `FLC_LLM_MAX_OUTPUT_TOKENS` | Google quota guard | Optional cap 1024–65536; blank means no forced cap |
-| `PUPPETEER_CACHE_DIR` | Dockerfile, Mermaid renderer | Container-managed browser cache |
-| `PUPPETEER_EXECUTABLE_PATH` | Dockerfile, Mermaid renderer | Container-managed executable path |
+| Variable                       | Consumer                     | Meaning                                                                          |
+|--------------------------------|------------------------------|----------------------------------------------------------------------------------|
+| `UID`, `GID`                   | Compose build arguments      | Host identity, defaults 1000/1000; set to `id -u` / `id -g` values               |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | OpenCode Google provider     | Optional Google credential                                                       |
+| `OPENROUTER_API_KEY`           | OpenCode OpenRouter provider | Optional OpenRouter credential                                                   |
+| `FLC_LLM_INTERVAL_MS`          | Google quota guard           | Fallback interval, 16000 ms by default; 1000–300000                              |
+| `FLC_LLM_MODEL_INTERVALS_JSON` | Google quota guard           | Exact model ID without provider prefix to interval mapping; empty means fallback |
+| `FLC_LLM_MAX_OUTPUT_TOKENS`    | Google quota guard           | Optional cap 1024–65536; blank means no forced cap                               |
+| `PUPPETEER_CACHE_DIR`          | Dockerfile, Mermaid renderer | Container-managed browser cache                                                  |
+| `PUPPETEER_EXECUTABLE_PATH`    | Dockerfile, Mermaid renderer | Container-managed executable path                                                |
 
 The quota guard is scoped to Google; it does not set limits on OpenRouter or
 OpenCode-hosted models. Model availability and provider quotas are external.
