@@ -6,7 +6,6 @@ from pathlib import Path
 
 from scripts.rebuild_module_documentation import _unified_patch
 
-
 class UnifiedPatchEOFTests(unittest.TestCase):
     def roundtrip(self, previous, current, relative='doc/modules/parser.md'):
         with tempfile.TemporaryDirectory() as tmp:

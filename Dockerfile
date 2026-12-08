@@ -36,21 +36,34 @@ RUN npm install -g @mermaid-js/mermaid-cli yauzl remark-cli remark-gfm bun
 # 2. Create/configure unprivileged user (devuser)
 ARG USER_ID=1000
 ARG GROUP_ID=1000
-RUN if [ "$USER_ID" = "1000" ] && [ "$GROUP_ID" = "1000" ] && getent passwd ubuntu >/dev/null 2>&1; then \
-        usermod -l devuser ubuntu && \
-        usermod -d /home/devuser -m devuser && \
-        groupmod -n devgroup ubuntu; \
+# Reuse an existing GID; never rename an unrelated group or take over a
+# system account. The Ubuntu base image can already contain UID 1000.
+RUN set -eu; \
+    case "$USER_ID:$GROUP_ID" in *[!0-9:]*|:*|*:) exit 1;; esac; \
+    test "$USER_ID" -gt 0; test "$GROUP_ID" -gt 0; \
+    if ! getent group "$GROUP_ID" >/dev/null; then \
+        groupadd -g "$GROUP_ID" devgroup; \
+    fi; \
+    existing_user="$(getent passwd "$USER_ID" | cut -d: -f1)"; \
+    if [ "$existing_user" = ubuntu ]; then \
+        usermod -l devuser -d /home/devuser -m -g "$GROUP_ID" -s /bin/bash ubuntu; \
+    elif [ "$existing_user" = devuser ]; then \
+        usermod -g "$GROUP_ID" devuser; \
+    elif [ -n "$existing_user" ]; then \
+        echo "Requested UID is already assigned to $existing_user" >&2; exit 1; \
     else \
-        groupadd -g $GROUP_ID devgroup 2>/dev/null || true && \
-        useradd -m -s /bin/bash -u $USER_ID -g $GROUP_ID devuser; \
-    fi
+        useradd -m -s /bin/bash -u "$USER_ID" -g "$GROUP_ID" devuser; \
+    fi; \
+    test "$(id -u devuser)" = "$USER_ID"; \
+    test "$(id -g devuser)" = "$GROUP_ID"
 
-# 3. Prepare directories
+# 3. Prepare directories using the real numeric primary group.
 RUN mkdir -p /opt/puppeteer/cache /workspace /workspace/output && \
-    chown -R devuser:devgroup /opt/puppeteer /workspace
+    chown -R "$USER_ID:$GROUP_ID" /opt/puppeteer /workspace
 
-# 4. INSTALAR HERRAMIENTAS COMO devuser
+# 4. Install user tools as devuser.
 USER devuser
+ENV HOME=/home/devuser
 WORKDIR /workspace
 
 # Install OpenCode CLI
@@ -59,13 +72,17 @@ ENV PATH="/home/devuser/.opencode/bin:${PATH}"
 
 # Install Puppeteer
 ENV PUPPETEER_CACHE_DIR=/opt/puppeteer/cache
-RUN npx puppeteer browsers install chrome-headless-shell --path=/opt/puppeteer/cache
-ENV PUPPETEER_EXECUTABLE_PATH=/opt/puppeteer/cache/chrome-headless-shell/linux-148.0.7778.97/chrome-headless-shell-linux64/chrome-headless-shell
+RUN npx --yes puppeteer browsers install chrome-headless-shell --path=/opt/puppeteer/cache && \
+    browser="$(find /opt/puppeteer/cache/chrome-headless-shell -type f -name chrome-headless-shell -print -quit)" && \
+    test -n "$browser" && test -x "$browser" && \
+    ln -s "$browser" /opt/puppeteer/chrome-headless-shell && \
+    /opt/puppeteer/chrome-headless-shell --version
+ENV PUPPETEER_EXECUTABLE_PATH=/opt/puppeteer/chrome-headless-shell
 
-COPY --chown=devuser:devgroup doc/ /workspace/doc/
-COPY --chown=devuser:devgroup pom.xml /workspace/
-COPY --chown=devuser:devgroup src/ /workspace/src/
-COPY --chown=devuser:devgroup scripts/ /workspace/scripts/
+COPY --chown=${USER_ID}:${GROUP_ID} doc/ /workspace/doc/
+COPY --chown=${USER_ID}:${GROUP_ID} pom.xml /workspace/
+COPY --chown=${USER_ID}:${GROUP_ID} src/ /workspace/src/
+COPY --chown=${USER_ID}:${GROUP_ID} scripts/ /workspace/scripts/
 
 # Returns to root to execute the entrypoint.sh
 USER root

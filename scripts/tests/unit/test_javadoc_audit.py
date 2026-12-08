@@ -7,7 +7,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
-from audit_javadocs import audit, documented, main, scan_java, scan_parser_actions  # noqa: E402
+from scripts.audit_javadocs import audit, documented, main, scan_java, scan_parser_actions  # noqa: E402
 
 
 class JavadocAuditTests(unittest.TestCase):

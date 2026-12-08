@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from audit_documentation_evidence import audit_documentation, main  # noqa: E402
+from scripts.audit_documentation_evidence import audit_documentation, main  # noqa: E402
 
 
 class DocumentationEvidenceTests(unittest.TestCase):

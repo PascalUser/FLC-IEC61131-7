@@ -153,15 +153,19 @@ def auxiliary_sources(root: Path, module: str) -> list[dict]:
         if path.suffix not in SPEC_KINDS or not path.is_file():
             continue
         rel = path.relative_to(root).as_posix()
-        result = {"path": rel, "kind": SPEC_KINDS[path.suffix],
-                  "sha256": sha256_file(path)}
+        result: dict[str, Any] = {"path": rel, "kind": SPEC_KINDS[path.suffix],
+                                  "sha256": sha256_file(path)}
         if path.suffix == ".y":
-            # Declaration locations, not guessed token/production counts.
-            result: dict[str, Any] = {
-                "path": rel,
-                "kind": SPEC_KINDS[path.suffix],
-                "sha256": sha256_file(path),
-            }
+            # Lexical locations in the declaration section only. Mask comments
+            # and quoted literals while retaining original line positions.
+            # These are source anchors, not a semantic grammar or token count.
+            cleaned = without_comments_and_literals(path.read_text(encoding="utf-8"))
+            declarations = re.split(r"(?m)^[ \t]*%%[ \t]*$", cleaned, maxsplit=1)[0]
+            result["directive_locations"] = [
+                {"directive": match.group(1), "line": line_no}
+                for line_no, line in enumerate(declarations.splitlines(), 1)
+                if (match := re.match(r"^[ \t]*%([A-Za-z][A-Za-z0-9_-]*)(?=\s|$)", line))
+            ]
         specs.append(result)
     return specs
 

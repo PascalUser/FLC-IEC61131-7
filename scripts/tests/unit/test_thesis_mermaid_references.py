@@ -43,6 +43,9 @@ class ThesisMermaidReferencesTests(unittest.TestCase):
         return (staged / self.chapter.name).read_text(encoding="utf-8")
 
     def test_external_links_and_ordinary_images(self):
+        asset = self.root / "doc/assets/rendered_diagrams/old.png"
+        asset.parent.mkdir(parents=True)
+        asset.write_bytes(PNG)
         text = ("# Architecture\n\n[Composite](../diagrams/composite.mmd)\n\n"
                 "![Legacy](../assets/rendered_diagrams/old.png)\n\n"
                 "[Source](../modules/parser.md)\n")
@@ -51,6 +54,19 @@ class ThesisMermaidReferencesTests(unittest.TestCase):
         self.assertIn("![Legacy](../assets/rendered_diagrams/old.png)", prepared)
         self.assertIn("[Source](../modules/parser.md)", prepared)
         self.assertEqual(self.calls, [self.diagram.read_text()])
+
+    def test_chart_link_expands_and_missing_assets_block_build(self):
+        asset = self.root / "doc/assets/chart.png"
+        asset.parent.mkdir(parents=True)
+        asset.write_bytes(PNG)
+        text = "[Chart](../assets/chart.png)\n"
+        prepared = self.prepare(text, "chart")
+        self.assertEqual(prepared, "![Chart](../assets/chart.png)\n")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(asset.read_bytes(), PNG)
+        for index, prefix in enumerate(("", "!")):
+            with self.subTest(prefix=prefix), self.assertRaisesRegex(ValueError, "Missing figure asset"):
+                self.prepare(f"{prefix}[Missing](../assets/missing.png)\n", f"missing-{index}")
 
     def test_repeated_figures_render_once_and_keep_captions(self):
         text = ("[First](../diagrams/composite.mmd)\n\n"

@@ -8,9 +8,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from metrics_evidence import input_fingerprint, provenance, validate_statistics
 from run_all_agents import build_pipeline
-import synthesize_thesis_context
+from scripts import synthesize_thesis_context
+from scripts.metrics_evidence import input_fingerprint, provenance, validate_statistics
 
 
 class MetricsEvidenceTests(unittest.TestCase):

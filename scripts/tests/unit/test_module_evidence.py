@@ -77,6 +77,19 @@ class RepositoryTest { private SymbolTable table; }
                          [{"directive": "language", "line": 1},
                           {"directive": "token", "line": 2}])
 
+    def test_bison_directive_locations_are_lexical_declaration_anchors(self):
+        self.put("src/main/java/compiler/parser/Parser.y",
+                 '%language "Java"\n/*\n%token COMMENT\n*/\n'
+                 '  %token FOO BAR\n%%\nrule: FOO\n  %prec BAR\n;\n%%\n')
+        report = build_module_evidence(self.root, "parser")
+        spec = report["specifications"][0]
+        self.assertEqual(spec["directive_locations"],
+                         [{"directive": "language", "line": 1},
+                          {"directive": "token", "line": 5}])
+        metric = next(m for m in report["metric_sources"]
+                      if m["name"] == "grammar_token_and_production_counts")
+        self.assertIsNone(metric["value"])
+
     def test_generated_labels_require_generator_header(self):
         source = self.root / "src/main/java/compiler/parser/Parser.java"
         source.write_text(source.read_text().replace("// A Bison parser, made by GNU Bison 3.8.2.\n", ""))

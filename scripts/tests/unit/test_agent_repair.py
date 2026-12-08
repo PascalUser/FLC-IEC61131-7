@@ -24,18 +24,21 @@ class AgentRepairTests(unittest.TestCase):
                 {"type": "text", "sessionID": sid, "part": {"text": report}},
             ]
             calls = []
-            def fake_run(command):
+            def fake_run(command, *, cwd, text, capture_output):
+                self.assertEqual(cwd, str(root))
+                self.assertTrue(text)
+                self.assertTrue(capture_output)
                 calls.append(command)
                 return subprocess.CompletedProcess(command, 0,
                     stdout="\n".join(json.dumps(e) for e in events), stderr="")
             with patch("scripts.agent_repair.subprocess.run", side_effect=fake_run):
-                text = repair_agent_turn(
+                result = repair_agent_turn(
                     ["opencode", "run", "--agent", "doc-writer", "original"],
                     "docs_update_parser", root, sid, "google/gemini-3.6-flash",
                     "expected exactly one HARNESS_RESULT_JSON line",
                     logs_dir=root / "output/logs", capture_logs=True,
                 )
-            self.assertEqual(text, report)
+            self.assertEqual(result, report)
             self.assertEqual(len(calls), 1)
             self.assertIn("--session", calls[0])
             self.assertEqual(calls[0][calls[0].index("--session") + 1], sid)

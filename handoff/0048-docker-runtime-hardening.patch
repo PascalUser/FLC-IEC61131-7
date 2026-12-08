@@ -1,0 +1,153 @@
+diff --git a/Dockerfile b/Dockerfile
+index e936504..d431f03 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -36,21 +36,34 @@ RUN npm install -g @mermaid-js/mermaid-cli yauzl remark-cli remark-gfm bun
+ # 2. Create/configure unprivileged user (devuser)
+ ARG USER_ID=1000
+ ARG GROUP_ID=1000
+-RUN if [ "$USER_ID" = "1000" ] && [ "$GROUP_ID" = "1000" ] && getent passwd ubuntu >/dev/null 2>&1; then \
+-        usermod -l devuser ubuntu && \
+-        usermod -d /home/devuser -m devuser && \
+-        groupmod -n devgroup ubuntu; \
++# Reuse an existing GID; never rename an unrelated group or take over a
++# system account. The Ubuntu base image can already contain UID 1000.
++RUN set -eu; \
++    case "$USER_ID:$GROUP_ID" in *[!0-9:]*|:*|*:) exit 1;; esac; \
++    test "$USER_ID" -gt 0; test "$GROUP_ID" -gt 0; \
++    if ! getent group "$GROUP_ID" >/dev/null; then \
++        groupadd -g "$GROUP_ID" devgroup; \
++    fi; \
++    existing_user="$(getent passwd "$USER_ID" | cut -d: -f1)"; \
++    if [ "$existing_user" = ubuntu ]; then \
++        usermod -l devuser -d /home/devuser -m -g "$GROUP_ID" -s /bin/bash ubuntu; \
++    elif [ "$existing_user" = devuser ]; then \
++        usermod -g "$GROUP_ID" devuser; \
++    elif [ -n "$existing_user" ]; then \
++        echo "Requested UID is already assigned to $existing_user" >&2; exit 1; \
+     else \
+-        groupadd -g $GROUP_ID devgroup 2>/dev/null || true && \
+-        useradd -m -s /bin/bash -u $USER_ID -g $GROUP_ID devuser; \
+-    fi
++        useradd -m -s /bin/bash -u "$USER_ID" -g "$GROUP_ID" devuser; \
++    fi; \
++    test "$(id -u devuser)" = "$USER_ID"; \
++    test "$(id -g devuser)" = "$GROUP_ID"
+ 
+-# 3. Prepare directories
++# 3. Prepare directories using the real numeric primary group.
+ RUN mkdir -p /opt/puppeteer/cache /workspace /workspace/output && \
+-    chown -R devuser:devgroup /opt/puppeteer /workspace
++    chown -R "$USER_ID:$GROUP_ID" /opt/puppeteer /workspace
+ 
+-# 4. INSTALAR HERRAMIENTAS COMO devuser
++# 4. Install user tools as devuser.
+ USER devuser
++ENV HOME=/home/devuser
+ WORKDIR /workspace
+ 
+ # Install OpenCode CLI
+@@ -59,17 +72,21 @@ ENV PATH="/home/devuser/.opencode/bin:${PATH}"
+ 
+ # Install Puppeteer
+ ENV PUPPETEER_CACHE_DIR=/opt/puppeteer/cache
+-RUN npx puppeteer browsers install chrome-headless-shell --path=/opt/puppeteer/cache
+-ENV PUPPETEER_EXECUTABLE_PATH=/opt/puppeteer/cache/chrome-headless-shell/linux-148.0.7778.97/chrome-headless-shell-linux64/chrome-headless-shell
++RUN npx --yes puppeteer browsers install chrome-headless-shell --path=/opt/puppeteer/cache && \
++    browser="$(find /opt/puppeteer/cache/chrome-headless-shell -type f -name chrome-headless-shell -print -quit)" && \
++    test -n "$browser" && test -x "$browser" && \
++    ln -s "$browser" /opt/puppeteer/chrome-headless-shell && \
++    /opt/puppeteer/chrome-headless-shell --version
++ENV PUPPETEER_EXECUTABLE_PATH=/opt/puppeteer/chrome-headless-shell
+ 
+-COPY --chown=devuser:devgroup doc/ /workspace/doc/
+-COPY --chown=devuser:devgroup pom.xml /workspace/
+-COPY --chown=devuser:devgroup src/ /workspace/src/
+-COPY --chown=devuser:devgroup scripts/ /workspace/scripts/
++COPY --chown=${USER_ID}:${GROUP_ID} doc/ /workspace/doc/
++COPY --chown=${USER_ID}:${GROUP_ID} pom.xml /workspace/
++COPY --chown=${USER_ID}:${GROUP_ID} src/ /workspace/src/
++COPY --chown=${USER_ID}:${GROUP_ID} scripts/ /workspace/scripts/
+ 
+ # Returns to root to execute the entrypoint.sh
+ USER root
+ COPY entrypoint.sh /entrypoint.sh
+ RUN chmod +x /entrypoint.sh
+ 
+-ENTRYPOINT ["/entrypoint.sh"]
+\ No newline at end of file
++ENTRYPOINT ["/entrypoint.sh"]
+diff --git a/entrypoint.sh b/entrypoint.sh
+index 7058d21..063ae11 100755
+--- a/entrypoint.sh
++++ b/entrypoint.sh
+@@ -1,7 +1,18 @@
+ #!/bin/bash
++set -euo pipefail
+ 
++owner="$(id -u devuser):$(id -g devuser)"
+ mkdir -p /home/devuser/.local/share/opencode /home/devuser/.local/state \
+-         /home/devuser/.cache /home/devuser/.config
+-chown -R devuser:devgroup /workspace/output /home/devuser/.local \
+-         /home/devuser/.cache /home/devuser/.config
++         /home/devuser/.cache /home/devuser/.config /workspace/output
++# The named OpenCode volume can contain files owned by an earlier container UID.
++chown -R "$owner" /home/devuser/.local /home/devuser/.cache /home/devuser/.config
++# output/ is a host bind mount. Prepare only its root if necessary; never
++# recursively change ownership of archived results or proposals.
++if ! gosu devuser test -w /workspace/output; then
++    chown "$owner" /workspace/output
++fi
++if ! gosu devuser test -w /workspace/output; then
++    echo 'output/ is not writable by devuser; check host UID/GID and permissions.' >&2
++    exit 1
++fi
+ exec gosu devuser "$@"
+diff --git a/scripts/smoke_docs_container.sh b/scripts/smoke_docs_container.sh
+new file mode 100644
+index 0000000..f0b1d7d
+--- /dev/null
++++ b/scripts/smoke_docs_container.sh
+@@ -0,0 +1,42 @@
++#!/usr/bin/env bash
++# Run inside the docs service as devuser. No model calls or tracked writes.
++set -euo pipefail
++cd /workspace
++[[ "$(id -u)" != 0 && "$(id -un)" == devuser ]]
++[[ "$HOME" == /home/devuser ]]
++printf 'User: %s\n' "$(id)"
++for tool in git java mvn python3 node npm npx mmdc pandoc opencode; do
++    command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
++done
++python3 --version
++node --version
++opencode --version
++python3 -c 'import matplotlib, docx'
++# Read Git metadata, without requesting optional index writes.
++git --no-optional-locks rev-parse --verify HEAD >/dev/null
++git --no-optional-locks ls-files >/dev/null
++for dir in /workspace/output /home/devuser/.local/share/opencode; do
++    probe="$(mktemp "$dir/.harness-smoke.XXXXXXXX")"
++    rm -- "$probe"
++done
++# Test both the image-level browser setting and the actual renderer used by the UI.
++test -x "${PUPPETEER_EXECUTABLE_PATH:?Missing Chromium path}"
++"$PUPPETEER_EXECUTABLE_PATH" --version
++python3 - <<'PY'
++import tempfile
++from pathlib import Path
++from scripts.render_mermaid import find_chrome_executable, render_mermaid
++
++browser = find_chrome_executable()
++if not browser:
++    raise SystemExit('Harness cannot discover Chromium')
++with tempfile.TemporaryDirectory(prefix='harness-smoke-') as tmp:
++    target = Path(tmp) / 'diagram.png'
++    if not render_mermaid('flowchart LR\n    A --> B\n', target):
++        raise SystemExit('Mermaid rendering failed')
++    with target.open('rb') as image:
++        if image.read(8) != b'\x89PNG\r\n\x1a\n':
++            raise SystemExit('Renderer did not produce PNG')
++print('Mermaid rendering OK')
++PY
++printf 'Docs container smoke checks passed.\n'

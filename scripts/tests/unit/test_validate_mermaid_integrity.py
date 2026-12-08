@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from validate_mermaid_integrity import validate_diagrams, inspect_diagrams
+from scripts.validate_mermaid_integrity import validate_diagrams, inspect_diagrams
 
 
 class MermaidIntegrityTests(unittest.TestCase):
