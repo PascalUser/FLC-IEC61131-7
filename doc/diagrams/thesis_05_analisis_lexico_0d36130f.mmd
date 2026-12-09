@@ -1,0 +1,16 @@
+classDiagram
+    Diagnostic <|-- Error
+    Diagnostic <|-- Warning
+    Error <|-- DateOutOfRange
+    Error <|-- IntervalConstructionError
+    Error <|-- IntervalOutOfRange
+    Error <|-- TimeOfDayOutOfRange
+    Error <|-- DateAndTimeOutOfRange
+    Error <|-- SyntaxError
+    Warning <|-- StringLengthWarning
+    Warning <|-- HexadecimalOutOfRange
+    Warning <|-- RealOutOfRange
+    Warning <|-- NaturalOutOfRange
+    Warning <|-- BinaryOutOfRange
+    Warning <|-- OctalOutOfRange
+    Warning <|-- IntegerOutOfRange

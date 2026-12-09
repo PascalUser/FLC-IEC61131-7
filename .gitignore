@@ -48,3 +48,6 @@ log.txt
 # Python local artifacts
 *.py[cod]
 .pytest_cache/
+
+# Temporary patch delivery workspace (Git stores accepted changes).
+/handoff/

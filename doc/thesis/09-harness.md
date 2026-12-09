@@ -24,8 +24,8 @@ También invocables directamente con `@nombre-agente` dentro de una sesión de O
 ```
 Cambio de código
     │
-    ├─► /chart-refresh
-    │     extract_stats.py → doc/assets/*.png + stats.json
+    ├─► generate_general_statistics.py
+    │     → doc/assets/general_statistics.png + doc/stats_general.json
     │
     ├─► /diagram-refresh <scope>
     │     generate_diagrams.py → doc/diagrams/*.mmd (raw mermaid)
@@ -49,7 +49,7 @@ Cambio de código
 
 | Script                                 | Propósito                                                                                           |
 |----------------------------------------|-----------------------------------------------------------------------------------------------------|
-| `scripts/extract_stats.py`             | Gráficos estadísticos (pie/bar/histograma) + métricas (CYCLO, LOC, COVERAGE, coupling) → PNG + JSON |
+| `scripts/generate_general_statistics.py` | Inventario de fuentes Java y cobertura JaCoCo cuando existe XML → PNG + JSON |
 | `scripts/generate_diagrams.py`         | Diagramas relacionales (class, sequence, flow, package, object) → `.mmd`                            |
 | `scripts/render_mermaid.py`            | Renderiza `mermaid` en capítulos tesis → PNG en `../assets/rendered_diagrams/`                      |
 | `scripts/synthesize_thesis_context.py` | Lee modules + stats + diagrams → `doc/_synthesis_context.json` (single source of truth)             |
@@ -81,7 +81,7 @@ Cada agente que genera markdown **debe** ejecutar `python3 scripts/validate_docs
 |----------------------------|-------------------|----------------------------------------------|
 | `/readme-update`           | readme-writer     | Actualiza README.md desde pom.xml + síntesis |
 | `/docs-update <pkg>`       | doc-writer        | Documenta módulo en `doc/modules/<pkg>.md`   |
-| `/chart-refresh`           | chart-artist      | Regenera gráficos estadísticos PNG           |
+| `/chart-refresh` | chart-artist | Audita estadísticas y propone correcciones con evidencia |
 | `/diagram-refresh <scope>` | diagram-architect | Regenera diagramas Mermaid                   |
 | `/thesis-build [foco]`     | thesis-writer     | Escribe capítulos + compila Tesis.docx       |
 | `/doc-validate`            | doc-validator     | Valida todo markdown en doc/                 |

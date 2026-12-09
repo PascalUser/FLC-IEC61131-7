@@ -4,7 +4,7 @@
 
 El compilador sigue una arquitectura monolítica de dos fases (léxica y sintáctica) orquestada por el analizador sintáctico, con una tabla de símbolos compartida como repositorio central de estado.
 
-[Vista general](../assets/rendered_diagrams/diagram_962eca4f.png)
+[Vista general](../diagrams/thesis_04_arquitectura_implementada_962eca4f.mmd)
 
 **Figura 4.1** — Pipeline de compilación (generado directamente a partir del flujo implementado en `Lexer.processAndSaveYylval` y las acciones semánticas de `Parser.y`).
 
@@ -41,7 +41,7 @@ Cada entrada en la `SymbolTable` es un `LexemeInfo` completo. Los campos relevan
 | ARRAY     | element type                | inferiorLimits, superiorLimits, initialValue=RepeatedInitialization                                                     | `ARRAY[0..9] OF INT := 5(0), 3(10)` |
 | STRUCT    | CUSTOM                      | parameters=nombres de campo, initialValue=parser.initializations.nodes.StructInitialization (mapa campo→Initialization) | `STRUCT(a:=10, b:=20)`              |
 
-[Almacenamiento en SymbolTable por tipo](../assets/rendered_diagrams/diagram_76350cf1.png)
+[Almacenamiento en SymbolTable por tipo](../diagrams/thesis_04_arquitectura_implementada_76350cf1.mmd)
 
 **Figura 4.3** — Estructura de almacenamiento en SymbolTable por tipo de símbolo.
 

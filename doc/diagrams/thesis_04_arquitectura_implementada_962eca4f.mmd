@@ -1,0 +1,5 @@
+flowchart LR
+    SRC[Código fuente .fcl] --> LEX[Lexer\nJFlex]
+    LEX -- tokens --> PAR[Parser\nBison LALR1]
+    PAR -- publica --> ST[(SymbolTable)]
+    PAR -- reporta --> DIAG[DiagnosticsHandler]

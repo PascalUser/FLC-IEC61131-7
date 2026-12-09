@@ -1,0 +1,27 @@
+classDiagram
+    class SemanticAnalyzer {
+        +analyze(LexicalContext) Result
+        +parse(String) ParsedValue
+        +fallback(String) String
+        +createDiagnostic(int, String) Diagnostic
+    }
+    class NumbersAnalyzer {
+        +parse(String) ParsedValue
+        +fallback(String) String
+    }
+    class BaseNumbersAnalyzer {
+        +parse(String) ParsedValue
+    }
+    NumbersAnalyzer <|-- Naturals
+    NumbersAnalyzer <|-- Integers
+    NumbersAnalyzer <|-- Reals
+    BaseNumbersAnalyzer <|-- Binary
+    BaseNumbersAnalyzer <|-- Octal
+    BaseNumbersAnalyzer <|-- Hexadecimal
+    SemanticAnalyzer <|-- Intervals
+    SemanticAnalyzer <|-- Dates
+    SemanticAnalyzer <|-- DayTimes
+    SemanticAnalyzer <|-- DateAndDayTimes
+    SemanticAnalyzer <|-- Strings
+    SemanticAnalyzer <|-- WStrings
+    SemanticAnalyzer <|-- Identifiers

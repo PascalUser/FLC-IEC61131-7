@@ -4,7 +4,7 @@
 
 La arquitectura planificada inicial (Fase 1) contemplaba una tubería básica de tres etapas:
 
-[Diseño inicial](../assets/rendered_diagrams/diagram_7daa2277.png)
+[Diseño inicial](../diagrams/thesis_03_arquitectura_planificada_vs_implementada_7daa2277.mmd)
 
 **Figura 3.1** — Arquitectura inicial: tubería básica Lexer→Parser→SymbolTable.
 

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant J as Regla JFlex
+    participant T as Transformer (cadena)
+    participant S as SemanticAnalyzer
+    participant ST as SymbolTable
+    J->>T: transform(yytext())
+    T->>T: giveToNext(...) por cada eslabón
+    T-->>J: lexema normalizado
+    J->>S: analyze(LexicalContext)
+    S->>ST: putIfAbsent(lexema, LexemeInfo)
+    S-->>J: Result(lexema, token)

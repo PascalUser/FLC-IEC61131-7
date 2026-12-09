@@ -6,16 +6,16 @@ All documentation, harness, script, and Javadoc changes in `FLC-IEC61131-7` foll
 
 Every proposed patch MUST be accompanied by the following metadata block:
 
-| Field | Requirement |
-| :--- | :--- |
-| **ID** | Sequential filename (`NNNN-short-kebab-description.patch`) |
-| **Objective** | Concrete problem solved by the patch |
-| **Motivation** | Why the change is necessary now |
-| **Scope** | Exact list of added, modified, or deleted paths |
-| **Changes** | Technical summary of modifications per file |
-| **Risks** | Potential regressions, ordering constraints, or side effects |
-| **Validation** | Exact commands used to verify patch application and behavior |
-| **Dependencies** | Prior patch IDs required before applying, or `None` |
+| Field            | Requirement                                                  |
+|:-----------------|:-------------------------------------------------------------|
+| **ID**           | Sequential filename (`NNNN-short-kebab-description.patch`)   |
+| **Objective**    | Concrete problem solved by the patch                         |
+| **Motivation**   | Why the change is necessary now                              |
+| **Scope**        | Exact list of added, modified, or deleted paths              |
+| **Changes**      | Technical summary of modifications per file                  |
+| **Risks**        | Potential regressions, ordering constraints, or side effects |
+| **Validation**   | Exact commands used to verify patch application and behavior |
+| **Dependencies** | Prior patch IDs required before applying, or `None`          |
 
 ## 2. Granularity and Independence Rules
 
@@ -33,17 +33,14 @@ Inspect baseline -> Design change -> Generate .patch -> User review
                -> git apply <patch>
                -> Run validation commands
                -> User decides independently whether to git commit
-               -> Update handoff/HANDOFF.txt
+               -> Remove the applied patch from the temporary workspace
 ```
 
 ## 4. Patch Status Taxonomy
 
 - `proposed`: Generated and awaiting user review.
-- `candidate`: Legacy patch retained for selective review before application.
 - `applied`: Applied cleanly to the working tree and validated.
 - `committed`: Recorded in Git history by the user.
-- `redundant`: Already superseded by the current branch state; do not apply.
-- `requires-reconciliation`: Conflicts with current `compiler.*` structure; extract useful parts into a new patch instead of applying directly.
 - `discarded`: Rejected during review.
 
 ## 5. Agent Execution Constraints

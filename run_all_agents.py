@@ -31,17 +31,18 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
+from typing import Any
 from typing import Dict, List, Optional, Sequence, Set
 
-from scripts.provider_errors import classify_provider_failure
 from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_repair import repair_agent_turn
-from scripts.evidence_requests import normalize_request, register_requests
 from scripts.audit_module_documentation import audit_module
+from scripts.evidence_requests import normalize_request, register_requests
 from scripts.opencode_sessions import (
     CONTINUE_PROMPT, SessionStore, extract_json_event_errors, parse_json_events,
     repository_digest,
 )
+from scripts.provider_errors import classify_provider_failure
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_STATE_FILE = ROOT / "output" / "harness_state.json"
@@ -52,7 +53,7 @@ DEFAULT_PATCHES_DIR = ROOT / "output" / "proposed_patches"
 # Sanitize only presentation and human-readable logs, never the agent's raw
 # stdout used to parse HARNESS_RESULT_JSON and verify a proposed patch.
 ANSI_CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-ANSI_OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+ANSI_OSC = re.compile(r"\x1b][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 
 def clean_terminal_output(value: str) -> str:
@@ -130,12 +131,12 @@ class StepRecord:
     document_audit_status: Optional[str] = None
 
     def transition_to(
-        self,
-        new_state: StepState,
-        *,
-        reason: Optional[str] = None,
-        returncode: Optional[int] = None,
-        duration_sec: Optional[float] = None,
+            self,
+            new_state: StepState,
+            *,
+            reason: Optional[str] = None,
+            returncode: Optional[int] = None,
+            duration_sec: Optional[float] = None,
     ) -> None:
         if new_state not in ALLOWED_TRANSITIONS[self.state]:
             raise ValueError(
@@ -164,9 +165,9 @@ def utc_now_iso() -> str:
 
 
 def build_opencode_argv(
-    opencode_cmd: str,
-    opencode_args: Sequence[str],
-    mode: str,
+        opencode_cmd: str,
+        opencode_args: Sequence[str],
+        mode: str,
 ) -> List[str]:
     """Build a headless OpenCode invocation without slash-command expansion.
 
@@ -200,55 +201,33 @@ def build_opencode_argv(
 
 
 def build_pipeline(
-    modules: Sequence[str],
-    opencode_mode: str = "slash",
-    include_legacy_stats: bool = False,
-    source_first_docs: bool = False,
+        modules: Sequence[str],
+        opencode_mode: str = "slash",
+        source_first_docs: bool = False,
 ) -> List[StepSpec]:
     if source_first_docs:
         unsupported = sorted(set(modules) - SOURCE_FIRST_MODULES)
         if unsupported:
             raise ValueError("Unsupported source-first modules: " + ", ".join(unsupported))
-    steps: List[StepSpec] = [
-        StepSpec(
-            step_id="general_statistics",
-            description="Generate consolidated compiler.* inventory statistics",
-            command=["python3", "scripts/generate_general_statistics.py"],
-            kind="script",
-            blocking=True,
-        ),
-    ]
-
-    if include_legacy_stats:
-        steps.append(
-            StepSpec(
-                step_id="extract_stats",
-                description="Generate legacy statistical charts and doc/stats.json",
-                command=["python3", "scripts/extract_stats.py"],
-                kind="script",
-                blocking=True,
-            )
-        )
-
-    steps.append(
-        StepSpec(
-            step_id="generate_diagrams",
-            description="Generate Mermaid diagrams in doc/diagrams/*.mmd",
-            command=["python3", "scripts/generate_diagrams.py", "all"],
-            kind="script",
-            blocking=True,
-        )
-    )
-
-    steps.append(
-        StepSpec(
-            step_id="documentation_inventory",
-            description="Inventory stale code paths and build commands before documentation proposals",
-            command=["python3", "scripts/audit_documentation_evidence.py"],
-            kind="script",
-            blocking=True,
-        )
-    )
+    steps: List[StepSpec] = [StepSpec(
+        step_id="general_statistics",
+        description="Generate consolidated compiler.* inventory statistics",
+        command=["python3", "scripts/generate_general_statistics.py"],
+        kind="script",
+        blocking=True,
+    ), StepSpec(
+        step_id="generate_diagrams",
+        description="Generate Mermaid diagrams in doc/diagrams/*.mmd",
+        command=["python3", "scripts/generate_diagrams.py", "all"],
+        kind="script",
+        blocking=True,
+    ), StepSpec(
+        step_id="documentation_inventory",
+        description="Inventory stale code paths and build commands before documentation proposals",
+        command=["python3", "scripts/audit_documentation_evidence.py"],
+        kind="script",
+        blocking=True,
+    )]
 
     for pkg in modules:
         clean_pkg = pkg.strip()
@@ -500,8 +479,8 @@ def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
     else:
         metadata = report.get("metadata")
         if not isinstance(metadata, dict) or any(
-            not isinstance(metadata.get(key), str) or not metadata[key].strip()
-            for key in PATCH_METADATA_FIELDS
+                not isinstance(metadata.get(key), str) or not metadata[key].strip()
+                for key in PATCH_METADATA_FIELDS
         ):
             raise ValueError("PATCH_PROPOSED requires all patch metadata fields")
         if not patch:
@@ -580,11 +559,11 @@ def load_previous_succeeded(state_file: Path) -> Dict[str, StepRecord]:
 
 
 def persist_manifest(
-    state_file: Path,
-    run_id: str,
-    started_at: str,
-    opencode_available: bool,
-    records: Sequence[StepRecord],
+        state_file: Path,
+        run_id: str,
+        started_at: str,
+        opencode_available: bool,
+        records: Sequence[StepRecord],
 ) -> None:
     state_file.parent.mkdir(parents=True, exist_ok=True)
     counts = {s.value: 0 for s in StepState}
@@ -695,17 +674,17 @@ def run_source_first_audit(spec: StepSpec, rec: StepRecord,
 
 
 def execute_step(
-    spec: StepSpec,
-    rec: StepRecord,
-    *,
-    logs_dir: Path,
-    patches_dir: Path,
-    capture_logs: bool,
-    session_store: Optional[SessionStore] = None,
-    model_override: Optional[str] = None,
-    repair_invalid_result: bool = False,
-    jsonl_output: bool = False,
-    agent_record: Optional[StepRecord] = None,
+        spec: StepSpec,
+        rec: StepRecord,
+        *,
+        logs_dir: Path,
+        patches_dir: Path,
+        capture_logs: bool,
+        session_store: Optional[SessionStore] = None,
+        model_override: Optional[str] = None,
+        repair_invalid_result: bool = False,
+        jsonl_output: bool = False,
+        agent_record: Optional[StepRecord] = None,
 ) -> None:
     if spec.kind == "audit":
         run_source_first_audit(spec, rec, agent_record=agent_record)
@@ -778,7 +757,7 @@ def execute_step(
     display_stdout = clean_terminal_output(agent_stdout)
     display_stderr = clean_terminal_output(proc.stderr or "")
     if use_jsonl:
-        # With --format json, OpenCode may put the provider failure in a JSONL
+        # With --format JSON, OpenCode may put the provider failure in a JSONL
         # error event on stdout rather than in stderr. Keep tool output out.
         json_errors = extract_json_event_errors(proc.stdout or "")
         if json_errors:
@@ -806,6 +785,7 @@ def execute_step(
         rec.log_file = str(log_path.relative_to(ROOT))
 
     if spec.kind == "opencode" and proc.returncode == 0:
+        agent_result: Dict[str, Any] = {}
         try:
             agent_result = validate_agent_output(agent_stdout, ROOT)
         except (ValueError, OSError) as exc:
@@ -830,6 +810,7 @@ def execute_step(
                                   returncode=1, duration_sec=elapsed)
                 print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
                 return
+        assert agent_result is not None
         rec.agent_outcome = agent_result["outcome"]
         rec.inspected_sources = agent_result["inspected_sources"]
         rec.evidence = agent_result["evidence"]
@@ -946,16 +927,6 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Skip both the thesis-writing agent and DOCX compilation.",
     )
     parser.add_argument(
-        "--include-legacy-stats",
-        action="store_true",
-        help="Explicitly opt in to deprecated estimated statistics (never used by thesis synthesis).",
-    )
-    parser.add_argument(
-        "--skip-legacy-stats",
-        action="store_true",
-        help="Deprecated compatibility flag; legacy statistics are disabled by default.",
-    )
-    parser.add_argument(
         "--continue-on-error",
         action="store_true",
         help="Continue executing independent steps even if a blocking step fails.",
@@ -1024,7 +995,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     specs = build_pipeline(
         modules=modules,
         opencode_mode=args.opencode_mode,
-        include_legacy_stats=args.include_legacy_stats and not args.skip_legacy_stats,
         source_first_docs=args.source_first_docs,
     )
 
@@ -1058,8 +1028,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # Always recheck source-first evidence and drafts even with --resume.
         # A previous command match does not establish current source integrity.
         rerun_source_first = args.source_first_docs and (
-            spec.kind in {"source_first", "opencode", "audit"} or
-            spec.step_id.startswith("module_evidence_"))
+                spec.kind in {"source_first", "opencode", "audit"} or
+                spec.step_id.startswith("module_evidence_"))
         previous = None if rerun_source_first else resumed_map.get(spec.step_id)
         # A command change invalidates the previous step result.
         # This does not yet detect source or tool-version changes.
@@ -1114,9 +1084,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # A proposed chapter or source-document change has NOT been applied.
         # Never compile the old chapters and imply the new proposal is included.
         if spec.step_id == "build_thesis" and any(
-            item.agent_outcome == "PATCH_PROPOSED" or
-            item.state == StepState.REVIEW_REQUIRED or
-            item.proposed_patch_file for item in records
+                item.agent_outcome == "PATCH_PROPOSED" or
+                item.state == StepState.REVIEW_REQUIRED or
+                item.proposed_patch_file for item in records
         ):
             rec.transition_to(StepState.SKIPPED, reason="pending-human-approval")
             persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
@@ -1183,8 +1153,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     unexpected_skip = any(
         r.state == StepState.SKIPPED
         and (
-            r.reason == "opencode-cli-not-found"
-            or (r.reason or "").startswith("opencode-binary-not-found")
+                r.reason == "opencode-cli-not-found"
+                or (r.reason or "").startswith("opencode-binary-not-found")
         )
         for r in records
     )

@@ -1,6 +1,0 @@
-diff --git a/run_all_agents.py b/run_all_agents.py
---- a/run_all_agents.py
-+++ b/run_all_agents.py
-@@ -818 +818 @@
--        if agent_result["evidence_requests"]:
-+        if agent_result.get("evidence_requests", []):

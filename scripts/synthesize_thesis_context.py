@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Synthesizes context from doc/modules/*.md + stats.json + diagrams/*.mmd
+Synthesizes context from doc/modules/*.md + doc/stats_general.json + diagrams/*.mmd
 into a structured JSON for thesis-writer and readme-writer agents.
 
 Filters out deprecated/local-only content (LucaInfo, Luca.y).
@@ -220,7 +220,7 @@ def load_diagrams() -> Dict[str, str]:
 def load_stats() -> Dict[str, Any]:
     """Load only current, source-backed canonical statistics.
 
-    Never silently substitute the historical doc/stats.json estimates.
+    Reject missing or invalid canonical statistics; never substitute estimates.
     """
     if not STATS_FILE.is_file():
         raise ValueError("Canonical statistics missing: run generate_general_statistics.py first")

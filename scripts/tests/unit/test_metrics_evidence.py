@@ -75,12 +75,13 @@ class MetricsEvidenceTests(unittest.TestCase):
             synthesize_thesis_context.STATS_FILE = original
             synthesize_thesis_context.ROOT = original_root
 
-    def test_default_pipeline_never_runs_legacy_estimates(self):
+    def test_pipeline_uses_only_canonical_statistics_generator(self):
         steps = build_pipeline(["parser"])
-        self.assertIn("general_statistics", [s.step_id for s in steps])
+        statistics = [s for s in steps if s.step_id == "general_statistics"]
+        self.assertEqual(len(statistics), 1)
+        self.assertEqual(statistics[0].command,
+                         ["python3", "scripts/generate_general_statistics.py"])
         self.assertNotIn("extract_stats", [s.step_id for s in steps])
-        self.assertIn("extract_stats", [s.step_id for s in
-                                     build_pipeline(["parser"], include_legacy_stats=True)])
 
 
 if __name__ == "__main__":
