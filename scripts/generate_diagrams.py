@@ -1402,7 +1402,6 @@ DIAGRAMS = {
     "lexer_class_diagram": generate_lexer_class_diagram,
     "lexer_intervals_object": generate_lexer_intervals_object,
     "parser_package_flowchart": generate_parser_package_flowchart,
-    "parser_class_diagram": generate_parser_class_diagram,
     "lexer_parser_sequence": generate_lexer_parser_sequence,
     "symboltable_storage": generate_symboltable_storage_object,
     "diagnostics_hierarchy": generate_diagnostics_hierarchy,
@@ -1441,7 +1440,7 @@ def main():
     elif scope == "lexer":
         targets = ["lexer_package_flowchart", "lexer_class_diagram", "lexer_intervals_object", "lexer_parser_sequence"]
     elif scope == "parser":
-        targets = ["parser_package_flowchart", "parser_class_diagram", "publisher_sequence", "symboltable_storage"]
+        targets = ["parser_package_flowchart", "publisher_sequence", "symboltable_storage"]
     elif scope == "ast":
         targets = ["ast_package_flowchart", "ast_class_diagram", "ast_construction_sequence"]
     elif scope == "utils":

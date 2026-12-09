@@ -1,4 +1,4 @@
-# Resuming OpenCode Agent Sessions (HARNESS)
+# Resuming OpenCode Agent Sessions
 
 Session resumption is **opt-in**. It is not the same as
 `--resume`: that flag skips `SUCCEEDED` stages from the manifest; `--resume-agent-sessions` resumes an incomplete OpenCode conversation.
