@@ -131,7 +131,7 @@ def diagram_source(root: Path, chapter: Path, destination: str) -> Path | None:
 
 
 def asset_source(root: Path, chapter: Path, destination: str) -> Path | None:
-    """Recognize standalone local image references under doc/assets/."""
+    """Recognize local figure sources and generated charts, not arbitrary output files."""
     raw = destination.removeprefix("<").removesuffix(">")
     url = urlsplit(raw)
     decoded = unquote(url.path)
@@ -140,7 +140,8 @@ def asset_source(root: Path, chapter: Path, destination: str) -> Path | None:
     if url.scheme or url.netloc or url.query or url.fragment or decoded.startswith("/") or "\\" in decoded or "\x00" in decoded:
         return None
     relative = Path(os.path.normpath(str(chapter.parent.relative_to(root) / decoded)))
-    if not relative.is_relative_to(Path("doc/assets")):
+    if not (relative.is_relative_to(Path("doc/assets")) or
+            relative.is_relative_to(Path("output/charts"))):
         return None
     current = chapter.parent
     for part in Path(decoded).parts:
@@ -224,7 +225,10 @@ def prepare_chapter(
                     continue
                 asset = asset_source(root, chapter, link[2])
                 if asset is not None:
-                    result.append(line if stripped.lstrip().startswith("![") else f"![{link[1]}]({link[2]})\n")
+                    if asset.is_relative_to(root / "output/charts"):
+                        result.append(f"![{link[1]}]({asset.relative_to(root).as_posix()})\n")
+                    else:
+                        result.append(line if stripped.lstrip().startswith("![") else f"![{link[1]}]({link[2]})\n")
                     continue
             except (ValueError, OSError, UnicodeError) as exc:
                 raise ValueError(f"{chapter.name}:{index + 1}: {exc}") from exc

@@ -55,9 +55,9 @@ The inbox separates artifacts by role:
 - **Diagrams**: existing Mermaid files and approved diagram proposals awaiting
   publication. An approved proposal replaces the older entry for its target
   until publication; the published file then appears exactly once.
-- **Assets**: read-only raster image previews from `doc/assets/`, shared by all
-  modules. `rendered_diagrams/` images are derived output, not independent
-  review targets. No approval, publication, or history entry is created.
+- **Assets**: read-only previews from `output/charts/` and any existing
+  illustrations in `doc/assets/`, shared by all modules. Generated images
+  are not independent review targets. No approval or publication entry is created.
 - **Approved**: approved document proposals awaiting explicit publication.
 - **Evidence**: source inventory, deterministic rebuild, comparison, audits
   and diagram catalog. These are read-only reference artifacts, not decisions.

@@ -179,7 +179,7 @@ Cada construcción FCL de tipo derivado mapea a un no terminal principal y a una
 
 El flujo de un símbolo desde el analizador léxico hasta la tabla de símbolos se resume en el diagrama siguiente.
 
-[Flujo Léxico Parser Tabla de Símbolos](../assets/rendered_diagrams/diagram_28d99b51.png)
+Flujo Léxico Parser Tabla de Símbolos: diagrama fuente pendiente de revisión.
 
 Figura 6.1 — Flujo desde el analizador léxico hasta la tabla de símbolos.
 
@@ -187,7 +187,7 @@ Figura 6.1 — Flujo desde el analizador léxico hasta la tabla de símbolos.
 
 La publicación es responsabilidad de los publicadores, no del parser directamente. El parser construye el publicador adecuado, configura su builder mediante `Director` e invoca `publish()`.
 
-[Publicación en la tabla de símbolos](../assets/rendered_diagrams/diagram_2a6a556d.png)
+Publicación en la tabla de símbolos: diagrama fuente pendiente de revisión.
 
 Figura 6.2 — Publicación de símbolos a través de la jerarquía Publisher.
 

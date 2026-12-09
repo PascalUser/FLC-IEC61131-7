@@ -220,14 +220,14 @@ def build_module_evidence(root: Path, module: str, *, java_records: list[dict] |
     relations.sort(key=lambda e: (e["source_path"], e["source_line"], e["import_name"]))
     specs = auxiliary_sources(root, module)
     # Existing statistics are listed as *candidates*, never as verified values.
-    stats = root / "doc/stats_general.json"
+    stats = root / "output/evidence/stats_general.json"
     metric_sources = [
         {"name": "java_file_inventory", "status": "computed_from_sources",
          "source_files": [r["path"] for r in production],
          "value": len(production), "unit": "Java source files",
          "caveat": "Includes generated files; count is not a quality metric."},
         {"name": "canonical_statistics_snapshot", "status": "candidate_unverified" if stats.is_file() else "absent",
-         "path": "doc/stats_general.json", "value": None,
+         "path": "output/evidence/stats_general.json", "value": None,
          "caveat": "No statistics are imported; verify snapshot provenance separately."},
     ]
     if any(s["kind"] == "bison_grammar" for s in specs):

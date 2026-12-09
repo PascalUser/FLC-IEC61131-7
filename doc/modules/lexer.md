@@ -101,14 +101,9 @@ Existing Mermaid sources relevant to this scope. References do not certify their
 
 ## Charts
 
-Existing image artifacts only. Their provenance, freshness and quantitative claims must be verified separately; no values are imported into this baseline.
+[Generated compiler-wide inventory and line coverage when available](../../output/charts/general_statistics.png)
 
-- [cyclomatic_complexity.png](../assets/cyclomatic_complexity.png)
-- [diagnostics_error_vs_warning.png](../assets/diagnostics_error_vs_warning.png)
-- [loc_per_module.png](../assets/loc_per_module.png)
-- [package_coupling.png](../assets/package_coupling.png)
-- [test_coverage.png](../assets/test_coverage.png)
-- [transformer_chain_lengths.png](../assets/transformer_chain_lengths.png)
+No module-specific chart is asserted here; additional measurements require source-backed evidence.
 
 ## Evidence Limits
 

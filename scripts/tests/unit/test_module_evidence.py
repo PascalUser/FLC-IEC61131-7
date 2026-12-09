@@ -46,7 +46,6 @@ class RepositoryTest { private SymbolTable table; }
 '''.lstrip())
         self.put("src/main/java/compiler/parser/Parser.y", "%language \"Java\"\n%token FOO BAR\n")
         self.put("doc/modules/parser.md", "Bogus claim: 82 tokens and 141 non-terminals\n")
-        self.put("doc/stats_general.json", '{"parser": {"fake_coverage": 99}}\n')
 
     def put(self, rel: str, value: str):
         path = self.root / rel
@@ -104,6 +103,7 @@ public final class Lexer {}
         self.assertEqual(lexer["production_files"][0]["generated_by"], "JFlex")
 
     def test_does_not_trust_existing_document_or_statistics(self):
+        self.put("output/evidence/stats_general.json", '{"parser": {"fake_coverage": 99}}\n')
         original = build_module_evidence(self.root, "parser")
         self.assertEqual(next(m for m in original["metric_sources"]
                               if m["name"] == "canonical_statistics_snapshot")["status"],
@@ -112,7 +112,7 @@ public final class Lexer {}
                                if m["name"] == "grammar_token_and_production_counts")["value"])
         # Changing *only* old documentation and stale charts must not change facts.
         self.put("doc/modules/parser.md", "99% accuracy, another invented narrative\n")
-        self.put("doc/stats_general.json", '{"parser": {"fake_coverage": 1}}\n')
+        self.put("output/evidence/stats_general.json", '{"parser": {"fake_coverage": 1}}\n')
         self.assertEqual(original, build_module_evidence(self.root, "parser"))
 
     def test_content_fingerprint_detects_source_changes_and_is_repeatable(self):

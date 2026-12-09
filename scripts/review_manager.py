@@ -240,9 +240,15 @@ ASSET_LIMIT = 8_000_000
 
 
 def asset_items(root):
-    directory = safe_file(root, 'doc/assets')
     result = []
-    for file in sorted(directory.rglob('*')):
+    files = []
+    for folder in ('doc/assets', 'output/charts'):
+        try:
+            directory = safe_file(root, folder)
+        except ValueError:
+            continue
+        files.extend(directory.rglob('*'))
+    for file in sorted(files):
         if file.suffix.lower() not in ASSET_TYPES or not file.is_file():
             continue
         path = file.relative_to(root).as_posix()
@@ -250,7 +256,7 @@ def asset_items(root):
             safe_file(root, path)
         except ValueError:
             continue  # do not expose symlink targets
-        status = ('DERIVED_IMAGE' if path.startswith('doc/assets/rendered_diagrams/')
+        status = ('DERIVED_IMAGE' if path.startswith(('doc/assets/rendered_diagrams/', 'output/charts/'))
                   else 'EXISTING_IMAGE')
         result.append(dict(id=path, path=path, title=file.stem, kind='asset',
                            status=status, view='assets'))

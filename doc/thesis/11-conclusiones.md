@@ -64,6 +64,6 @@ Se ha diseñado, implementado y validado un **compilador completo para FCL (IEC 
 
 La arquitectura modular, guiada por la **mantenibilidad** como atributo de calidad principal, permitió evolucionar el compilador en cinco fases iterativas sin retrabajo mayor. Los patrones de diseño (Repository, Builder, Chain of Responsibility, Template Method, Strategy, Publisher, Composite, Name Mangling) no son ornamento: cada uno resuelve una restricción concreta del dominio (tabla plana sin colisiones, publicación diferida, extensibilidad por familia, tratamiento uniforme de inicializaciones).
 
-El harness de documentación (8 agentes OpenCode) demostró que **la documentación puede ser tan mantenible como el código** cuando ambos se generan desde una única fuente de verdad (`doc/_synthesis_context.json`) y se validan automáticamente.
+El harness de documentación (8 agentes OpenCode) demostró que **la documentación puede ser tan mantenible como el código** cuando ambos se generan desde una única fuente de verdad (`output/synthesis/context.json`) y se validan automáticamente.
 
 > *"La mejor documentación es la que no se desincroniza del código."* — Principio guía del harness.

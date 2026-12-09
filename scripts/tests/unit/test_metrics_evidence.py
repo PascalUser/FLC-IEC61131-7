@@ -60,7 +60,8 @@ class MetricsEvidenceTests(unittest.TestCase):
             validate_statistics(stale, self.root)
 
     def test_synthesis_rejects_legacy_and_uses_canonical_file(self):
-        path = self.root / "doc/stats_general.json"
+        path = self.root / "output/evidence/stats_general.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(self.stats), encoding="utf-8")
         original = synthesize_thesis_context.STATS_FILE
         original_root = synthesize_thesis_context.ROOT

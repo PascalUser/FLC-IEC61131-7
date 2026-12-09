@@ -474,6 +474,17 @@ class ReviewManagerTests(unittest.TestCase):
                 rm.open_asset(self.root, invalid)
         self.assertFalse((self.root / rm.STORE).exists())
 
+    def test_generated_charts_are_read_only_and_other_output_is_private(self):
+        chart = 'output/charts/general_statistics.png'
+        self.put(chart, '').write_bytes(b'\x89PNG\r\n\x1a\n')
+        self.put('output/agent_sessions/private.png', 'private')
+        items = {item['path']: item['status'] for item in rm.asset_items(self.root)}
+        self.assertEqual(items[chart], 'DERIVED_IMAGE')
+        self.assertNotIn('output/agent_sessions/private.png', items)
+        self.assertEqual(rm.open_asset(self.root, chart)['mime'], 'image/png')
+        with self.assertRaises(ValueError):
+            rm.open_asset(self.root, 'output/agent_sessions/private.png')
+
     def test_existing_approval_becomes_unreviewed_when_snapshot_changes(self):
         self.put('doc/diagrams/architecture.mmd', 'flowchart LR\nA --> B\n')
         row = self.open('diagram')

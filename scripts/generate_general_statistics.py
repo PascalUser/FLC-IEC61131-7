@@ -5,11 +5,15 @@ is included only when its XML report is present. No estimated complexity,
 hard-coded distributions, or synthetic one-category charts are generated.
 """
 import argparse
-import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from metrics_evidence import provenance, validate_statistics
+if __package__:
+    from .metrics_evidence import provenance, validate_statistics
+    from .evidence_requests import _safe_output_dir, _write_json
+else:
+    from metrics_evidence import provenance, validate_statistics
+    from evidence_requests import _safe_output_dir, _write_json
 
 import matplotlib
 matplotlib.use("Agg")
@@ -18,8 +22,8 @@ import matplotlib.pyplot as plt
 ROOT = Path(__file__).resolve().parent.parent
 PRODUCTION = ROOT / "src/main/java/compiler"
 TESTS = ROOT / "src/test/java"
-OUTPUT = ROOT / "doc/assets/general_statistics.png"
-JSON_OUTPUT = ROOT / "doc/stats_general.json"
+OUTPUT = ROOT / "output/charts/general_statistics.png"
+JSON_OUTPUT = ROOT / "output/evidence/stats_general.json"
 MODULES = ("lexer", "parser", "ast", "generator", "repository")
 
 
@@ -124,14 +128,15 @@ def main():
     }
 
     validate_statistics(data, ROOT)
-    JSON_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    JSON_OUTPUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    _write_json(ROOT, JSON_OUTPUT.relative_to(ROOT), data)
     print(f"Wrote {JSON_OUTPUT.relative_to(ROOT)}")
 
     if args.json_only:
         return
 
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    _safe_output_dir(ROOT, OUTPUT.parent.relative_to(ROOT))
+    if OUTPUT.is_symlink():
+        raise ValueError("Unsafe chart output symlink")
     names = list(MODULES)
     file_counts = [modules[m]["java_files"] for m in names]
     loc_counts = [modules[m]["non_comment_lines"] for m in names]

@@ -12,8 +12,8 @@ You are the README writer for this repository (FLC compiler for IEC 61131-7, Jav
 
 Hard rules:
 
-1. Never invent commands, dependencies, badges, or features not in `pom.xml` or `doc/_synthesis_context.json` (readme_view). If unconfirmed, omit or mark TODO.
-2. Before writing, read: `pom.xml`, `doc/_synthesis_context.json` (readme_view), current `README.md`, list `src/main/java` to confirm package structure.
+1. Never invent commands, dependencies, badges, or features not in `pom.xml` or `output/synthesis/context.json` (readme_view). If unconfirmed, omit or mark TODO.
+2. Before writing, read: `pom.xml`, `output/synthesis/context.json` (readme_view), current `README.md`, list `src/main/java` to confirm package structure.
 3. Minimum README structure:
    * Title + one-line purpose (match existing `readme.md` spirit)
    * Real badges if CI exists (check `.github/workflows`; if none, no badges)
@@ -36,7 +36,7 @@ Hard rules:
 Workflow:
 
 * Read `output/documentation_evidence.json` and inspect each relevant finding against README and actual files. Run `python3 scripts/synthesize_thesis_context.py` if the canonical statistics snapshot is current.
-* Read `doc/_synthesis_context.json` (readme_view) as a draft inventory, not an authoritative architecture; verify the pipeline against `compiler.FlcCompiler`, source declarations, and current diagrams.
+* Read `output/synthesis/context.json` (readme_view) as a draft inventory, not an authoritative architecture; verify the pipeline against `compiler.FlcCompiler`, source declarations, and current diagrams.
 * Use `pom.xml` for versions, commands, requirements; cross-check documented examples with the actual build. If evidence is missing, report BLOCKED rather than fabricate a working command.
 * Link to `doc/modules/` not thesis and deliver the result as a unified diff patch.
 * End with exactly one `HARNESS_RESULT_JSON:` outcome and source-backed evidence per `.opencode/agents/PATCH_POLICY.md`; NO_CHANGES requires inspection of the current README and related sources.

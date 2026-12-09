@@ -72,6 +72,10 @@ def validate_png_refs(filepath, content):
         png_path = ASSETS_DIR / png_name
         if not png_path.exists():
             violations.append(f"  Missing PNG: {png_name} referenced in {filepath.name}")
+    for match in re.finditer(r"output/charts/([\w-]+\.png)", content):
+        chart = ROOT / "output/charts" / match.group(1)
+        if not chart.is_file() or chart.is_symlink():
+            violations.append(f"  Missing generated chart: {match.group(1)} in {filepath.name}")
     return violations
 
 

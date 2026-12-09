@@ -35,7 +35,6 @@ Fuera de alcance: generación de código objetivo, optimización, enlace, ejecuc
 
 El desarrollo siguió un **ciclo de vida iterativo e incremental** con una única entrega final (single release), estructurado en cinco fases arquitectónicas que reflejan la evolución del sistema:
 
-[Ciclo de vida iterativo con única entrega](../diagrams/thesis_01_introduccion_a59bd5a0.mmd)
 
 **Figura 1.1** — Evolución arquitectónica en cinco fases iterativas.
 

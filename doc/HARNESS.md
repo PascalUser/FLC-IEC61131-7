@@ -67,7 +67,7 @@ Also, invocable directly with `@agent-name` inside an OpenCode session.
 
 Run `python3 scripts/generate_general_statistics.py` to regenerate the canonical inventory and chart. Use `--json-only` for the inventory alone. The inventory counts source files, non-comment source lines and test classes; JaCoCo coverage is included only when its XML report exists. Counts do not establish quality or test freshness. Unsupported measurements require a validated extractor before citation.
 
-The canonical snapshot is `doc/stats_general.json`; `doc/assets/general_statistics.png` is the current chart output. Both are generated artifacts. Their relocation, and migration of remaining figure inputs, are a separate change required before deleting the PNG files.
+The canonical snapshot is `output/evidence/stats_general.json`; `output/charts/general_statistics.png` is generated from the same sources. Both are untracked outputs. Mermaid source files and author review attestations remain versioned in `doc/`.
 
 ## Relational Diagrams — Mermaid
 
@@ -124,9 +124,9 @@ The source Markdown and Mermaid files are not rewritten. Missing Mermaid sources
 ## Synthesis Pipeline — Modules to Thesis/README
 
 ```
-doc/modules/*.md + doc/stats_general.json + doc/diagrams/*.mmd
+doc/modules/*.md + output/evidence/stats_general.json + doc/diagrams/*.mmd
     --(synthesize_thesis_context.py)-->
-doc/_synthesis_context.json
+output/synthesis/context.json
     |
     +-- thesis_view  --> thesis-writer (12 chapters)
     +-- readme_view  --> readme-writer (architecture summary)
@@ -145,7 +145,7 @@ doc/_synthesis_context.json
 
 ### Synthesis Script
 
-`scripts/synthesize_thesis_context.py` reads all `doc/modules/*.md` + `doc/stats_general.json` + `doc/diagrams/*.mmd`, filters out deprecated (`@deprecated`, `LucaInfo`, `Luca.y`), outputs `doc/_synthesis_context.json` with:
+`scripts/synthesize_thesis_context.py` reads all `doc/modules/*.md` + `output/evidence/stats_general.json` + `doc/diagrams/*.mmd`, filters out deprecated (`@deprecated`, `LucaInfo`, `Luca.y`), outputs `output/synthesis/context.json` with:
 
 * **thesis_view**: full structured data per module + diagrams (fenced with `mermaid`) + stats + `module_chapter_mapping`
 * **readme_view**: condensed architecture summary (pipeline mermaid + key classes)

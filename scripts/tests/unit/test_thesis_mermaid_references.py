@@ -68,6 +68,35 @@ class ThesisMermaidReferencesTests(unittest.TestCase):
             with self.subTest(prefix=prefix), self.assertRaisesRegex(ValueError, "Missing figure asset"):
                 self.prepare(f"{prefix}[Missing](../assets/missing.png)\n", f"missing-{index}")
 
+    def test_generated_chart_expands_to_repository_relative_path(self):
+        asset = self.root / "output/charts/general_statistics.png"
+        asset.parent.mkdir(parents=True)
+        asset.write_bytes(PNG)
+        prepared = self.prepare("[Inventory](../../output/charts/general_statistics.png)\n")
+        self.assertEqual(prepared, "![Inventory](output/charts/general_statistics.png)\n")
+        self.assertEqual(self.calls, [])
+        asset.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing figure asset"):
+            self.prepare("[Inventory](../../output/charts/general_statistics.png)\n", "missing-chart")
+
+    @unittest.skipUnless(shutil.which("pandoc"), "Pandoc unavailable")
+    def test_pandoc_embeds_generated_chart(self):
+        asset = self.root / "output/charts/general_statistics.png"
+        asset.parent.mkdir(parents=True)
+        asset.write_bytes(PNG)
+        self.prepare("[Inventory](../../output/charts/general_statistics.png)\n")
+        build = self.root / "output/build"
+        target = build / "test.docx"
+        result = subprocess.run([
+            "pandoc", str(build / "chapters/01.md"), "--to=docx",
+            f"--resource-path={build}:{self.chapter.parent}:{self.root}", "-o", str(target),
+        ], cwd=build, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Could not fetch resource", result.stderr)
+        with zipfile.ZipFile(target) as docx:
+            self.assertIn("<w:drawing>", docx.read("word/document.xml").decode())
+            self.assertTrue(any(name.startswith("word/media/") for name in docx.namelist()))
+
     def test_repeated_figures_render_once_and_keep_captions(self):
         text = ("[First](../diagrams/composite.mmd)\n\n"
                 "![Second](../diagrams/composite.mmd)\n")

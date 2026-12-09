@@ -25,7 +25,7 @@ También invocables directamente con `@nombre-agente` dentro de una sesión de O
 Cambio de código
     │
     ├─► generate_general_statistics.py
-    │     → doc/assets/general_statistics.png + doc/stats_general.json
+    │     → output/charts/general_statistics.png + output/evidence/stats_general.json
     │
     ├─► /diagram-refresh <scope>
     │     generate_diagrams.py → doc/diagrams/*.mmd (raw mermaid)
@@ -34,11 +34,11 @@ Cambio de código
     │     doc-writer lee síntesis + mermaid → doc/modules/<paquete>.md
     │
     ├─► /synthesis
-    │     synthesize_thesis_context.py → doc/_synthesis_context.json
+    │     synthesize_thesis_context.py → output/synthesis/context.json
     │
     ├─► /thesis-build [foco]
     │     thesis-writer lee síntesis + mermaid → doc/thesis/*.md
-    │     render_mermaid.py → ../assets/rendered_diagrams/*.png
+    │     render_mermaid.py → PNG temporales bajo output/
     │     build_thesis.sh → Tesis.docx
     │
     └─► /readme-update
@@ -51,14 +51,14 @@ Cambio de código
 |----------------------------------------|-----------------------------------------------------------------------------------------------------|
 | `scripts/generate_general_statistics.py` | Inventario de fuentes Java y cobertura JaCoCo cuando existe XML → PNG + JSON |
 | `scripts/generate_diagrams.py`         | Diagramas relacionales (class, sequence, flow, package, object) → `.mmd`                            |
-| `scripts/render_mermaid.py`            | Renderiza `mermaid` en capítulos tesis → PNG en `../assets/rendered_diagrams/`                      |
-| `scripts/synthesize_thesis_context.py` | Lee modules + stats + diagrams → `doc/_synthesis_context.json` (single source of truth)             |
+| `scripts/render_mermaid.py`            | Renderiza fuentes Mermaid → PNG temporales bajo `output/`                      |
+| `scripts/synthesize_thesis_context.py` | Lee modules + stats + diagrams → `output/synthesis/context.json` (single source of truth)             |
 | `scripts/build_thesis.sh`              | Concatena capítulos + pandoc (`config/pandoc/defaults.yaml`) → `Tesis.docx`                         |
 | `scripts/validate_docs.py`             | Valida markdown (sin imágenes markdown, sin paréntesis en headings, PNGs existen, mermaid válido)   |
 
 ## Flujo mermaid → PNG en tesis
 
-Los capítulos referencian los diagramas Mermaid de `doc/diagrams/` y los gráficos existentes de `doc/assets/`. El constructor prepara copias temporales bajo `output/`, expande las referencias y renderiza los Mermaid con `mmdc`. Pandoc compila esas copias con `config/pandoc/defaults.yaml` y produce `output/Tesis.docx`. No se modifican los capítulos originales ni los Mermaid durante la compilación.
+Los capítulos referencian los diagramas Mermaid de `doc/diagrams/` y los gráficos generados en `output/charts/`. El constructor prepara copias temporales bajo `output/`, expande las referencias y renderiza los Mermaid con `mmdc`. Pandoc compila esas copias con `config/pandoc/defaults.yaml` y produce `output/Tesis.docx`. No se modifican los capítulos originales ni los Mermaid durante la compilación.
 
 ## Agents y validación
 

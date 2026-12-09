@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
 """
-Synthesizes context from doc/modules/*.md + doc/stats_general.json + diagrams/*.mmd
+Synthesizes context from doc/modules/*.md + output/evidence/stats_general.json + diagrams/*.mmd
 into a structured JSON for thesis-writer and readme-writer agents.
 
 Filters out deprecated/local-only content (LucaInfo, Luca.y).
 
-Output: doc/_synthesis_context.json
+Output: output/synthesis/context.json
 """
 import json
 import re
 from pathlib import Path
 from typing import Dict, List, Any
 
-from metrics_evidence import validate_statistics
+if __package__:
+    from .metrics_evidence import validate_statistics
+    from .evidence_requests import _write_json
+else:
+    from metrics_evidence import validate_statistics
+    from evidence_requests import _write_json
 
 ROOT = Path(__file__).parent.parent
 MODULES_DIR = ROOT / "doc" / "modules"
 DIAGRAMS_DIR = ROOT / "doc" / "diagrams"
-STATS_FILE = ROOT / "doc" / "stats_general.json"
-OUTPUT_FILE = ROOT / "doc" / "_synthesis_context.json"
+STATS_FILE = ROOT / "output/evidence/stats_general.json"
+OUTPUT_FILE = ROOT / "output/synthesis/context.json"
 
 # Classes/files to exclude (deprecated or local-only)
 EXCLUDE_PATTERNS = [
@@ -90,12 +95,14 @@ def extract_class_table(content: str) -> List[Dict[str, str]]:
 
 
 def extract_chart_references(content: str) -> List[Dict[str, str]]:
-    """Extract chart/image references (PNGs from assets/)."""
+    """Extract Markdown links to generated charts."""
     charts = []
-    pattern = r"!\[([^\]]*)\]\(([^)]+)\)"
+    pattern = r"!?\[([^\]]*)\]\(([^)]+)\)"
     for match in re.finditer(pattern, content):
         alt = match.group(1).strip()
         path = match.group(2).strip()
+        if "output/charts/" not in path or not path.endswith(".png"):
+            continue
         start = max(0, match.start() - 200)
         context = content[start:match.start()].strip().split("\n")[-1] if start > 0 else ""
         if not should_exclude(alt) and not should_exclude(path):
@@ -296,8 +303,7 @@ def main():
     }
 
     # Write output
-    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_FILE.write_text(json.dumps(output, indent=2, ensure_ascii=False))
+    _write_json(ROOT, OUTPUT_FILE.relative_to(ROOT), output)
     print(f"Synthesis written to: {OUTPUT_FILE}")
 
 

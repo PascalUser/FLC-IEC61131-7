@@ -33,6 +33,8 @@ mkdir -p "$ROOT_DIR/output" "$(dirname "$OUT")"
 BUILD_DIR="$(mktemp -d "$ROOT_DIR/output/thesis-build.XXXXXXXX")"
 trap 'rm -rf -- "$BUILD_DIR"' EXIT
 
+echo "Generating current source-backed statistics and chart..."
+python3 "$ROOT_DIR/scripts/generate_general_statistics.py"
 echo "Preparing chapter copies and rendering Mermaid diagrams..."
 python3 "$ROOT_DIR/scripts/render_mermaid.py" --workspace "$BUILD_DIR"
 CHAPTERS=("$BUILD_DIR/chapters"/*.md)

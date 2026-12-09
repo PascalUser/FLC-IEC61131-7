@@ -53,7 +53,7 @@
 * **Maven 3.9.x** — <https://maven.apache.org/>
 * **Gradle 8.x** — <https://gradle.org/>
 * **Pandoc 3.x** — <https://pandoc.org/>
-* **Mermaid CLI (@mermaid-js/mermaid-cli)** — <https://github.com/mermaid-js/mermaid-cli>
+* **Mermaid CLI (`@mermaid-js/mermaid-cli`)** — <https://github.com/mermaid-js/mermaid-cli>
 * **Puppeteer / chrome-headless-shell** — <https://pptr.dev/>
 
 ## Metodologías
