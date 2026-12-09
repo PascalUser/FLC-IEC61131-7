@@ -157,9 +157,12 @@ The DOCX build uses explicit front matter in `doc/thesis/00-portada.md` and rege
 
 ## Validation
 
+Follow the [test protocol](TEST_PROTOCOL.md) for suite boundaries and naming.
+
 ```sh
 docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_container.sh
 docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -q
 docker compose exec -u devuser docs python3 scripts/generate_general_statistics.py
 docker compose exec -u devuser docs python3 scripts/validate_docs.py
 python3 scripts/audit_repository_baseline.py
@@ -182,7 +185,7 @@ private Git baseline there, not in the original repository. Local credentials,
 existing output, handoff files, Git history and the original review/session state
 are not copied. Stop concurrent editing and Harness runs before acceptance.
 
-The runner checks Compose, the real container smoke, unit tests, statistics,
+The runner checks Compose, the real container smoke, unit and integration tests, statistics,
 synthesis, diagram candidates, source-first Parser requests and audit, document
 validation, repository inventory, thesis compilation and the local review
 backend. Supported requests must be fulfilled and unsupported ones must remain

@@ -76,7 +76,7 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         raw = "\n".join(json.dumps(event) for event in events) + "\n"
         completed = subprocess.CompletedProcess(spec.command, 0, stdout=raw, stderr="")
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.subprocess.run", return_value=completed
+            "run_all_agents.run_bounded", return_value=completed
         ) as invocation:
             execute_step(spec, rec, logs_dir=self.root / "output/logs",
                          patches_dir=self.root / "output/patches",
@@ -101,7 +101,7 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         }) for _ in range(2)) + "\n"
         completed = subprocess.CompletedProcess(spec.command, 0, stdout=raw, stderr="")
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.subprocess.run", return_value=completed
+            "run_all_agents.run_bounded", return_value=completed
         ):
             execute_step(spec, rec, logs_dir=self.root / "output/logs",
                          patches_dir=self.root / "output/patches",
@@ -127,7 +127,7 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         proc = subprocess.CompletedProcess(spec.command, 0,
                     stdout=self.answer(evidence_requests=[self.proposal()]), stderr="")
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.subprocess.run", return_value=proc
+            "run_all_agents.run_bounded", return_value=proc
         ):
             execute_step(spec, record, logs_dir=self.root / "output/logs",
                          patches_dir=self.root / "output/patches", capture_logs=False)
@@ -150,7 +150,7 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         proposal.write_text("example patch, not applied\n")
         proc = subprocess.CompletedProcess(spec.command, 0, stdout="", stderr="")
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.subprocess.run", return_value=proc
+            "run_all_agents.run_bounded", return_value=proc
         ), patch("run_all_agents.audit_module", return_value=audit):
             execute_step(spec, rec, logs_dir=self.root / "output/logs",
                          patches_dir=self.root / "output/proposed_patches", capture_logs=False)
@@ -169,7 +169,7 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         (audit_dir / "parser.json").write_text(json.dumps({"status": "EVIDENCE_VALIDATED"}))
         proc = subprocess.CompletedProcess(spec.command, 0, stdout="", stderr="")
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.subprocess.run", return_value=proc
+            "run_all_agents.run_bounded", return_value=proc
         ), patch("run_all_agents.audit_module", return_value={"status": "BLOCKED"}):
             execute_step(spec, rec, logs_dir=self.root / "output/logs",
                          patches_dir=self.root / "output/proposed_patches", capture_logs=False)

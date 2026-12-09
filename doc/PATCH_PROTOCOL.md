@@ -2,6 +2,10 @@
 
 All documentation, harness, script, and Javadoc changes in `FLC-IEC61131-7` follow a strict patch-review workflow so the repository owner retains full control over every modification and commit.
 
+Harness regression tests must follow the [test protocol](TEST_PROTOCOL.md).
+A corrective patch to an applied but uncommitted patch may use an alphabetic
+suffix (for example `0001a-...patch`) and must declare the original dependency.
+
 ## 1. Mandatory Patch Contract
 
 Every proposed patch MUST be accompanied by the following metadata block:

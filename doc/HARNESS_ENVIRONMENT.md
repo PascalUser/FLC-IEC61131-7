@@ -45,7 +45,13 @@ Direct pins alone do not establish that every dependency is necessary. The host 
 From the host, use `docker compose config --quiet`, then
 `docker compose build docs` and `docker compose up -d --force-recreate docs`.
 Run `docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_container.sh`
-and `docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q`.
+and both regression suites:
+
+```sh
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -q
+```
+
 The smoke script is located in `scripts/tests/system/`. Do not remove the
 named OpenCode volume.
 

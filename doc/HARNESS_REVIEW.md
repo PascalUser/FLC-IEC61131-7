@@ -180,8 +180,9 @@ to roll back moved directories if a filesystem operation fails.
 
 ```sh
 python3 -m unittest discover -s scripts/tests/unit -p test_review_manager.py -v
-# Full existing suite in the established container:
+# Both regression suites in the established container:
 docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -q
 ```
 
 Open the existing blocked OpenCode proposal and reject it. Open the Composite

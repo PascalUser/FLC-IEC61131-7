@@ -43,6 +43,10 @@ from scripts.opencode_sessions import (
     repository_digest,
 )
 from scripts.provider_errors import classify_provider_failure
+from scripts.process_runner import (
+    DEFAULT_AGENT_TIMEOUT, DEFAULT_STEP_TIMEOUT, DEFAULT_TERMINATE_GRACE,
+    TIMEOUT_EXIT_CODE, ProcessTimedOut, positive_seconds, run_bounded,
+)
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_STATE_FILE = ROOT / "output" / "harness_state.json"
@@ -685,6 +689,9 @@ def execute_step(
         repair_invalid_result: bool = False,
         jsonl_output: bool = False,
         agent_record: Optional[StepRecord] = None,
+        agent_timeout: int = DEFAULT_AGENT_TIMEOUT,
+        step_timeout: int = DEFAULT_STEP_TIMEOUT,
+        terminate_grace: int = DEFAULT_TERMINATE_GRACE,
 ) -> None:
     if spec.kind == "audit":
         run_source_first_audit(spec, rec, agent_record=agent_record)
@@ -713,13 +720,19 @@ def execute_step(
     rec.transition_to(StepState.RUNNING)
 
     t0 = time.monotonic()
+    timeout_failure = None
     try:
-        proc = subprocess.run(
+        proc = run_bounded(
             command,
             cwd=str(ROOT),
-            text=True,
             capture_output=capture_logs or spec.kind == "opencode",
+            timeout=agent_timeout if spec.kind == "opencode" else step_timeout,
+            terminate_grace=terminate_grace,
         )
+    except ProcessTimedOut as exc:
+        timeout_failure = str(exc)
+        proc = subprocess.CompletedProcess(command, TIMEOUT_EXIT_CODE,
+                                           exc.stdout, exc.stderr)
     except FileNotFoundError as exc:
         elapsed = time.monotonic() - t0
         if spec.kind == "opencode":
@@ -784,6 +797,12 @@ def execute_step(
         log_path.write_text(combined, encoding="utf-8")
         rec.log_file = str(log_path.relative_to(ROOT))
 
+    if timeout_failure is not None:
+        rec.transition_to(StepState.FAILED, reason=timeout_failure,
+                          returncode=TIMEOUT_EXIT_CODE, duration_sec=elapsed)
+        print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
+        return
+
     if spec.kind == "opencode" and proc.returncode == 0:
         agent_result: Dict[str, Any] = {}
         try:
@@ -798,8 +817,16 @@ def execute_step(
                         spec.command, spec.step_id, ROOT,
                         rec.opencode_session_id, model_override, str(exc),
                         logs_dir=logs_dir, capture_logs=capture_logs,
+                        timeout=agent_timeout, terminate_grace=terminate_grace,
                     )
                     agent_result = validate_agent_output(repaired, ROOT)
+                except ProcessTimedOut as repair_error:
+                    rec.transition_to(StepState.FAILED,
+                                      reason=f"repair-{repair_error}",
+                                      returncode=TIMEOUT_EXIT_CODE,
+                                      duration_sec=time.monotonic() - t0)
+                    print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
+                    return
                 except (ValueError, OSError) as repair_error:
                     exc = repair_error
                 else:
@@ -807,9 +834,10 @@ def execute_step(
             if exc is not None:
                 rec.transition_to(StepState.FAILED,
                                   reason=f"invalid-agent-result: {exc}",
-                                  returncode=1, duration_sec=elapsed)
+                                  returncode=1, duration_sec=time.monotonic() - t0)
                 print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
                 return
+        elapsed = time.monotonic() - t0
         assert agent_result is not None
         rec.agent_outcome = agent_result["outcome"]
         rec.inspected_sources = agent_result["inspected_sources"]
@@ -979,6 +1007,15 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Print ordered pipeline step IDs and exit.",
     )
+    parser.add_argument("--agent-timeout", type=positive_seconds,
+                        default=DEFAULT_AGENT_TIMEOUT,
+                        help="Maximum seconds per OpenCode turn (default: %(default)s).")
+    parser.add_argument("--step-timeout", type=positive_seconds,
+                        default=DEFAULT_STEP_TIMEOUT,
+                        help="Maximum seconds per external non-agent step (default: %(default)s).")
+    parser.add_argument("--terminate-grace", type=positive_seconds,
+                        default=DEFAULT_TERMINATE_GRACE,
+                        help="Seconds for process termination grace (default: %(default)s).")
     return parser.parse_args(argv)
 
 
@@ -1115,6 +1152,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             logs_dir=DEFAULT_LOGS_DIR,
             patches_dir=DEFAULT_PATCHES_DIR,
             capture_logs=not args.no_capture_logs,
+            agent_timeout=args.agent_timeout,
+            step_timeout=args.step_timeout,
+            terminate_grace=args.terminate_grace,
             session_store=(SessionStore(args.agent_session_dir if args.agent_session_dir.is_absolute()
                                         else ROOT / args.agent_session_dir)
                            if args.resume_agent_sessions else None),

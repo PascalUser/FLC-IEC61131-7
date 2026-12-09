@@ -6,12 +6,14 @@ Only the new assistant turn is returned for independent contract verification.
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 from typing import Optional, Sequence
 
 from scripts.opencode_sessions import extract_json_event_errors, parse_json_events
 from scripts.provider_errors import classify_provider_failure
+from scripts.process_runner import (
+    DEFAULT_AGENT_TIMEOUT, DEFAULT_TERMINATE_GRACE, ProcessTimedOut, run_bounded,
+)
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
@@ -20,6 +22,8 @@ def repair_agent_turn(
     original_command: Sequence[str], step_id: str, root: Path,
     session_id: str, model: Optional[str], failure: str, *,
     logs_dir: Path, capture_logs: bool,
+    timeout: int = DEFAULT_AGENT_TIMEOUT,
+    terminate_grace: int = DEFAULT_TERMINATE_GRACE,
 ) -> str:
     """Request one corrected answer in the same session; never accept old output.
 
@@ -45,7 +49,20 @@ def repair_agent_turn(
         cmd += ["--model", model]
     cmd += ["--session", session_id, "--format", "json", prompt]
     print(f"[REPAIR] {step_id}: one additional turn in session {session_id}")
-    proc = subprocess.run(cmd, cwd=str(root), text=True, capture_output=True)
+    try:
+        proc = run_bounded(cmd, cwd=str(root), capture_output=True,
+                           timeout=timeout, terminate_grace=terminate_grace)
+    except ProcessTimedOut as exc:
+        # Retain assistant text and diagnostic events, never raw tool output.
+        _, partial_text = parse_json_events(exc.stdout)
+        diagnostics = ANSI.sub("", exc.stderr)
+        errors = extract_json_event_errors(exc.stdout)
+        if capture_logs:
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            with (logs_dir / f"{step_id}.log").open("a", encoding="utf-8") as log:
+                log.write("\n--- REPAIR TIMEOUT ---\n" + ANSI.sub("", partial_text))
+                log.write("\n" + diagnostics + "\n" + errors + "\n")
+        raise
     seen_session_id, new_text = parse_json_events(proc.stdout or "")
     if seen_session_id is not None and seen_session_id != session_id:
         raise ValueError("repair returned a different OpenCode session")

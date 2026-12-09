@@ -36,7 +36,7 @@ class CleanOpenCodeOutputTests(unittest.TestCase):
             )
             stderr = io.StringIO()
             with patch("run_all_agents.ROOT", root), patch(
-                "run_all_agents.subprocess.run", return_value=completed
+                "run_all_agents.run_bounded", return_value=completed
             ), contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
                 execute_step(spec, record, logs_dir=root / "output/logs",
                              patches_dir=root / "output/patches", capture_logs=True)
@@ -58,7 +58,7 @@ class CleanOpenCodeOutputTests(unittest.TestCase):
                          "evidence": [], "patch": None}
             shown = io.StringIO()
             with patch("run_all_agents.ROOT", root), patch(
-                "run_all_agents.subprocess.run", return_value=completed
+                "run_all_agents.run_bounded", return_value=completed
             ), patch("run_all_agents.validate_agent_output", return_value=validated) as validate, \
                     contextlib.redirect_stdout(shown):
                 execute_step(spec, record, logs_dir=root / "output/logs",
@@ -77,7 +77,7 @@ class CleanOpenCodeOutputTests(unittest.TestCase):
                                                     stdout="", stderr="\x1b[31mError\x1b[0m\n")
             stderr = io.StringIO()
             with patch("run_all_agents.ROOT", root), patch(
-                "run_all_agents.subprocess.run", return_value=completed
+                "run_all_agents.run_bounded", return_value=completed
             ), contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
                 execute_step(spec, record, logs_dir=root / "output/logs",
                              patches_dir=root / "output/patches", capture_logs=False)

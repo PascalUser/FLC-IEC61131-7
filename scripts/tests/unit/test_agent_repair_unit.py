@@ -24,14 +24,15 @@ class AgentRepairTests(unittest.TestCase):
                 {"type": "text", "sessionID": sid, "part": {"text": report}},
             ]
             calls = []
-            def fake_run(command, *, cwd, text, capture_output):
+            def fake_run(command, *, cwd, capture_output, timeout, terminate_grace):
                 self.assertEqual(cwd, str(root))
-                self.assertTrue(text)
+                self.assertGreater(timeout, 0)
+                self.assertGreater(terminate_grace, 0)
                 self.assertTrue(capture_output)
                 calls.append(command)
                 return subprocess.CompletedProcess(command, 0,
                     stdout="\n".join(json.dumps(e) for e in events), stderr="")
-            with patch("scripts.agent_repair.subprocess.run", side_effect=fake_run):
+            with patch("scripts.agent_repair.run_bounded", side_effect=fake_run):
                 result = repair_agent_turn(
                     ["opencode", "run", "--agent", "doc-writer", "original"],
                     "docs_update_parser", root, sid, "google/gemini-3.6-flash",
@@ -56,7 +57,7 @@ class AgentRepairTests(unittest.TestCase):
             ]
             for code, event, pattern in cases:
                 with self.subTest(pattern=pattern), patch(
-                    "scripts.agent_repair.subprocess.run",
+                    "scripts.agent_repair.run_bounded",
                     return_value=subprocess.CompletedProcess(["opencode"], code,
                         stdout=json.dumps(event), stderr=""),
                 ), self.assertRaisesRegex(ValueError, pattern):
