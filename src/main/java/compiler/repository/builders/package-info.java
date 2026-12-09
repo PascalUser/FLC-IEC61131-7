@@ -6,7 +6,8 @@
  * <ul>
  *   <li>{@link compiler.repository.builders.LexemeInfoMutator} - interface defining the builder contract</li>
  *   <li>{@link compiler.repository.builders.LexemeInfoBuilder} - concrete implementation with {@code build()}</li>
- *   <li>{@link compiler.repository.builders.Director} - predefined recipes for common patterns (literals, defaults)</li>
+ *   <li>{@link compiler.repository.builders.Director} - predefined recipes for common patterns
+ *       (literals, defaults)</li>
  * </ul>
  *
  * @see compiler.repository.builders.LexemeInfoMutator

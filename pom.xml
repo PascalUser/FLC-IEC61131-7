@@ -30,12 +30,25 @@
         <junit.version>5.11.4</junit.version>
         <!-- Mockito 4.11.0: Last version compatible with Java 8 runtime -->
         <mockito.version>4.11.0</mockito.version>
+        <objenesis.version>3.6</objenesis.version>
 
         <!-- ================= SonarQube & Coverage Properties ================= -->
         <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <sonar.exclusions>**/Parser.java,**/Lexer.java,**/LucaInfo.java</sonar.exclusions>
         <sonar.coverage.exclusions>**/Parser.java,**/Lexer.java,**/LucaInfo.java</sonar.coverage.exclusions>
     </properties>
+
+    <!-- ======================= Dependency Management ======================== -->
+    <dependencyManagement>
+        <dependencies>
+            <!-- Overrides transitive objenesis 3.3 from mockito-inline (CVE-2026-116486) -->
+            <dependency>
+                <groupId>org.objenesis</groupId>
+                <artifactId>objenesis</artifactId>
+                <version>${objenesis.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <!-- ============================ Dependencies ============================ -->
     <dependencies>

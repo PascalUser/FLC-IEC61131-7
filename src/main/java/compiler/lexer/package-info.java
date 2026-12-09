@@ -15,7 +15,8 @@
  * <p>Processing follows a two-phase pipeline per token:</p>
  * <ol>
  *   <li>Preprocessing: {@link compiler.lexer.internals.LexicalPreprocessors} - transformer chains</li>
- *   <li>Semantic analysis: {@link compiler.lexer.internals.LexicalAnalyzers} - validation and symbol table registration</li>
+ *   <li>Semantic analysis: {@link compiler.lexer.internals.LexicalAnalyzers}
+ *       - validation and symbol table registration</li>
  * </ol>
  *
  * @see compiler.lexer.Lexer

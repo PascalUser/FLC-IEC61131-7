@@ -55,7 +55,8 @@ public final class RuleblockASTBuilder {
         return factory(current, astChildren, configuration);
     }
 
-    private static AbstractAstNode factory(ParserTreeNode node, List<AbstractAstNode> children, List<Operator> configuration) {
+    private static AbstractAstNode factory(ParserTreeNode node, List<AbstractAstNode> children,
+                                           List<Operator> configuration) {
         switch (node.label()) {
             case IDENTIFIER:
                 if (!children.isEmpty()) {
