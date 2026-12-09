@@ -42,16 +42,14 @@
 
 ## Herramientas usadas
 
-* **JFlex 1.8.2** — <http://jflex.de/>
+* **JFlex (plugin Maven 1.9.1)** — <http://jflex.de/>
 * **GNU Bison 3.8.2** — <https://www.gnu.org/software/bison/>
 * **JUnit 5 (Jupiter)** — <https://junit.org/junit5/>
-* **Mockito 5.x** — <https://site.mockito.org/>
+* **Mockito 4.11.0** — <https://site.mockito.org/>
 * **JaCoCo 0.8.x** — <https://www.jacoco.org/>
-* **Checkstyle 10.x** — <https://checkstyle.org/>
+* **Checkstyle (plugin Maven 3.3.1)** — <https://checkstyle.org/>
 * **SpotBugs 4.x** — <https://spotbugs.github.io/>
-* **PMD 6.x** — <https://pmd.github.io/>
 * **Maven 3.9.x** — <https://maven.apache.org/>
-* **Gradle 8.x** — <https://gradle.org/>
 * **Pandoc 3.x** — <https://pandoc.org/>
 * **Mermaid CLI (`@mermaid-js/mermaid-cli`)** — <https://github.com/mermaid-js/mermaid-cli>
 * **Puppeteer / chrome-headless-shell** — <https://pptr.dev/>

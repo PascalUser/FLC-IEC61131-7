@@ -16,6 +16,12 @@ All subagents in `.opencode/agents/` operate under a strict read-and-propose con
 4. **Source-of-truth grounding**: Inspect the actual `compiler.*` source tree under `src/main/java/compiler/` and tests under `src/test/java/` before making claims. Never invent metrics, classes, packages, or behavior.
 5. **Handoff & logging**: Do NOT write to `/.opencode/log.txt` (deprecated). Include any necessary update to `handoff/HANDOFF.txt` inside the proposed patch or report the status summary for the user to record upon approval.
 
+## Published documentation
+
+Architecture, sequence, dependency, state and flow diagrams belong in external Mermaid sources. Do not draw them with text characters, indented code, fenced blocks or TXT files. Code, grammar, formal notation, console output, logs and informational directory trees are valid. Ground project commands in the POM and actual scripts.
+
+Writers introduce each chapter's question and explain significant figures and tables in context. Identify the question a figure answers, check the catalog and reuse reviewed sources. For a missing or unreadable view, cite its purpose, source files and required detail through EVIDENCE_REQUEST_POLICY.md. Use the diagram architect or existing generator correction workflow, preserve relationships and record the reason for any split. Human review covers meaning, explanatory depth and legibility at publication size.
+
 ## Machine-readable result contract (required for every OpenCode invocation)
 
 Print exactly one single-line `HARNESS_RESULT_JSON: {...}` marker on stdout.

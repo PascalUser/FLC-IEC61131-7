@@ -24,7 +24,7 @@ Hard rules:
    * Lifecycle integration: iterative development with single release
    * Extensibility: how to add new agents/scripts
 5. Reference specific files and commands.
-6. Use prose or tables. Link current reviewed external Mermaid only if needed; request new evidence instead of embedding or recovering historical diagrams.
+6. Use prose or tables. Link current reviewed external Mermaid only if it answers the section’s question and is readable at final size; request new evidence instead of embedding or recovering historical diagrams.
 7. Propose changes to `doc/HARNESS.md` and `doc/thesis/09-harness.md`; never write either directly.
 8. **Mermaid naming convention**: All class/namespace names in Mermaid diagrams and tables MUST use underscores, not dots (e.g., `parser_initializations_Factory`, NOT `parser.initializations.Factory`).
 9. **Table formatting**: All Markdown tables MUST have proper separator rows: `|---|---|---|` (one row after header, dashes matching column count).

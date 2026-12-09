@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -27,7 +28,8 @@ PUPPETEER_CONFIG: dict[str, list[str]] = {
     "args": ["--no-sandbox", "--disable-setuid-sandbox"]
 }
 
-PUPPETEER_CONFIG_FILE = Path("/opt/puppeteer/puppeteer-config.json")
+PUPPETEER_CACHE = Path(os.environ.get("PUPPETEER_CACHE_DIR", "/opt/puppeteer/cache"))
+PUPPETEER_CONFIG_FILE = PUPPETEER_CACHE.parent / "puppeteer-config.json"
 
 
 def extract_caption(content: str, match_start: int) -> str:
@@ -43,7 +45,10 @@ def ensure_puppeteer_config() -> None:
 
 
 def find_chrome_executable() -> str | None:
-    cache_dir = Path("/opt/puppeteer/cache")
+    executable = os.environ.get("PUPPETEER_EXECUTABLE_PATH")
+    if executable and Path(executable).is_file() and os.access(executable, os.X_OK):
+        return executable
+    cache_dir = PUPPETEER_CACHE
     if not cache_dir.exists():
         return None
     chrome_binaries = list(cache_dir.rglob("chrome-headless-shell"))
@@ -69,16 +74,17 @@ def render_mermaid(mermaid_code: str, output_path: Path, *,
         return False
     env = os.environ.copy()
     env.update({
-        "PUPPETEER_CACHE_DIR": "/opt/puppeteer/cache",
+        "PUPPETEER_CACHE_DIR": str(PUPPETEER_CACHE),
         "PUPPETEER_EXECUTABLE_PATH": chrome_path,
     })
     with tempfile.NamedTemporaryFile(mode="w", suffix=".mmd", delete=False) as f:
         f.write(mermaid_code)
         temp_mmd = f.name
     try:
+        cli = shutil.which('mmdc')
         result = subprocess.run(
             [
-                'npx', 'mmdc',
+                *([cli] if cli else ['npx', 'mmdc']),
                 '-i', temp_mmd,
                 '-o', str(output_path),
                 '-e', 'png',
@@ -87,7 +93,7 @@ def render_mermaid(mermaid_code: str, output_path: Path, *,
                 *(['-c', str(theme_config)] if theme_config is not None else []),
                 '-w', '1200',
                 '-H', '800',
-                '-p', '/opt/puppeteer/puppeteer-config.json',
+                '-p', str(PUPPETEER_CONFIG_FILE),
             ],
             capture_output=True, text=True, timeout=120, env=env,
         )

@@ -12,12 +12,9 @@ import re
 from pathlib import Path
 from typing import Dict, List, Any
 
-if __package__:
-    from .metrics_evidence import validate_statistics
-    from .evidence_requests import _write_json
-else:
-    from metrics_evidence import validate_statistics
-    from evidence_requests import _write_json
+from diagram_reviews import review_index
+from metrics_evidence import validate_statistics
+from evidence_requests import _write_json
 
 ROOT = Path(__file__).parent.parent
 MODULES_DIR = ROOT / "doc" / "modules"
@@ -241,11 +238,9 @@ def build_readme_architecture_summary(modules: Dict[str, Any]) -> Dict[str, Any]
     parser = modules.get("parser", {})
     lexer = modules.get("lexer", {})
 
-    pipeline = """flowchart LR
-    SRC[Source .fcl] --> LEX[Lexer\nJFlex]
-    LEX -- tokens --> PAR[Parser\nBison LALR1]
-    PAR -- publishes --> ST[(SymbolTable)]
-    PAR -- reports --> DIAG[DiagnosticsHandler]"""
+    pipeline_path = 'doc/diagrams/compiler_pipeline_sequence.mmd'
+    _, active_reviews = review_index(ROOT)
+    pipeline = read_diagram_file(ROOT / pipeline_path) if pipeline_path in active_reviews else ""
 
     key_classes = []
     for mod_name, mod_data in [("utils", utils), ("parser", parser), ("lexer", lexer)]:

@@ -54,6 +54,7 @@ Scope argument (single value):
 Workflow:
 
 * Inspect the diagram catalog and request purpose; reuse source-verified diagrams.
+* Inspect the final page dimensions, label sizes (aim for 9–10 pt), effective raster DPI (about 300 when viable), contrast, clipping and crowded edges. Preserve the overview and propose source-backed detail views when necessary. Keep Java package labels relative to compiler and retain nested subpackages.
 * Resolve supported subjects via `scripts/resolve_evidence_requests.py`.
 * For unsupported subjects, propose a generator correction for human review.
 * Validate candidate diagrams in isolation; never apply or commit automatically.

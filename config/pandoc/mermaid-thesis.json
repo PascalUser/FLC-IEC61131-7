@@ -2,7 +2,7 @@
   "theme": "base",
   "look": "neo",
   "fontFamily": "Liberation Sans, Arial, sans-serif",
-  "fontSize": 18,
+  "fontSize": 32,
   "themeVariables": {
     "background": "#ffffff",
     "mainBkg": "#f6f4ef",
@@ -38,11 +38,19 @@
     "noteBorderColor": "#999999",
     "activationBkgColor": "#e5e5e3",
     "activationBorderColor": "#676767",
-    "fontSize": "18px"
+    "fontSize": "32px"
+  },
+  "class": {
+    "useMaxWidth": false,
+    "nodeSpacing": 24,
+    "rankSpacing": 32
   },
   "flowchart": {
-    "nodeSpacing": 32,
-    "rankSpacing": 42,
-    "diagramPadding": 18
-  }
+    "useMaxWidth": false,
+    "nodeSpacing": 18,
+    "rankSpacing": 24,
+    "diagramPadding": 8,
+    "padding": 6
+  },
+  "layout": "elk"
 }

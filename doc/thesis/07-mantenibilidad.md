@@ -26,7 +26,7 @@ Las métricas se interpretan junto con su método de extracción, la versión de
 
 El proyecto utiliza pruebas unitarias, de integración y de sistema. La organización de estas pruebas y sus comandos de ejecución se explican en el capítulo de testing. Su finalidad es detectar regresiones en los contratos entre componentes, además de evaluar operaciones individuales.
 
-## Controles de calidad con Maven {.page-start}
+## Controles de calidad con Maven
 
 El archivo `pom.xml` define el ciclo de construcción y verificación. Surefire ejecuta las pruebas unitarias; Failsafe ejecuta y verifica las pruebas de integración y sistema. JaCoCo genera su informe en la fase `test`. Checkstyle y SpotBugs tienen ejecuciones vinculadas a `verify`, con los criterios y exclusiones definidos por sus configuraciones. Los umbrales deben consultarse en el POM vigente, no suponerse a partir de un objetivo de calidad.
 

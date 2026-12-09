@@ -9,12 +9,12 @@ import argparse
 import json
 import re
 from pathlib import Path
+from documentation_style import style_findings
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = Path('output/documentation_evidence.json')
 DOCUMENTS = (Path('README.md'), Path('doc/HARNESS.md'))
 SOURCE_REF = re.compile(r'(?<![\w/])src/(?:main|test)/java/[\w./*{}-]+')
-LEGACY_COMMAND = re.compile(r'(?<![\w./])(?:\./)?gradlew\b')
 
 
 def documentation_files(root: Path) -> list[Path]:
@@ -46,7 +46,8 @@ def audit_documentation(root: Path) -> dict:
     issues: list[dict] = []
     for path in files:
         relative = path.relative_to(root).as_posix()
-        for line_no, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        content = path.read_text(encoding='utf-8')
+        for line_no, line in enumerate(content.splitlines(), 1):
             for match in SOURCE_REF.finditer(line):
                 ref = _normalize_reference(match.group(0))
                 if _reference_issue(root, ref):
@@ -55,12 +56,9 @@ def audit_documentation(root: Path) -> dict:
                         'category': 'missing-source-reference',
                         'detail': ref,
                     })
-            if LEGACY_COMMAND.search(line) and not line.lstrip().startswith(('<!--', '#')):
-                issues.append({
-                    'path': relative, 'line': line_no,
-                    'category': 'gradle-command-in-maven-repository',
-                    'detail': 'gradlew (verify build commands against pom.xml)',
-                })
+        for line_no, category, message in style_findings(path, content):
+            if category != 'text_diagram':
+                issues.append({'path': relative, 'line': line_no, 'category': category, 'detail': message})
     return {
         'schema_version': 1,
         'method': 'Literal source-path existence and Gradle-command checks; not semantic verification',

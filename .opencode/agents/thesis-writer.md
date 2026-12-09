@@ -65,7 +65,7 @@ CRITICAL: Reference published Mermaid sources under `doc/diagrams/` using standa
   diagram files in a documentation patch.
 - Accompany each figure with prose explaining its purpose, main components,
   relationships, design rationale and limitations supported by inspected code.
-  Do not merely repeat the caption or infer runtime behavior from imports.
+  Before the figure, pose the question it answers. After the figure, interpret a source-backed consequence or limitation. Introduce each chapter and interpret significant tables as well. Refer undocumented historical rationale to the author. Do not merely repeat the caption or infer runtime behavior from imports.
   Large figures must be visually inspected at final page size; propose smaller
   focused diagrams where necessary, never change approved Mermaid to fit a page.
 - Use Maven commands supported by the current `pom.xml`. Verify class names

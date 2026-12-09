@@ -28,6 +28,8 @@ Las fuentes de documentación y los Mermaid persistentes se versionan. Los inven
 
 La construcción mediante `scripts/build_thesis.sh` regenera las estadísticas, prepara copias temporales de los capítulos, renderiza las referencias Mermaid y utiliza Pandoc para generar `output/Tesis.docx`. No modifica las fuentes de los capítulos ni los Mermaid durante la compilación. Los PNG renderizados no se incorporan al repositorio.
 
+La guía y los capítulos se contrastan con el sistema de construcción declarado en `pom.xml`. La validación editorial identifica instrucciones de construcción obsoletas y patrones de diagramas en texto. El registro de evidencia permite pedir al responsable una vista más acotada cuando una figura pierde legibilidad al reducirla. El autor evalúa si la nueva vista conserva las relaciones necesarias antes de publicarla.
+
 ## Alcance y limitaciones
 
 El HARNESS facilita la trazabilidad entre el código, las evidencias y la documentación durante el desarrollo iterativo. La aplicabilidad de un patch, la ejecución de una etapa, la validación sintáctica de Mermaid y la compilación de la tesis son comprobaciones distintas. Ninguna demuestra por sí sola la corrección semántica de una explicación ni una mejora de mantenibilidad. Las afirmaciones no verificadas requieren evidencia adicional o revisión humana.

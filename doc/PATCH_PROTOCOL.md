@@ -26,15 +26,10 @@ Every proposed patch MUST be accompanied by the following metadata block:
 
 ## 3. Review and Application Lifecycle
 
-```text
-Inspect baseline -> Design change -> Generate .patch -> User review
-  -> [Rejected] Revise or discard
-  -> [Approved] git apply --check --whitespace=error <patch>
-               -> git apply <patch>
-               -> Run validation commands
-               -> User decides independently whether to git commit
-               -> Remove the applied patch from the temporary workspace
-```
+1. Inspect the baseline, design the change and prepare a patch for the author.
+2. If the author rejects the proposal, revise or discard it.
+3. After approval, the author checks the patch with `git apply --check --whitespace=error <patch>`, applies it and runs the validation commands.
+4. The author decides whether to commit and when to remove the applied patch from the temporary workspace.
 
 ## 4. Patch Status Taxonomy
 

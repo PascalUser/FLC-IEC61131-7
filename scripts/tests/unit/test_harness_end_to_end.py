@@ -35,10 +35,8 @@ class HarnessEndToEndTests(unittest.TestCase):
         ):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
         # Exercise the real auditor from patch 0031 in the disposable workspace.
-        shutil.copyfile(
-            ROOT / "scripts/audit_documentation_evidence.py",
-            self.root / "scripts/audit_documentation_evidence.py",
-        )
+        for name in ('audit_documentation_evidence.py', 'documentation_style.py'):
+            shutil.copyfile(ROOT / 'scripts' / name, self.root / 'scripts' / name)
         # OpenCode v2 resolves agent templates from the project configuration.
         # The disposable repository must include that same configuration.
         shutil.copyfile(ROOT / "opencode.json", self.root / "opencode.json")

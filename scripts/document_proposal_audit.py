@@ -12,13 +12,13 @@ from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING or not __package__:
     from evidence_requests import _write_json
-    from documentation_style import validate_document_style
+    from documentation_style import style_findings
     from extract_architecture import scan_source
 else:
     _evidence_req = importlib.import_module(f"{__package__}.evidence_requests")
     _extract_arch = importlib.import_module(f"{__package__}.extract_architecture")
     _doc_style = importlib.import_module(f"{__package__}.documentation_style")
-    validate_document_style = _doc_style.validate_document_style
+    style_findings = _doc_style.style_findings
     _write_json = getattr(_evidence_req, "_write_json")
     scan_source = _extract_arch.scan_source
 
@@ -98,8 +98,8 @@ def inspect_document(root: Path, content: str, module: str | None = None) -> lis
     aliases: set[str] = packages | {p.removeprefix('compiler.') for p in packages}
     types: set[str] = {t['qualified_name'].removeprefix('compiler.') for r in records for t in r['types']}
 
-    for issue in validate_document_style(Path('doc/modules') / ((module or 'candidate') + '.md'), content):
-        add('text_diagram', issue.strip())
+    for line_no, category, message in style_findings(Path('doc/modules') / ((module or 'candidate') + '.md'), content):
+        add(category, f'Line {line_no}: {message}')
     for match in INLINE_MERMAID.finditer(content):
         add('inline_mermaid', 'Line %d: reference an external diagram instead' % (content.count('\n', 0, match.start()) + 1))
 

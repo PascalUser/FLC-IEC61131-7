@@ -2,14 +2,14 @@
 
 ## Vista general
 
-El compilador sigue una arquitectura monolítica de dos fases (léxica y sintáctica) orquestada por el analizador sintáctico, con una tabla de símbolos compartida como repositorio central de estado.
+Este capítulo examina la información que el lexer y el parser comparten mientras procesan un programa. En `compiler.FlcCompiler.compile()`, ambos reciben la misma tabla de símbolos y el mismo recolector de diagnósticos. El árbol resultante se utiliza después para construir el modelo del controlador. La tabla siguiente describe las responsabilidades que intervienen durante el análisis.
 
 
 <!-- Pending figure review: **Figura 4.1** — Pipeline de compilación (generado directamente a partir del flujo implementado en `Lexer.processAndSaveYylval` y las acciones semánticas de `Parser.y`). -->
 
 ## Repositorio centralizado
 
-El paquete `utils` concentra el estado compartido entre fases:
+El paquete `compiler.repository` reúne los tipos de la tabla de símbolos y los diagnósticos que consultan las fases de análisis.
 
 | Componente                               | Responsabilidad                                                                                                                                                    |
 |------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -18,7 +18,7 @@ El paquete `utils` concentra el estado compartido entre fases:
 | `LexemeInfoBuilder` / `LexemeInfoSchema` | Builder fluido que las acciones de la gramática usan para ir completando un `LexemeInfo` a medida que se reducen reglas                                            |
 | `DiagnosticsHandler`                     | Colector de `Diagnostic` (errores y warnings) con un flag `hasErrors()` que decide si la compilación es válida                                                     |
 
-Repositorio centralizado: diagrama fuente pendiente de revisión.
+El código que procesa una declaración puede completar sus metadatos antes de publicarla. A su vez, el recolector permite que el compilador consulte si se registraron errores antes de transformar el árbol.
 
 <!-- Pending figure review: **Figura 4.2** — Arquitectura del módulo `utils` (Repository pattern). -->
 

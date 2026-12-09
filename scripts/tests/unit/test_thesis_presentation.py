@@ -46,3 +46,21 @@ class ThesisPresentationTest(unittest.TestCase):
                             if names.get(s.get(W+'styleId'), '').lower() == name.lower()]
                 self.assertEqual(len(matching),1)
                 self.assertIsNotNone(matching[0].find(W+'pPr/'+W+'pageBreakBefore'))
+
+    def test_rebuilt_styles_and_cover_parts_are_reproducible(self):
+        generator = ROOT / 'config/pandoc/build_reference.py'
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            snapshots = []
+            for _ in range(2):
+                subprocess.run(['python3', str(generator)], cwd=work, check=True)
+                with zipfile.ZipFile(work/'reference.docx') as package:
+                    snapshots.append(package.read('word/styles.xml'))
+            self.assertEqual(*snapshots)
+            styles = {s.get(W+'styleId'): s for s in et.fromstring(snapshots[0]).findall(W+'style')}
+            for name, family in [('BodyText', 'Liberation Serif'), ('SourceCode', 'Liberation Mono')]:
+                self.assertEqual(styles[name].find(W+'rPr/'+W+'rFonts').get(W+'ascii'), family)
+            self.assertIsNotNone(styles['Heading1'].find(W+'pPr/'+W+'pageBreakBefore'))
+            self.assertIsNone(styles['Heading2'].find(W+'pPr/'+W+'pageBreakBefore'))
+            self.assertIsNotNone(styles['CaptionedFigure'].find(W+'pPr/'+W+'keepNext'))
+            self.assertIsNotNone(styles['Table'].find(W+'trPr/'+W+'cantSplit'))

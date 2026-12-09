@@ -4,6 +4,7 @@ FROM maven:3.9-eclipse-temurin-8
 RUN apt-get update && apt-get install -y \
     git \
     pandoc \
+    fonts-liberation \
     python3 python3-pip \
     curl \
     unzip \

@@ -470,14 +470,24 @@ def main():
             else:
                 print(f"  OK: {rel_path}")
     
+    # The README uses different Markdown conventions. Apply only shared
+    # editorial checks to it and to plain-text files under doc/.
+    editorial_files = [ROOT / "README.md", *sorted((ROOT / "doc").rglob("*.txt"))]
+    for path in editorial_files:
+        if path.is_file():
+            issues = validate_document_style(path, path.read_text(encoding="utf-8"))
+            for issue in issues:
+                print(f"{path.relative_to(ROOT)}: {issue}")
+            total_violations += len(issues)
+
     # Validate existing Mermaid and attestations, independently of optional generators.
     # Results are reported as checks finish rather than after all renders.
     print(f"\nValidating Mermaid diagrams ({len(mmd_files)} existing files)...", flush=True)
 
     def report_diagram(name, status, detail):
-        path = f"doc/diagrams/{name}.mmd"
+        diagram_path = f"doc/diagrams/{name}.mmd"
         suffix = f": {detail}" if detail else ""
-        print(f"  {status}: {path}{suffix}", flush=True)
+        print(f"  {status}: {diagram_path}{suffix}", flush=True)
 
     results = inspect_diagrams(on_result=report_diagram)
     total_violations += sum(status not in {'OK', 'REVIEW_REQUIRED'} for _, status, _ in results)

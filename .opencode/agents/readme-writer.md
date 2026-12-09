@@ -19,12 +19,12 @@ Hard rules:
    * Real badges if CI exists (check `.github/workflows`; if none, no badges)
    * Requirements (Java 8, Maven, JFlex/Bison versions from `pom.xml`)
    * Build and test commands (`mvn ...`) from `pom.xml` plugins
-   * Architecture: 5-10 lines + simple Mermaid (lexer → parser → symbol table) from `synthesis.readme_view.pipeline_mermaid`
+   * Architecture: explain the source-backed flow in prose. Link a suitable reviewed diagram from the catalog, or request one through EVIDENCE_REQUEST_POLICY.md.
    * Actual folder structure under `src/main/java/compiler/` (including `compiler.generator.lowers` and `compiler.repository`) with one-line descriptions; no historical `src/main/java/lexer`, `parser` or `utils` roots
    * Links to `doc/modules/` for technical docs
    * Authors from `@author` javadoc (Matias Ortiz, Victoriano Etcheverria)
 4. Write in neutral technical English. No emojis unless requested.
-5. No Markdown image syntax `![...](...)` — use mermaid for diagrams. No parentheses/brackets/braces in headings.
+5. No Markdown image syntax `![...](...)` — link reviewed external Mermaid for diagrams. No parentheses/brackets/braces in headings.
 6. Save as `README.md` (uppercase) in root. If `readme.md` exists, leave it or warn — don't delete.
 7. After writing, run `python3 scripts/validate_docs.py` on `README.md`. Fix all violations before finishing.
 8. Show summary diff (what sections added/changed) in final response.

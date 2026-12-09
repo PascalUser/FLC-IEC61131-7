@@ -87,6 +87,27 @@ local function to_pt(s, dpi)
   return nil
 end
 
+-- Wide pipe-table source lines can give one column only a few millimetres.
+-- Reserve half of the available width for an equal minimum share, retaining
+-- the relative preferences of the original columns in the other half.
+function Table(tbl)
+  local n = #tbl.colspecs
+  for _, spec in ipairs(tbl.colspecs) do
+    if type(spec[2]) ~= 'number' then return nil end
+  end
+  local narrow = false
+  for _, spec in ipairs(tbl.colspecs) do
+    if spec[2] < 0.5 / n then narrow = true end
+  end
+  if not narrow then return nil end
+  local specs = tbl.colspecs
+  for i, spec in ipairs(specs) do
+    specs[i] = {spec[1], 0.5 / n + 0.5 * spec[2]}
+  end
+  tbl.colspecs = specs
+  return tbl
+end
+
 function Image(img)
   local is_diagram = img.src:match("^rendered_diagrams/") ~= nil
   if img.attributes.height and not is_diagram then return nil end
@@ -115,6 +136,18 @@ function Image(img)
     return img
   end
   return nil
+end
+
+-- Keep headings at document level for the contents field. Invisible markers
+-- delimit only the plates selected by the author in the Markdown source.
+function Div(div)
+  if FORMAT ~= 'docx' or not div.classes:includes('figure-sheet') then return nil end
+  local function marker(name)
+    return pandoc.RawBlock('openxml', '<w:p><w:pPr><w:pStyle w:val="ThesisPlate' .. name .. '"/></w:pPr></w:p>')
+  end
+  div.content:insert(1, marker('Begin'))
+  div.content:insert(marker('End'))
+  return div.content
 end
 
 -- Explicit front matter in 00-portada.md, with a populated initial TOC.

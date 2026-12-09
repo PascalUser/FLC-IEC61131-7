@@ -7,8 +7,7 @@
 :::
 
 ::: {custom-style="Thesis Institution"}
-Universidad Nacional del Centro\
-de la Provincia de Buenos Aires
+Universidad Nacional del Centro de la Provincia de Buenos Aires
 :::
 
 <!-- Confirm UNICEN Thesis Faculty: Facultad de Ciencias Exactas, Físicas y Naturales -->
@@ -29,11 +28,12 @@ Diseño, implementación y validación de un compilador para Fuzzy Control Langu
 :::
 
 ::: {custom-style="Thesis Cover Detail"}
-**Autor:** Matías Ortiz
+**Autores:** Etcheverría Victoriano y Ortiz Matías
 :::
 
 ::: {custom-style="Thesis Cover Detail"}
-**Director:** Victoriano Etcheverría
+**Director:** Martín Vázquez    
+**Codirector:** Luca Serramone
 :::
 
 ::: {custom-style="Thesis Cover Date"}

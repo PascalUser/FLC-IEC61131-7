@@ -5,7 +5,8 @@ from scripts.documentation_style import validate_document_style
 
 
 class DocumentationStyleTests(unittest.TestCase):
-    def issues(self, text, chapter='doc/thesis/04.md'):
+    @staticmethod
+    def issues(text, chapter='doc/thesis/04.md'):
         return validate_document_style(Path(chapter), text)
 
     def test_unicode_and_ascii_diagrams_blocked(self):
@@ -29,3 +30,26 @@ class DocumentationStyleTests(unittest.TestCase):
 
     def test_legitimate_nested_fence_example(self):
         self.assertFalse(self.issues('````markdown\n```txt\n┌─┐\n└─┘\n```\n````\n'))
+
+    def test_build_claims_across_publication_surfaces(self):
+        for path in ['README.md', 'doc/HARNESS.md', 'doc/modules/parser.md', 'doc/thesis/08.md']:
+            for line in ['Run `gradlew.bat verify`.', 'Este proyecto usa Gradle.',
+                         'Configure `settings.gradle`.', 'Edite el archivo `build.gradle.kts`.']:
+                with self.subTest(path=path, line=line):
+                    self.assertTrue(self.issues(line, path))
+        for allowed in ['Smith compares Gradle and Maven.', '> Run `gradlew build` (external manual).',
+                        'See the external manual for build.gradle.', 'Run `mvn verify`.']:
+            self.assertFalse(self.issues(allowed))
+
+    def test_plain_text_assets_and_legitimate_tree_or_log(self):
+        diagram = '+--------+\n| parser |\n+--------+'
+        self.assertTrue(self.issues(diagram, 'doc/diagrams/overview.txt'))
+        self.assertTrue(self.issues('\n'.join('    '+line for line in diagram.splitlines())))
+        self.assertFalse(self.issues('```text\nsrc/\n├── main/\n│   └── Entry.java\n└── test/\n```'))
+        self.assertFalse(self.issues('```text\n[INFO] A --> B\n[INFO] B --> C\n[INFO] C --> D\n```'))
+        self.assertFalse(self.issues('```ebnf\nA --> B\nB --> C\nC --> D\n```'))
+
+    def test_project_tool_inventory_is_distinct_from_an_external_citation(self):
+        self.assertTrue(self.issues('## Herramientas usadas\n\n* **Gradle 8.x** — <https://gradle.org/>'))
+        self.assertFalse(self.issues('## Herramientas usadas\n* Maven\n## Bibliografía\n* **Gradle 8.x**'))
+        self.assertTrue(self.issues('```txt\n[Lexer] --> [Parser]\n```'))

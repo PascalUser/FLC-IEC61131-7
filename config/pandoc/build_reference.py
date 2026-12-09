@@ -23,10 +23,11 @@ ACCENT = "171717"       # charcoal headings and rules
 GRAY = "595959"         # gray for subtitles and captions
 BODY_FONT = "Liberation Serif"   # body typeface (serif)
 HEAD_FONT = "Liberation Sans"   # heading typeface (sans serif)
-MONO_FONT = "Consolas"  # code
+PETROL = "235660"       # cover and table accents
+MONO_FONT = "Liberation Mono"  # code
 BODY_PT = 12
-LINE = 1.4              # body line spacing for long-form reading
-INDENT_CM = 1.25        # first-line indent
+LINE = 1.3              # body line spacing for long-form reading
+INDENT_CM = 0.75        # first-line indent
 PAGE_W_CM, PAGE_H_CM = 21.0, 29.7          # A4
 MARGINS_CM = dict(top=3.0, bottom=3.0, left=3.5, right=2.5)
 LANG = "es-AR"
@@ -169,6 +170,9 @@ def main():
 
     para(style_map["Compact"], WD_ALIGN_PARAGRAPH.LEFT, before=0, after=2, line=1.15, first=0)
 
+    for style_name in ("Normal", "Body Text", "First Paragraph"):
+        style_map[style_name].paragraph_format.widow_control = True
+
     # ---------- title page ----------
     font(style_map["Title"], HEAD_FONT, 30, bold=True, color=ACCENT)
     para(style_map["Title"], WD_ALIGN_PARAGRAPH.CENTER, before=130, after=12, line=1.1, keep_next=True)
@@ -200,7 +204,7 @@ def main():
         para(st, WD_ALIGN_PARAGRAPH.LEFT, before=h["before"], after=h["after"], line=1.0,
              first=0, left=0, keep_next=True, keep_lines=True)
     para(style_map["Heading 1"], page_break=True)           # each chapter starts on a new page
-    border(style_map["Heading 1"], bottom=(4, 8, "B8B8B5"))   # thin rule under the title
+    border(style_map["Heading 1"], bottom=(6, 8, PETROL))   # thin rule under the title
 
     # Table of contents heading (not a Heading style, so it doesn't list itself)
     toc_h = style_map["TOC Heading"]
@@ -253,6 +257,10 @@ def main():
          first=0, keep_next=True)
     font(style_map["Table Caption"], BODY_FONT, 10.5, italic=True, color="333333")
 
+    # A compact table face and indivisible ordinary rows. Long tables may
+    # continue on subsequent pages with the header supplied by Pandoc.
+    table_style = style_map["Table"]
+    font(table_style, BODY_FONT, 10.5)
     # "booktabs"-style table: rule on top, under the header row, and at the bottom
     tbl = style_map["Table"].element
     for tag in ("w:tblPr", "w:tblStylePr"):
@@ -267,6 +275,10 @@ def main():
         '<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/>'
         '<w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar>'
         '</w:tblPr>' % (nsdecls("w"), ACCENT, ACCENT)))
+    # Table style properties precede conditional formatting in OOXML.
+    row_style = OxmlElement("w:trPr")
+    row_style.append(OxmlElement("w:cantSplit"))
+    tbl.append(row_style)
     tbl.append(parse_xml(
         '<w:tblStylePr %s w:type="firstRow">'
         '<w:rPr><w:b/><w:color w:val="%s"/></w:rPr>'
@@ -314,30 +326,28 @@ def main():
              keep_lines=True, page_break=page_break)
         return st
 
-    logo = front_style("Thesis Logo", 12, after=10, line=1.0)
+    logo = front_style("Thesis Logo", 12, after=10, line=1.0, align=WD_ALIGN_PARAGRAPH.LEFT)
     para(logo, before=8)
-    front_style("Thesis Institution", 13, bold=True, color=ACCENT, after=8, line=1.18)
+    front_style("Thesis Institution", 13, bold=True, color=PETROL, after=8, line=1.18,
+                align=WD_ALIGN_PARAGRAPH.LEFT)
     front_style("Thesis Faculty", 11, after=4)
     front_style("Thesis Degree", 11, after=6)
-    # An editorial cover: asymmetric title panel, warm neutral rule, open space.
-    label = front_style("Thesis Cover Type", 11, bold=True, color="FFFFFF", before=35, after=0,
+    # Keep the institutional mark, title and credits on a common left edge.
+    label = front_style("Thesis Cover Type", 11, bold=True, color=PETROL, before=32, after=0,
                         align=WD_ALIGN_PARAGRAPH.LEFT, line=1.5)
-    para(label, left=0.4, right=0.4)
-    shade(label, ACCENT)
+    border(label, top=(10, 8, PETROL))
     title = front_style("Thesis Cover Title", 33, bold=True, color=ACCENT, before=16, after=10,
                         align=WD_ALIGN_PARAGRAPH.LEFT, line=1.06)
-    para(title, left=0.4, right=0.4)
-    border(title, left=(24, 10, "A89A83"))
+    para(title, keep_next=True)
     subtitle = front_style("Thesis Cover Subtitle", 15, color=GRAY, after=34, line=1.22,
                            align=WD_ALIGN_PARAGRAPH.LEFT)
-    para(subtitle, left=0.4, right=0.4)
+    para(subtitle, keep_lines=True)
     font(subtitle, BODY_FONT)
     detail = front_style("Thesis Cover Detail", 13, after=9, line=1.2, align=WD_ALIGN_PARAGRAPH.LEFT)
-    para(detail, left=0.4)
+    para(detail, left=0)
     date = front_style("Thesis Cover Date", 12, color=GRAY, before=28, line=1.15,
                        align=WD_ALIGN_PARAGRAPH.LEFT)
-    para(date, left=0.4, right=0.4)
-    border(date, top=(8, 10, "A89A83"))
+    border(date, top=(4, 8, "A7B9BC"))
     front_style("Thesis Abstract Heading", 21, bold=True, color=ACCENT,
                 after=18, align=WD_ALIGN_PARAGRAPH.LEFT, page_break=True)
     front_style("Thesis Figure List", 11, after=6, align=WD_ALIGN_PARAGRAPH.LEFT)

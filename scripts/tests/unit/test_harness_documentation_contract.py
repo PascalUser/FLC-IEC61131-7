@@ -54,3 +54,15 @@ class HarnessDocumentationContractTests(unittest.TestCase):
         for agent in config["agent"].values():
             self.assertFalse(agent["tools"]["write"])
             self.assertFalse(agent["tools"]["edit"])
+
+    def test_guide_figure_example_resolves_from_the_chapter(self):
+        guide = (ROOT / 'doc/HARNESS.md').read_text(encoding='utf-8')
+        example = re.search(r'\[the parser chapter]\(([^)]+)\)', guide)
+        self.assertIsNotNone(example)
+        chapter = ROOT / 'doc' / example[1]
+        anchor = re.search(r'`\{#(fig-[\w-]+) width=100%}`', guide)
+        self.assertIsNotNone(anchor)
+        figure = re.search(r'^\[[^]]+]\(([^)]+\.mmd)\)\{#' + re.escape(anchor[1]) + r'\b',
+                           chapter.read_text(encoding='utf-8'), re.MULTILINE)
+        self.assertIsNotNone(figure)
+        self.assertTrue((chapter.parent / figure[1]).is_file())

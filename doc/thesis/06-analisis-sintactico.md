@@ -1,16 +1,24 @@
+::: {.figure-sheet}
+
 # Análisis sintáctico y resolución semántica
 
+Este capítulo sigue el paso de una secuencia de tokens a dos representaciones que necesita el compilador. El árbol conserva la estructura del programa y la tabla de símbolos permite consultar las declaraciones. Esta distinción explica por qué reconocer la gramática es solo una parte del trabajo del parser.
+
 ## Responsabilidades y organización de Parser
+
+El diagrama sitúa la construcción del árbol y la publicación de símbolos en sus respectivos paquetes. Para leerlo, conviene seguir por separado las salidas hacia el AST y hacia la tabla de símbolos.
 
 [Organización interna de Parser y sus relaciones con el AST y la tabla de símbolos](../diagrams/parser_package_flowchart.mmd){#fig-parser-overview width=100%}
 
 La figura distingue las responsabilidades del parser: construir el AST y publicar información en la tabla de símbolos. Los componentes de metadatos, publicación y semántica colaboran con el núcleo sin que la figura pretenda describir cada llamada de ejecución.
 
+:::
+
 ## Gramática
 
 ### Generador y punto de entrada
 
-El analizador sintáctico se genera a partir de `src/main/java/parser/Parser.y` con GNU Bison 3.8.2. La clase generada es `parser.Parser`, pública y final, y su constructor recibe el analizador léxico y la tabla de símbolos compartida: `Parser(Lexer, SymbolTable)`. La clase expone la constante `public static final String bisonVersion = "3.8.2"`.
+La especificación Bison en `src/main/java/compiler/parser/Parser.y` define la clase pública y final `compiler.parser.Parser`. En `FlcCompiler.compile()`, su constructor recibe el lexer, la tabla de símbolos y el recolector de diagnósticos. Al terminar el análisis, el compilador consulta tanto el resultado de `parse()` como los errores registrados antes de continuar con el árbol.
 
 La regla inicial es `program`, que admite una sección opcional de declaraciones de tipos seguida de la declaración del bloque de función:
 
@@ -22,21 +30,6 @@ program:
 ```
 
 El cuerpo de `function_block_declaration` agrupa declaraciones de variables (`VAR_INPUT`, `VAR_OUTPUT`, `VAR`), el bloque de funciones difusas (`FUZZIFY`, `DEFUZZIFY`, `RULEBLOCK`, `OPTION`) y termina con `END_FUNCTION_BLOCK`.
-
-### Métricas de la gramática
-
-La tabla siguiente resume las métricas extraídas del archivo `Parser.y` (fuente de verdad: `doc/stats.json`, clave `grammar_stats`).
-
-| Métrica                 | Valor                        |
-|-------------------------|------------------------------|
-| Tokens                  | 82                           |
-| No terminales           | 141                          |
-| Tipos de inicialización | 7                            |
-| Generador               | GNU Bison 3.8.2              |
-| Clase generada          | `parser.Parser`              |
-| Constructor             | `Parser(Lexer, SymbolTable)` |
-
-Los 7 tipos de inicialización corresponden a las implementaciones concretas de la interfaz `parser.initializations.Initialization` descritas más adelante.
 
 ### Bloques del programa IEC 61131-7
 
@@ -75,16 +68,22 @@ Cada tipo elemental produce un `LexemeInfoBuilder` configurado con `Director.mak
 
 ### Inicializaciones en la gramática
 
-La gramática define inicializaciones para variables simples, arrays, estructuras y tipos enumerados. Las inicializaciones se modelan como un árbol polimórfico bajo la interfaz `parser.initializations.Initialization`:
+La gramática define inicializaciones para variables simples, arrays, estructuras y tipos enumerados. Las inicializaciones se modelan como un árbol polimórfico bajo la interfaz `compiler.parser.initializations.Initialization`:
 
 * Hojas: `DefaultInitialization`, `VariableInitialization`, `EnumeratedInitialization`, `SubrangeInitialization`, `MacroInitialization`.
 * Nodos: `StructInitialization`, `RepeatedInitialization`.
 
 Los arrays se inicializan con `[ valor, valor, ... ]` y admiten repeticiones `n(valor)`; las estructuras usan `{ campo = valor, ... }`. Cada inicialización es inmutable salvo los nodos, que admiten inserción y búsqueda por ruta con el separador `#` (p. ej. `RGB#R` o `2#X`).
 
+::: {.figure-sheet}
+
+El siguiente diagrama permite seguir cómo se resuelve una ruta anidada. Una estructura conserva un valor de tipo `Initialization` por campo, de modo que la búsqueda puede continuar en otro nodo o terminar en una hoja.
+
 [Patrón Composite de las inicializaciones: hojas, nodos y composición recursiva](../diagrams/parser_class_diagram_initialization_composite.mmd){#fig-parser-composite width=100%}
 
-La figura muestra el contrato común de las inicializaciones y la diferencia entre hojas y nodos compuestos. La composición recursiva permite representar estructuras y repeticiones mediante el mismo tipo de referencia. La figura describe relaciones estructurales; no mide el coste de las operaciones.
+Por ejemplo, para resolver `RGB#R`, la estructura busca el campo `RGB` y delega el tramo `R` en la inicialización encontrada. Una hoja solo resuelve la ruta vacía. El contrato `Initialization.find(String)` devuelve un `Optional`, por lo que el llamador puede distinguir un valor encontrado de una ruta inexistente sin conocer el tipo concreto de cada nivel.
+
+:::
 
 ### Declaraciones de tipos de datos
 
@@ -96,7 +95,7 @@ La sección `TYPE ... END_TYPE` permite definir tipos definidos por el usuario r
 
 Las especificaciones soportadas son: referencia a tipo definido, tipo elemental, enumerado `( valor1, valor2, ... )`, subrango `tipo( inferior .. superior )`, array `ARRAY [ ... ] OF tipo` y estructura `STRUCT ... END_STRUCT`. Todas se publican con `Use.TYPE` y `Source.NONE` bajo la clave `TypeName` en la tabla de símbolos.
 
-## El patrón Publisher Director Builder {.page-start}
+## El patrón Publisher Director Builder
 
 ### Interfaz Publisher
 
@@ -154,7 +153,7 @@ Cada construcción FCL de tipo derivado mapea a un no terminal principal y a una
 | SIMPLE elemental | `simple_spec_init`        | `type = SIMPLE`, `subtype` según el tipo elemental, `initialValue = DefaultInitialization`                      |
 | STRING / WSTRING | `string_spec_init`        | `type = SIMPLE`, `subtype = STRING` o `WSTRING`, límites de longitud, `initialValue = DefaultInitialization`    |
 
-## Jerarquía de inicializaciones polimórfica {.page-start}
+## Jerarquía de inicializaciones polimórfica
 
 ### Interfaz e implementaciones
 
@@ -249,7 +248,7 @@ Las acciones semánticas son bloques Java embebidos en `Parser.y`. Construyen `L
 | Estructuras                | `structure_specification`, `STRUCT`, `END_STRUCT`                                                 | ✅ Implementado |
 | Declaraciones de tipos     | `TYPE`, `END_TYPE`, `data_type_declaration`, `type_declaration`                                   | ✅ Implementado |
 
-## Cómo probarlo {.page-start}
+## Cómo probarlo
 
 El proyecto se compila y prueba con Maven (`pom.xml`). Los comandos siguientes ejecutan los conjuntos de prueba más relevantes para el analizador sintáctico:
 

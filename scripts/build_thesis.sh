@@ -59,8 +59,9 @@ echo "Compiling thesis with pandoc..."
     --reference-doc="$BUILD_DIR/reference.docx" \
     --resource-path="$BUILD_DIR:$THESIS_DIR:$ROOT_DIR:$ROOT_DIR/doc:$ROOT_DIR/doc/assets:$CONFIG_DIR" \
     --bibliography=references.bib \
-    -o "$BUILD_DIR/Tesis.docx"
+    -o "$BUILD_DIR/portrait.docx"
 )
+python3 "$ROOT_DIR/scripts/layout_thesis_sheets.py" "$BUILD_DIR/portrait.docx" "$BUILD_DIR/Tesis.docx"
 python3 "$ROOT_DIR/scripts/verify_thesis_figures.py" "$BUILD_DIR" "$BUILD_DIR/Tesis.docx"
 mv -- "$BUILD_DIR/Tesis.docx" "$OUT"
 echo "OK -> $(realpath --relative-to="$ROOT_DIR" "$OUT" 2>/dev/null || echo "$OUT")"

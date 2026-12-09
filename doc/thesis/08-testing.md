@@ -10,14 +10,14 @@ El proyecto utiliza Maven como sistema de construcción. El archivo `pom.xml` co
 
 La organización de las pruebas bajo `src/test/java/unit/` permite seleccionar componentes sin ejecutar toda la suite. Algunos ejemplos presentes en el árbol de fuentes son:
 
-| Componente | Archivos representativos |
-|---|---|
-| Lexer | `LexerTokenizationTest`, `LexerSymbolTableTest`, `LexerDiagnosticHandlerTest` |
-| Parser | `ParserTest`, `SemanticAnalyzerTest` |
-| Inicializaciones | `RepeatedInitializationTest`, `StructInitializationTest` |
-| AST | `RuleBlockTreeTest`, `OperatorFactoryTest` |
-| Generación | `CodeGeneratorTest`, `IntegerDomainResolverTest` |
-| Repositorio | `SymbolTableTest` |
+| Componente       | Archivos representativos                                                      |
+|------------------|-------------------------------------------------------------------------------|
+| Lexer            | `LexerTokenizationTest`, `LexerSymbolTableTest`, `LexerDiagnosticHandlerTest` |
+| Parser           | `ParserTest`, `SemanticAnalyzerTest`                                          |
+| Inicializaciones | `RepeatedInitializationTest`, `StructInitializationTest`                      |
+| AST              | `RuleBlockTreeTest`, `OperatorFactoryTest`                                    |
+| Generación       | `CodeGeneratorTest`, `IntegerDomainResolverTest`                              |
+| Repositorio      | `SymbolTableTest`                                                             |
 
 Esta clasificación identifica qué componente es objeto de prueba; no equivale a una medición de cobertura ni demuestra que todas sus condiciones de error estén comprobadas.
 
@@ -28,7 +28,7 @@ mvn test -Dtest=ParserTest,SemanticAnalyzerTest
 mvn test -Dtest=RepeatedInitializationTest,StructInitializationTest
 ```
 
-## Pruebas de integración {.page-start}
+## Pruebas de integración
 
 En `src/test/java/integration/lexer/parser/`, las pruebas de tabla de símbolos (`ArrayIT`, `EnumerateIT`, `StructIT`, `SubrangeIT`, `PrimitiveIT`) reúnen el lexer y el parser alrededor de ejemplos FCL. También existen pruebas dedicadas al AST (`RuleBlockIT`), a las reglas semánticas (`RuleSemanticsIT`) y a la construcción del modelo (`ControllerLowerIT`). Al ejecutar `verify`, Failsafe realiza las pruebas de integración y comprueba su resultado en la fase correspondiente; el selector `it.test` permite elegir casos concretos.
 
@@ -37,7 +37,7 @@ mvn verify -Dit.test=ArrayIT,EnumerateIT,StructIT,SubrangeIT,PrimitiveIT
 mvn verify -Dit.test=RuleBlockIT,RuleSemanticsIT,ControllerLowerIT
 ```
 
-## Pruebas de sistema y simulación {.page-start}
+## Pruebas de sistema y simulación
 
 El árbol `src/test/java/system/` contiene `ApplicationIT`, `CompilerGoldenMasterIT` y `ControllerSimulationIT`. Esta última construye el `ControllerModel` a partir de un programa FCL y compara el comportamiento de `ReferenceSimulator` y `QuantizedSimulator`. En particular, comprueba salidas definidas en casos concretos, el caso sin regla activa y un límite de error sobre las entradas del controlador de péndulo. Se trata de una validación en Java del modelo, no de una medición de síntesis o ejecución física en FPGA.
 
@@ -45,7 +45,7 @@ El árbol `src/test/java/system/` contiene `ApplicationIT`, `CompilerGoldenMaste
 mvn verify -Dit.test=ApplicationIT,CompilerGoldenMasterIT,ControllerSimulationIT
 ```
 
-## Cobertura y análisis estático {.page-start}
+## Cobertura y análisis estático
 
 JaCoCo instrumenta las pruebas y genera el informe en la fase `test` configurada en `pom.xml`. El archivo `target/site/jacoco/jacoco.xml`, si está disponible y corresponde a las fuentes analizadas, permite obtener cobertura de líneas. Como el informe está asociado a `test`, no debe presentarse automáticamente como cobertura conjunta de todas las pruebas de integración. Los resultados cuantitativos se presentan en el capítulo de resultados a partir de evidencia actual, no de porcentajes históricos.
 

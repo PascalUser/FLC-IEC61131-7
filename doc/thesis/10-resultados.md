@@ -5,13 +5,13 @@
 A partir de la gramática (`Parser.y`) y el lexer (`Lexer.flex`), el compilador reconoce:
 
 * Los cuatro tipos derivados de IEC 61131-3 Anexo B: enumerado, subrango, arreglo y estructura, incluyendo estructuras anidadas y arreglos multidimensionales de estructuras con inicializadores parciales y factores de repetición (`N(valor)`).
-* Los 24 subtipos elementales listados en `Subtype.java`: booleano, enteros con/sin signo (8/16/32/64 bits), reales (32/64 bits), temporales (`TIME`, `DATE`, `TIME_OF_DAY`, `DATE_AND_TIME`), cadenas de bits (`BYTE`/`WORD`/`DWORD`/`LWORD`) y cadenas de caracteres (`STRING`/`WSTRING`).
+* Entre los subtipos elementales listados en `Subtype.java` se encuentran booleano, enteros con/sin signo (8/16/32/64 bits), reales (32/64 bits), temporales (`TIME`, `DATE`, `TIME_OF_DAY`, `DATE_AND_TIME`), cadenas de bits (`BYTE`/`WORD`/`DWORD`/`LWORD`) y cadenas de caracteres (`STRING`/`WSTRING`).
 * Bloques `FUZZIFY`/`DEFUZZIFY` (términos lingüísticos como *singleton* o lista de puntos, métodos de defuzzificación `COG`/`COGS`/`COA`/`LM`/`RM`) y `RULEBLOCK` (operadores `AND`/`OR`/`ACT`/`ACCU`, condiciones con `IS`/`NOT`, conclusiones múltiples con peso opcional `WITH`), a nivel sintáctico.
 * Bloques `OPTION` con pragmas.
-* 116 no-terminales en la gramática (contados en `SymbolKind` enum).
-* 8 tipos de inicialización soportados (Boolean, Real, Enumerated, Macro, Variable, Subrange, Struct, Repeated).
 
 ## Resultados cuantitativos
+
+El gráfico permite comparar la cantidad de código de producción con el de pruebas. La cobertura responde a otra pregunta: qué líneas se ejecutaron durante la medición. Por eso su lectura depende de la disponibilidad del informe de JaCoCo.
 
 [Inventario de fuentes Java y cobertura de líneas cuando está disponible](../../output/charts/general_statistics.png)
 
@@ -19,7 +19,7 @@ El gráfico se genera a partir de las fuentes de producción y de pruebas. Las l
 
 ## Extensibilidad hacia IEC 61131-3
 
-La arquitectura soporta extensibilidad natural hacia el estándar completo IEC 61131-3:
+La siguiente tabla plantea posibles extensiones y las partes del compilador que sería necesario revisar. Su viabilidad debe evaluarse con implementaciones y pruebas específicas.
 
 | Extensión                        | Cómo se logra                                                                                              |
 |----------------------------------|------------------------------------------------------------------------------------------------------------|
