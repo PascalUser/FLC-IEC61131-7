@@ -1,12 +1,20 @@
 {
   "decision": "APPROVED",
+  "evidence_scope": {
+    "profile": "parser_overview_v1",
+    "sha256": "2f9e928531a7f68cdb68b6f43527fa2242f450e7e3c53e75697a45f329dd3442"
+  },
   "module": "parser",
   "path": "doc/diagrams/parser_package_flowchart.mmd",
   "purpose": "Its purpose is to provide a high-level overview of what the parser does, its responsibilities, and those of its internal components.",
   "reason": "It clearly shows the parser's roles toward external entities: building the AST and populating the symbol table. It also reflects the rationale behind the main components that make it up.",
   "review_id": "2989f2f2bfb4aad418f928da41d9d418adc0934fb77c68d3663e868b5e6d836c",
   "reviewed_at": "2026-12-09T03:33:59.073405+00:00",
-  "schema_version": 1,
+  "schema_version": 2,
+  "scope_migration": {
+    "baseline_commit": "6030ffc0ac5f4c33acfdcd7f879f9d11ed039265",
+    "method": "exact-original-snapshot-and-scoped-evidence-equivalence"
+  },
   "sha256": "5aefdd68da9fb9b03bd66b99ce379f8a8b6e996c0716de97747371572b147a25",
   "source_snapshot_sha256": "31504dce4200b1cd7f0ad0f09ae8d98b5e4dbe482b0eb7ecb64cacd4cf403705",
   "subject": null

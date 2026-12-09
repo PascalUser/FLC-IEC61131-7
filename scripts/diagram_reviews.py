@@ -11,9 +11,11 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or not __package__:
     from document_proposal_audit import safe_file
+    from diagram_scope import scope_evidence
 else:
     _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
     safe_file = _proposal_audit.safe_file
+    scope_evidence = importlib.import_module(f"{__package__}.diagram_scope").scope_evidence
 
 NAME = re.compile(r'[A-Za-z0-9_-]+\.mmd\Z')
 IDENTIFIER = re.compile(r'[a-z][a-z0-9_]*\Z')
@@ -44,8 +46,8 @@ def reviewed_diagrams(root: Path, module: str, snapshot: str) -> list[dict]:
         try:
             row = json.loads(safe_file(root, rel).read_text(encoding='utf-8'))
             path = row['path']
-            if (row['schema_version'] != 1 or row['module'] != module
-                    or row['decision'] != 'APPROVED' or row['source_snapshot_sha256'] != snapshot
+            if (row['schema_version'] not in (1, 2) or row['module'] != module
+                    or row['decision'] != 'APPROVED' or not HASH.fullmatch(row['source_snapshot_sha256'])
                     or review_path(module, path) != rel
                     or not isinstance(row['purpose'], str) or not row['purpose'].strip()
                     or not isinstance(row['reason'], str) or not row['reason'].strip()
@@ -53,6 +55,13 @@ def reviewed_diagrams(root: Path, module: str, snapshot: str) -> list[dict]:
                 continue
             if digest(safe_file(root, path).read_bytes()) != row['sha256']:
                 continue
+            if row['schema_version'] == 1:
+                if row['source_snapshot_sha256'] != snapshot:
+                    continue
+            else:
+                scope = scope_evidence(root, module, path, row['sha256'])
+                if scope is None or scope != row.get('evidence_scope'):
+                    continue
             result.append({**row, 'status': 'PUBLISHED_REVIEWED', 'review_record': rel})
         except (ValueError, OSError, KeyError, TypeError):
             # Stale or invalid records never grant permission to reuse evidence.

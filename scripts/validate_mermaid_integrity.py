@@ -106,7 +106,7 @@ def inspect_diagrams(
                     record(name, 'UNAVAILABLE', 'Mermaid CLI or headless Chromium missing')
                     continue
                 if relative in reviewed:
-                    status, detail = 'OK', 'author-reviewed; current hash and source snapshot match'
+                    status, detail = 'OK', 'author-reviewed; diagram hash and applicable evidence match'
                 else:
                     status, detail = 'REVIEW_REQUIRED', 'existing Mermaid has no current author approval or generator match'
                     generator = source_diagrams.get(name)

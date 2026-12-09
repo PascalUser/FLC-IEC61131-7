@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or not __package__:
     from diagram_reviews import digest, review_path, reviewed_diagrams, approved_subject, NAME
+    from diagram_scope import scope_evidence
     from document_proposal_audit import inspect_document, safe_file
     from extract_module_evidence import build_module_evidence
     from rebuild_module_documentation import _unified_patch, HEADING
@@ -32,6 +33,7 @@ else:
     reviewed_diagrams = _diagram_rev.reviewed_diagrams
     approved_subject = _diagram_rev.approved_subject
     NAME = _diagram_rev.NAME
+    scope_evidence = _diagram_rev.scope_evidence
     inspect_document = _proposal_audit.inspect_document
     safe_file = _proposal_audit.safe_file
     build_module_evidence = _extract_ev.build_module_evidence
@@ -649,6 +651,9 @@ def publish(root, key):
                            sha256=row['approved_sha256'], source_snapshot_sha256=row['source_snapshot_sha256'],
                            purpose=row['purpose'], subject=row.get('subject'), decision='APPROVED',
                            reason=row['reason'], reviewed_at=row['updated'], review_id=row['id'])
+        scope = scope_evidence(root, row['module'], row['path'], row['approved_sha256'])
+        if scope is not None:
+            attestation.update(schema_version=2, evidence_scope=scope)
     patch = _unified_patch(Path(row['path']), row['original'], row['content'])
     if patch:
         git(root, 'apply', '--check', '--whitespace=error', '-', data=patch.encode())
