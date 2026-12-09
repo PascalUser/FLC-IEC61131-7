@@ -19,6 +19,56 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class RepeatedInitializationTest {
     @Test
+    void Equals_WithEqualIntervalLists_HasEqualHashCode() {
+        RepeatedInitialization first = new RepeatedInitialization(5, new VariableInitialization("A"));
+        RepeatedInitialization second = new RepeatedInitialization(5, new VariableInitialization("A"));
+        first.put("2", new VariableInitialization("B"));
+        second.put("2", new VariableInitialization("B"));
+
+        assertEquals(first, second);
+        assertEquals(first.hashCode(), second.hashCode());
+        assertNotEquals(first, new RepeatedInitialization(5, new VariableInitialization("A")));
+        assertNotEquals(first, new RepeatedInitialization(6, new VariableInitialization("A")));
+    }
+
+    @Test
+    void Equals_WithNullInitializations_IsNullSafeAndHasEqualHashCode() {
+        RepeatedInitialization first = new RepeatedInitialization(5, null);
+        RepeatedInitialization second = new RepeatedInitialization(5, null);
+        RepeatedInitialization populated = new RepeatedInitialization(5, new VariableInitialization("A"));
+
+        assertEquals(first, second);
+        assertEquals(first.hashCode(), second.hashCode());
+        assertNotEquals(first, populated);
+        assertNotEquals(populated, first);
+    }
+
+    @Test
+    void IntervalEquals_WithEqualBoundsAndValues_HasEqualHashCode() {
+        RepeatedInitialization.Interval first =
+                new RepeatedInitialization.Interval(0, 2, new VariableInitialization("A"));
+        RepeatedInitialization.Interval second =
+                new RepeatedInitialization.Interval(0, 2, new VariableInitialization("A"));
+
+        assertEquals(first, second);
+        assertEquals(first.hashCode(), second.hashCode());
+        assertNotEquals(first, new RepeatedInitialization.Interval(1, 2, new VariableInitialization("A")));
+        assertNotEquals(first, new RepeatedInitialization.Interval(0, 3, new VariableInitialization("A")));
+        assertNotEquals(first, new RepeatedInitialization.Interval(0, 2, new VariableInitialization("B")));
+    }
+
+    @Test
+    void HashCode_WithEqualNestedStructs_HasEqualHashCode() {
+        StructInitialization first = new StructInitialization();
+        StructInitialization second = new StructInitialization();
+        first.put("values", new RepeatedInitialization(3, new VariableInitialization("A")));
+        second.put("values", new RepeatedInitialization(3, new VariableInitialization("A")));
+
+        assertEquals(first, second);
+        assertEquals(first.hashCode(), second.hashCode());
+    }
+
+    @Test
     void Put_WithEmptyPath_ThrowsRuntimeException() {
         // Arrange
         RepeatedInitialization repeated = new RepeatedInitialization(10, null);

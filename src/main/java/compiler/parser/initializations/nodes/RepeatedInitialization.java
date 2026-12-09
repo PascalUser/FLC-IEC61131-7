@@ -4,6 +4,7 @@ import compiler.parser.initializations.Initialization;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -239,6 +240,12 @@ public final class RepeatedInitialization extends NodeInitialization {
         return dimension == other.dimension && intervals.equals(other.intervals);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public int hashCode() {
+        return Objects.hash(dimension, intervals);
+    }
+
     /**
      * Returns a string representation of this object for debugging.
      *
@@ -306,7 +313,14 @@ public final class RepeatedInitialization extends NodeInitialization {
             if (this == o) return true;
             if (!(o instanceof Interval)) return false;
             Interval other = (Interval) o;
-            return start == other.start && end == other.end && initialization.equals(other.initialization);
+            return start == other.start && end == other.end
+                    && Objects.equals(initialization, other.initialization);
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public int hashCode() {
+            return Objects.hash(start, end, initialization);
         }
     }
 }
