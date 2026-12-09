@@ -27,8 +27,8 @@ class RepeatedInitializationTest {
 
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());
-        assertNotEquals(first, new RepeatedInitialization(5, new VariableInitialization("A")));
-        assertNotEquals(first, new RepeatedInitialization(6, new VariableInitialization("A")));
+        assertNotEquals(new RepeatedInitialization(5, new VariableInitialization("A")), first);
+        assertNotEquals(new RepeatedInitialization(6, new VariableInitialization("A")), first);
     }
 
     @Test
@@ -52,9 +52,9 @@ class RepeatedInitializationTest {
 
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());
-        assertNotEquals(first, new RepeatedInitialization.Interval(1, 2, new VariableInitialization("A")));
-        assertNotEquals(first, new RepeatedInitialization.Interval(0, 3, new VariableInitialization("A")));
-        assertNotEquals(first, new RepeatedInitialization.Interval(0, 2, new VariableInitialization("B")));
+        assertNotEquals(new RepeatedInitialization.Interval(1, 2, new VariableInitialization("A")), first);
+        assertNotEquals(new RepeatedInitialization.Interval(0, 3, new VariableInitialization("A")), first);
+        assertNotEquals(new RepeatedInitialization.Interval(0, 2, new VariableInitialization("B")), first);
     }
 
     @Test
