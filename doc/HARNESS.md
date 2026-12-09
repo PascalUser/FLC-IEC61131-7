@@ -160,3 +160,32 @@ python3 scripts/audit_repository_baseline.py
 ```
 
 The environment smoke and unit tests do not need provider calls. The documentation validator checks supported Markdown rules and all existing Mermaid, local Mermaid links and author attestations. Missing optional generator targets are not violations. Unreviewed or divergent but renderable diagrams are reported separately as `REVIEW_REQUIRED`; orphaned or stale attestations, broken links and render failures block validation. Generator matches are not author approvals. The optional `audit_diagrams.py --check-generated` comparison is diagnostic, not the publication gate. The repository inventory reports candidates, not proof of safe deletion. Review findings independently. Real provider runs and browser review are separate acceptance checks.
+
+## Offline acceptance
+
+After applying the infrastructure changes, run the complete offline acceptance
+from the host with the existing docs service running:
+
+```sh
+python3 scripts/tests/system/accept_harness.py
+```
+
+The runner copies current tracked and non-ignored source files into a disposable
+workspace under `output/final_acceptance/run-*/workspace/`. It initializes a
+private Git baseline there, not in the original repository. Local credentials,
+existing output, handoff files, Git history and the original review/session state
+are not copied. Stop concurrent editing and Harness runs before acceptance.
+
+The runner checks Compose, the real container smoke, unit tests, statistics,
+synthesis, diagram candidates, source-first Parser requests and audit, document
+validation, repository inventory, thesis compilation and the local review
+backend. Supported requests must be fulfilled and unsupported ones must remain
+deferred. It verifies the current Parser Composite and package flowchart approvals,
+artifact hashes, embedded thesis figures and unchanged original and copied sources.
+Each stage has its own log; `report.json` records the result. A successful offline
+run is not author approval of documentation or proof of a live provider workflow.
+Use `--maven` to also run Maven verify in the isolated copy, which may download
+build dependencies. Without it no existing coverage report is copied and missing
+JaCoCo coverage must remain unavailable. Delete the isolated run directory after
+review if its logs and generated files are no longer needed. Never delete the
+active review workspace or OpenCode named volume as part of acceptance.
