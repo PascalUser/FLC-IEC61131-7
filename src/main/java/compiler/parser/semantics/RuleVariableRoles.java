@@ -1,5 +1,6 @@
 package compiler.parser.semantics;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import compiler.ast.ruleblock.RuleBlockNode;
 import compiler.parser.utils.IdentifierResolver;
 import compiler.repository.DiagnosticsHandler;
@@ -13,6 +14,10 @@ public final class RuleVariableRoles implements SemanticAnalyzer<RuleBlockNode> 
     private final DiagnosticsHandler diagnostics;
     private final IdentifierResolver idResolver;
 
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "Uses the live symbol table and shared diagnostic sink."
+    )
     public RuleVariableRoles(SymbolTable symbolTable, DiagnosticsHandler diagnostics, IdentifierResolver idResolver) {
         this.symbolTable = symbolTable;
         this.diagnostics = diagnostics;

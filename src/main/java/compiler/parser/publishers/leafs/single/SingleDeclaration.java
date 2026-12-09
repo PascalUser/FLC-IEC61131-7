@@ -1,5 +1,6 @@
 package compiler.parser.publishers.leafs.single;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import compiler.parser.publishers.leafs.Declaration;
 import compiler.repository.SymbolTable;
 import compiler.repository.builders.LexemeInfoBuilder;
@@ -26,6 +27,10 @@ public class SingleDeclaration extends Declaration {
      *
      * @param initTable   the symbol table to publish to
      */
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "Publishes into the caller-owned symbol table."
+    )
     public SingleDeclaration(SymbolTable initTable) {
         super();
         symbolTable = initTable;
@@ -38,6 +43,10 @@ public class SingleDeclaration extends Declaration {
      * @param initTable   the symbol table to publish to
      * @param initBuilder the lexeme info builder for constructing symbol metadata
      */
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "Publishes into the caller-owned symbol table."
+    )
     public SingleDeclaration(SymbolTable initTable, LexemeInfoBuilder initBuilder) {
         super(initBuilder);
         symbolTable = initTable;

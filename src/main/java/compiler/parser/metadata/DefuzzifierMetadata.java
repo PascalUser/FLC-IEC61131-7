@@ -1,5 +1,6 @@
 package compiler.parser.metadata;
 
+import java.util.ArrayList;
 import compiler.parser.initializations.leafs.VariableInitialization;
 import compiler.parser.publishers.nodes.FuzzyBlock;
 import compiler.repository.builders.LexemeInfoView;
@@ -98,7 +99,7 @@ public final class DefuzzifierMetadata implements LexemeInfoView {
     /** {@inheritDoc} */
     @Override
     public List<String> parameters() {
-        return terms;
+        return terms == null ? null : new ArrayList<>(terms);
     }
 
     /** {@inheritDoc} */

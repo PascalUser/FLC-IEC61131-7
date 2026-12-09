@@ -1,5 +1,6 @@
 package compiler.parser.metadata;
 
+import java.util.ArrayList;
 import compiler.parser.initializations.leafs.EnumeratedInitialization;
 import compiler.repository.builders.LexemeInfoView;
 import compiler.repository.enums.Source;
@@ -27,8 +28,8 @@ public final class EnumeratedMetadata implements LexemeInfoView {
      * @param initValues values of the enumeration in declaration order
      */
     public EnumeratedMetadata(List<String> initValues) {
-        values = initValues;
-        initialValue = new EnumeratedInitialization(initValues);
+        values = new ArrayList<>(initValues);
+        initialValue = new EnumeratedInitialization(values);
     }
 
     /** {@inheritDoc} */
@@ -76,7 +77,7 @@ public final class EnumeratedMetadata implements LexemeInfoView {
     /** {@inheritDoc} */
     @Override
     public List<String> parameters() {
-        return values;
+        return new ArrayList<>(values);
     }
 
     /**

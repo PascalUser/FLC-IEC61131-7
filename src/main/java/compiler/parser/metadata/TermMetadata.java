@@ -81,13 +81,13 @@ public final class TermMetadata implements LexemeInfoView {
     /** {@inheritDoc} */
     @Override
     public List<String> inferiorLimits() {
-        return inferiorLimits;
+        return new ArrayList<>(inferiorLimits);
     }
 
     /** {@inheritDoc} */
     @Override
     public List<String> superiorLimits() {
-        return superiorLimits;
+        return new ArrayList<>(superiorLimits);
     }
 
     /** {@inheritDoc} */

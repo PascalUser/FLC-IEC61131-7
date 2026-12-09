@@ -2,20 +2,16 @@
   "decision": "APPROVED",
   "evidence_scope": {
     "profile": "parser_initializations_v1",
-    "sha256": "a907c4557b4aaad8cd97c812446c721b6888d4cb9a97052af7cc45625d96fa82"
+    "sha256": "cb404d8f8543658176b882c96a1e44d1a76fffa0fcb5da5630f439d1952bfa22"
   },
   "module": "parser",
   "path": "doc/diagrams/parser_class_diagram_initialization_composite.mmd",
-  "purpose": "Demonstrate that the Initializations architecture can scale to new types.",
+  "purpose": "Show why the Initializations architecture is scalable.",
   "reason": "It clearly shows the Composite structural pattern that the design follows.",
-  "review_id": "3963a95191ed9a99d884f32da5d45a97d072007577a162c1ffa6991696195f2a",
-  "reviewed_at": "2026-12-07T19:21:20.708581+00:00",
+  "review_id": "7f92502a536fa10bce7484eda51b3b818eda645fe6b3ffe5dea6e5bd813dabe6",
+  "reviewed_at": "2026-12-09T05:34:53.103617+00:00",
   "schema_version": 2,
-  "scope_migration": {
-    "baseline_commit": "6030ffc0ac5f4c33acfdcd7f879f9d11ed039265",
-    "method": "exact-original-snapshot-and-scoped-evidence-equivalence"
-  },
   "sha256": "a7883d8afe6741af917c596221df9cdb68640bf960fb3ad1913f15499c4f556a",
-  "source_snapshot_sha256": "31504dce4200b1cd7f0ad0f09ae8d98b5e4dbe482b0eb7ecb64cacd4cf403705",
+  "source_snapshot_sha256": "38b8844877c5594a79374a4d55a03d3d1b47c0a9904b44651ceaec7d86a28d62",
   "subject": null
 }

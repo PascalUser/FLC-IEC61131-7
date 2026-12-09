@@ -1,5 +1,6 @@
 package compiler.parser.semantics;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import compiler.ast.ruleblock.RuleBlockNode;
 import compiler.parser.facades.ComponentResolver;
 import compiler.parser.utils.IdentifierResolver;
@@ -15,6 +16,10 @@ public final class RuleTermsBelongToVariables implements SemanticAnalyzer<RuleBl
     private final DiagnosticsHandler diagnostics;
     private final IdentifierResolver idResolver;
 
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "Uses the live symbol table and shared diagnostic sink."
+    )
     public RuleTermsBelongToVariables(
             SymbolTable symbolTable,
             DiagnosticsHandler diagnostics,

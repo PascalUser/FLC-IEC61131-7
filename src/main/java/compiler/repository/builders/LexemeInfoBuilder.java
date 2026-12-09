@@ -10,7 +10,7 @@ import java.util.List;
  * Builder for constructing {@link LexemeInfo} instances using a fluent API.
  * <p>
  * Allows step-by-step configuration of semantic attributes before building
- * the final immutable {@code LexemeInfo} object.
+ * the final {@code LexemeInfo} DTO with direct collection references.
  * </p>
  *
  * @author Matias Ortiz
@@ -108,6 +108,10 @@ public final class LexemeInfoBuilder implements LexemeInfoMutator, LexemeInfoVie
 
     /** {@inheritDoc} */
     @Override
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "Preserves the direct collection reference contract of the DTO builder."
+    )
     public List<String> inferiorLimits() {
         return inferiorLimit;
     }
@@ -121,6 +125,10 @@ public final class LexemeInfoBuilder implements LexemeInfoMutator, LexemeInfoVie
 
     /** {@inheritDoc} */
     @Override
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "Preserves the direct collection reference contract of the DTO builder."
+    )
     public List<String> superiorLimits() {
         return superiorLimit;
     }
@@ -134,6 +142,10 @@ public final class LexemeInfoBuilder implements LexemeInfoMutator, LexemeInfoVie
 
     /** {@inheritDoc} */
     @Override
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "Preserves the direct collection reference contract of the DTO builder."
+    )
     public List<String> parameters() {
         return parameters;
     }

@@ -1,5 +1,6 @@
 package compiler.parser.utils;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 
 /**
@@ -20,6 +21,10 @@ public final class ArrayParsingContext {
      * @param maxValue     maximum value the array can hold
      * @param pathsInfo    initializations of the array fields, by path
      */
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "The parser reuses the mutable accumulator across grammar reductions."
+    )
     public ArrayParsingContext(final int maxValue, final List<PathInitializationInfo> pathsInfo) {
         this.maxValue = maxValue;
         this.pathsInfo = pathsInfo;
@@ -39,6 +44,10 @@ public final class ArrayParsingContext {
      *
      * @return the paths and their initializations
      */
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "Parser grammar appends to this accumulator during list reduction."
+    )
     public List<PathInitializationInfo> getPathsInfo() {
         return pathsInfo;
     }

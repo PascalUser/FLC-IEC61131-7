@@ -1,5 +1,6 @@
 package compiler.parser.metadata;
 
+import java.util.ArrayList;
 import compiler.parser.publishers.nodes.FuzzyBlock;
 import compiler.repository.builders.LexemeInfoView;
 import compiler.repository.enums.Source;
@@ -77,7 +78,7 @@ public final class FuzzifierMetadata implements LexemeInfoView {
      * @return the terms used by the fuzzifier
      */
     public List<String> parameters() {
-        return terms;
+        return new ArrayList<>(terms);
     }
 
     /** {@inheritDoc} */

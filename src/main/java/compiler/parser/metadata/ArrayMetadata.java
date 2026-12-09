@@ -1,5 +1,6 @@
 package compiler.parser.metadata;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import compiler.parser.facades.DimensionCalculator;
 import compiler.parser.facades.RangesParser;
 import compiler.parser.initializations.Factory;
@@ -14,6 +15,7 @@ import compiler.repository.enums.Use;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Metadata of an array type: element subtype and dimension ranges.
@@ -43,7 +45,7 @@ public final class ArrayMetadata implements LexemeInfoView {
         this.customType = customType;
 
         Initialization defaultValue = (subtype.equals(Subtype.CUSTOM))
-                ? (Initialization) symbolTable.get(customType).initialValue
+                ? (Initialization) Objects.requireNonNull(symbolTable.get(customType)).initialValue
                 : Factory.createPrimitiveInitialization(symbolTable, subtype);
 
         inferiorLimits = new ArrayList<>();
@@ -94,13 +96,13 @@ public final class ArrayMetadata implements LexemeInfoView {
     /** {@inheritDoc} */
     @Override
     public List<String> inferiorLimits() {
-        return inferiorLimits;
+        return new ArrayList<>(inferiorLimits);
     }
 
     /** {@inheritDoc} */
     @Override
     public List<String> superiorLimits() {
-        return superiorLimits;
+        return new ArrayList<>(superiorLimits);
     }
 
     /** {@inheritDoc} */
@@ -114,6 +116,10 @@ public final class ArrayMetadata implements LexemeInfoView {
      *
      * @return the initial value of the array
      */
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "Transfers the mutable initialization tree to the declaration builder."
+    )
     public RepeatedInitialization initialValue() {
         return initialValue;
     }

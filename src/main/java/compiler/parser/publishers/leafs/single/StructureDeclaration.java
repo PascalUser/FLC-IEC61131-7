@@ -1,5 +1,6 @@
 package compiler.parser.publishers.leafs.single;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import compiler.parser.publishers.nodes.StructureBlock;
 import compiler.repository.SymbolTable;
 
@@ -20,6 +21,10 @@ public final class StructureDeclaration extends SingleDeclaration {
      * @param initTable symbol table that receives the published symbols
      * @param initStructBlock block with the fields of the structure
      */
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "Scopes and publishes the supplied structure declaration block."
+    )
     public StructureDeclaration(SymbolTable initTable, StructureBlock initStructBlock) {
         super(initTable);
         structBlock = initStructBlock;

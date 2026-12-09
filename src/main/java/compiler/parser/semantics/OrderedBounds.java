@@ -1,5 +1,6 @@
 package compiler.parser.semantics;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import compiler.repository.DiagnosticsHandler;
 import compiler.repository.diagnostics.general.SemanticError;
 
@@ -9,6 +10,10 @@ import java.util.List;
 public final class OrderedBounds implements SemanticAnalyzer<List<String>> {
     private final DiagnosticsHandler diagnostics;
 
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "Reports invalid ranges to the shared diagnostic sink."
+    )
     public OrderedBounds(DiagnosticsHandler diagnostics) {
         this.diagnostics = diagnostics;
     }

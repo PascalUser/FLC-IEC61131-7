@@ -1,5 +1,6 @@
 package compiler.parser.metadata;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import compiler.parser.initializations.nodes.StructInitialization;
 import compiler.parser.publishers.nodes.StructureBlock;
 import compiler.parser.utils.PathInitializationInfo;
@@ -85,7 +86,7 @@ public final class StructureMetadata implements LexemeInfoView {
     /** {@inheritDoc} */
     @Override
     public List<String> parameters() {
-        return fields;
+        return new ArrayList<>(fields);
     }
 
     /**
@@ -93,6 +94,10 @@ public final class StructureMetadata implements LexemeInfoView {
      *
      * @return the initialization of the structure
      */
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP",
+            justification = "Transfers the mutable initialization tree to the declaration builder."
+    )
     public StructInitialization initialValue() {
         return initialValue;
     }

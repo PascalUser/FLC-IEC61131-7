@@ -1,5 +1,7 @@
 package compiler.parser.semantics;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import compiler.parser.utils.ParsedInitializer;
 import compiler.repository.DiagnosticsHandler;
 import compiler.repository.diagnostics.general.SemanticError;
@@ -10,8 +12,12 @@ public final class InitializerIsEnumeratedValue implements SemanticAnalyzer<Pars
     private final List<String> enumeratedValues;
     private final DiagnosticsHandler diagnostics;
 
+    @SuppressFBWarnings(
+            value = "EI_EXPOSE_REP2",
+            justification = "Reports invalid initializers to the shared diagnostic sink."
+    )
     public InitializerIsEnumeratedValue(List<String> enumeratedValues, DiagnosticsHandler diagnostics) {
-        this.enumeratedValues = enumeratedValues;
+        this.enumeratedValues = new ArrayList<>(enumeratedValues);
         this.diagnostics = diagnostics;
     }
 
