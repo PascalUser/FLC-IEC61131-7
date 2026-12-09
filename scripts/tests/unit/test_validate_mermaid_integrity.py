@@ -1,5 +1,4 @@
 """Regression tests: false-positive Mermaid validations must be rejected."""
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,35 +18,33 @@ class MermaidIntegrityTests(unittest.TestCase):
         self.path.parent.mkdir(parents=True)
         self.diagrams = {'example': lambda: 'sequenceDiagram\n    A->>B: hello'}
 
-    def test_missing_diagram_is_reported(self):
+    def test_optional_generator_target_is_not_required(self):
         result = validate_diagrams(self.root, self.diagrams, cli='mmdc', chrome='chrome')
-        self.assertTrue(any('MISSING' in error for error in result))
+        self.assertEqual(result, [])
 
-    def test_stale_diagram_is_reported(self):
+    def test_divergent_diagram_still_checks_syntax(self):
         self.path.write_text('sequenceDiagram\n    A->>B: old')
-        with patch('scripts.validate_mermaid_integrity.subprocess.run') as run:
-            run.return_value = subprocess.CompletedProcess([], 1, '', 'Parse error')
+        with patch('scripts.validate_mermaid_integrity._render_mermaid', return_value='Parse error') as render:
             result = validate_diagrams(self.root, self.diagrams, cli='mmdc', chrome='chrome')
-        self.assertTrue(any('STALE' in error for error in result))
-        run.assert_not_called()  # stale content must never trigger a render
+        self.assertTrue(any('INVALID' in error for error in result))
+        render.assert_called_once()
 
-    def test_generator_failure_is_reported(self):
+    def test_optional_generator_not_executed_without_published_target(self):
         def fail():
-            raise ValueError('old source path')
-        result = validate_diagrams(self.root, {'broken': fail}, cli='mmdc', chrome='chrome')
-        self.assertTrue(any('FAILED' in error and 'old source path' in error for error in result))
+            raise AssertionError('optional generator executed')
+        self.assertEqual(validate_diagrams(self.root, {'broken': fail}, cli='mmdc', chrome='chrome'), [])
 
     def test_missing_renderer_is_not_silently_accepted(self):
         self.path.write_text(self.diagrams['example']())
         result = validate_diagrams(self.root, self.diagrams, cli='', chrome='')
         self.assertTrue(any('UNAVAILABLE' in error for error in result))
 
-    def test_stale_skips_renderer(self):
+    def test_divergence_is_review_required_after_render(self):
         self.path.write_text('sequenceDiagram\n    A->>B: old')
-        with patch('scripts.validate_mermaid_integrity._render_mermaid') as renderer:
+        with patch('scripts.validate_mermaid_integrity._render_mermaid', return_value=None) as renderer:
             result = inspect_diagrams(self.root, self.diagrams, cli='mmdc', chrome='chrome')
-        self.assertEqual(result[0][1], 'STALE')
-        renderer.assert_not_called()
+        self.assertEqual(result[0][1], 'REVIEW_REQUIRED')
+        renderer.assert_called_once()
 
     def test_invalid_mermaid_reported_once(self):
         self.path.write_text(self.diagrams['example']())
@@ -68,7 +65,7 @@ class MermaidIntegrityTests(unittest.TestCase):
                 self.root, self.diagrams, cli='mmdc', chrome='chrome',
                 on_result=lambda name, status, detail: received.append((name, status, detail)),
             )
-        self.assertEqual(received, [('example', 'OK', '')])
+        self.assertEqual(received, [('example', 'OK', 'generator match; not author approval')])
         self.assertEqual(result, received)
 
 

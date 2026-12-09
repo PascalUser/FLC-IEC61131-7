@@ -217,7 +217,7 @@ def build_pipeline(
         blocking=True,
     ), StepSpec(
         step_id="generate_diagrams",
-        description="Generate Mermaid diagrams in doc/diagrams/*.mmd",
+        description="Generate reviewable Mermaid candidates under output/diagram_candidates/",
         command=["python3", "scripts/generate_diagrams.py", "all"],
         kind="script",
         blocking=True,

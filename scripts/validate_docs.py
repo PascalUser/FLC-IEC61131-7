@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from validate_mermaid_integrity import inspect_diagrams
+from render_mermaid import diagram_source
 
 ROOT = Path(__file__).parent.parent
 DOC_DIR = ROOT / "doc"
@@ -76,6 +77,31 @@ def validate_png_refs(filepath, content):
         chart = ROOT / "output/charts" / match.group(1)
         if not chart.is_file() or chart.is_symlink():
             violations.append(f"  Missing generated chart: {match.group(1)} in {filepath.name}")
+    return violations
+
+
+def validate_mermaid_refs(filepath, content):
+    """Check local Mermaid links outside fenced examples, not generator inventory."""
+    violations = []
+    fence = None
+    for number, line in enumerate(content.splitlines(), 1):
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker:
+            token = marker.group(1)
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        # Restrict to ordinary Markdown destinations (including angle brackets).
+        for match in re.finditer(r"\[[^]\n]+]\((<[^>]+>|[^)\s]+)(?:\s+[^)]*)?\)", line):
+            destination = match.group(1)
+            try:
+                diagram_source(ROOT.resolve(), filepath.resolve(), destination)
+            except (ValueError, OSError) as exc:
+                violations.append(f"  Line {number}: {exc}")
     return violations
 
 
@@ -410,6 +436,7 @@ def validate_file(filepath):
     all_violations.extend(validate_no_markdown_images(filepath, content))
     all_violations.extend(validate_no_parentheses_in_headings(content, filepath))
     all_violations.extend(validate_png_refs(filepath, content))
+    all_violations.extend(validate_mermaid_refs(filepath, content))
     all_violations.extend(validate_mermaid_blocks(content, filepath))
     all_violations.extend(validate_no_lucainfo(content))
     all_violations.extend(validate_heading_order(content))
@@ -440,8 +467,7 @@ def main():
             else:
                 print(f"  OK: {rel_path}")
     
-    # One authoritative status per registered diagram. The renderer checks
-    # syntax only when generation succeeds and the saved .mmd is current.
+    # Validate existing Mermaid and attestations, independently of optional generators.
     # Results are reported as checks finish rather than after all renders.
     print(f"\nValidating Mermaid diagrams ({len(mmd_files)} existing files)...", flush=True)
 
@@ -451,7 +477,9 @@ def main():
         print(f"  {status}: {path}{suffix}", flush=True)
 
     results = inspect_diagrams(on_result=report_diagram)
-    total_violations += sum(status != 'OK' for _, status, _ in results)
+    total_violations += sum(status not in {'OK', 'REVIEW_REQUIRED'} for _, status, _ in results)
+    pending = sum(status == 'REVIEW_REQUIRED' for _, status, _ in results)
+    print(f'Pending diagram reviews: {pending} (not semantic approval)')
 
     print(f"\n{'='*50}")
     if total_violations == 0:

@@ -2,7 +2,7 @@
 """
 Relational diagram generator for FLC-IEC61131-7 compiler.
 Generates mermaid diagrams (class, sequence, flow, package, object) from current source code.
-Outputs: doc/diagrams/*.mmd
+Outputs: reviewable candidates under output/diagram_candidates/; never publishes.
 """
 import argparse
 import importlib
@@ -1430,8 +1430,6 @@ def main():
                         help="Scope: all|lexer|parser|ast|utils|generator|lowers|simulation|compiler|architecture")
     args = parser.parse_args()
 
-    DIAGRAMS_DIR.mkdir(parents=True, exist_ok=True)
-
     # Determine which diagrams to generate based on scope
     scope = args.scope
 
@@ -1472,48 +1470,63 @@ def main():
             print(name)
         return 0
 
-    print(f"Generating diagrams for scope: {scope}")
-    generated = []
-    failed = []
-
-    # Reviewed diagrams are author-owned. Even stale approvals must not cause
-    # a legacy generator to silently overwrite the author's work.
+    # A generator is an optional candidate producer, never a publisher.
+    import tempfile
     if TYPE_CHECKING or not __package__:
         from diagram_reviews import review_index
+        from document_proposal_audit import safe_file
+        from evidence_requests import _safe_output_dir, _write_json
+        from rebuild_module_documentation import _unified_patch
     else:
-        _diagram_reviews = importlib.import_module(f"{__package__}.diagram_reviews")
-        review_index = _diagram_reviews.review_index
-    protected, reviewed = review_index(ROOT)
+        _diagram_rev = importlib.import_module(f"{__package__}.diagram_reviews")
+        _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
+        _evidence_req = importlib.import_module(f"{__package__}.evidence_requests")
+        _rebuild = importlib.import_module(f"{__package__}.rebuild_module_documentation")
 
+        review_index = _diagram_rev.review_index
+        safe_file = _proposal_audit.safe_file
+        _safe_output_dir = getattr(_evidence_req, "_safe_output_dir")
+        _write_json = getattr(_evidence_req, "_write_json")
+        _unified_patch = getattr(_rebuild, "_unified_patch")
+    root = ROOT.resolve()
+    protected, reviewed = review_index(root)
+    directory = _safe_output_dir(root, Path("output/diagram_candidates"))
+    run = Path(tempfile.mkdtemp(prefix="run-", dir=directory))
+    results = []
+    failed = []
     for name in targets:
-        if name not in DIAGRAMS:
-            print(f"  ! unknown diagram: {name}")
-            failed.append(name)
-            continue
         relative = f"doc/diagrams/{name}.mmd"
-        if relative in protected:
-            if relative in reviewed:
-                generated.append(relative)
-                print(f"  = preserved author-reviewed diagram: {relative}")
-            else:
-                failed.append(name)
-                print(f"  ! preserved stale author-reviewed diagram: {relative}; re-review required")
-            continue
+        row = {"diagram": name, "target": relative}
         try:
-            mermaid_content = DIAGRAMS[name]()
-            output_file = DIAGRAMS_DIR / f"{name}.mmd"
-            output_file.write_text(mermaid_content)
-            generated.append(str(output_file.relative_to(ROOT)))
-            print(f"  -> {output_file.relative_to(ROOT)}")
-        except Exception as e:
+            if relative in protected:
+                row["status"] = "PUBLISHED_REVIEWED" if relative in reviewed else "REVIEW_REQUIRED"
+                row["detail"] = "Author-owned diagram preserved; re-review stale approvals."
+            else:
+                target = safe_file(root, relative)
+                previous = target.read_bytes().decode("utf-8") if target.is_file() else None
+                content = DIAGRAMS[name]()
+                if not isinstance(content, str) or not content.strip():
+                    raise ValueError("Generator produced empty or non-text Mermaid")
+                if content == previous:
+                    row["status"] = "PUBLISHED_MATCH"
+                else:
+                    candidate = run / (name + ".mmd")
+                    proposal = run / (name + ".patch")
+                    candidate.write_bytes(content.encode("utf-8"))
+                    proposal.write_bytes(_unified_patch(Path(relative), previous, content).encode("utf-8"))
+                    row.update(status="REVIEW_REQUIRED", candidate=candidate.relative_to(root).as_posix(),
+                               patch=proposal.relative_to(root).as_posix())
+        except Exception as exc:
+            row.update(status="FAILED", detail=f"{type(exc).__name__}: {exc}")
             failed.append(name)
-            print(f"  ! Error generating {name}: {e}")
-
-    print(f"\nGenerated {len(generated)}/{len(targets)} diagrams in doc/diagrams/")
-    if failed:
-        print(f"Failed diagrams ({len(failed)}): {', '.join(failed)}")
-        return 1
-    return 0
+        results.append(row)
+        print(f"  {row['status']}: {name}")
+    _write_json(root, run.relative_to(root) / "report.json", {
+        "schema_version": 1, "auto_applied": False, "results": results,
+        "warning": "Candidate patches require review against current sources and target bytes; no approval is implied.",
+    })
+    print(f"Diagram candidate report: {run.relative_to(root) / 'report.json'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

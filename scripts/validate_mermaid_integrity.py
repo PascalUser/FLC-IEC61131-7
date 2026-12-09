@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check Mermaid generator evidence, freshness, and Mermaid CLI syntax.
 
-A definitive status is emitted once for each registered diagram. When a
-source generator fails or the saved file is stale, skip costly rendering.
+A definitive status is emitted once for each persistent diagram or attestation.
+Generator drift is a review finding, not a syntax failure or a publication requirement.
 All rendering artifacts are temporary; tracked files are never modified.
 """
 from __future__ import annotations
@@ -71,66 +71,62 @@ def inspect_diagrams(
     results: dict[str, tuple[str, str]] = {}
     protected, reviewed = review_index(resolved_root)
 
-    # Include author-approved diagrams which have no legacy generator.
-    diagrams_map: dict[str, Callable[[], str] | None] = dict(source_diagrams)
-    for path in protected:
-        diagrams_map.setdefault(Path(path).stem, None)
+    # Only persistent diagrams and attestations determine publication inventory.
+    # A generator without a published target is not an error.
+    directory = resolved_root / 'doc/diagrams'
+    names = {path.stem for path in directory.glob('*.mmd')}
+    names.update(Path(path).stem for path in protected)
 
-    def record(diagram_name: str, status: str, message: str = '') -> None:
-        results[diagram_name] = (status, message)
+    def record(diagram_name: str, diagram_status: str, diagram_message: str = '') -> None:
+        results[diagram_name] = (diagram_status, diagram_message)
         if on_result is not None:
-            on_result(diagram_name, status, message)
+            on_result(diagram_name, diagram_status, diagram_message)
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        pending: dict[Future[str | None], str] = {}
-        for name, generator in sorted(diagrams_map.items()):
-            path = resolved_root / 'doc' / 'diagrams' / (name + '.mmd')
+        pending: dict[Future[str | None], tuple[str, str, str]] = {}
+        for name in sorted(names):
+            relative = f'doc/diagrams/{name}.mmd'
+            path = resolved_root / relative
             try:
-                relative = f'doc/diagrams/{name}.mmd'
-                if relative in protected:
-                    if relative not in reviewed:
-                        record(name, 'STALE', 'author review no longer matches source or diagram bytes; re-review')
-                        continue
-                    if not resolved_cli or not resolved_chrome:
-                        record(name, 'UNAVAILABLE', 'Mermaid CLI or headless Chromium missing')
-                        continue
-                    actual = path.read_text(encoding='utf-8')
-                    pending[executor.submit(_render_mermaid, actual, resolved_cli, resolved_chrome)] = name
-                    continue
-                if generator is None:
-                    record(name, 'FAILED', 'missing diagram generator')
-                    continue
-                expected = generator()
-                if not isinstance(expected, str) or not expected.strip():
-                    record(name, 'FAILED', 'generator produced empty or non-text content')
+                if any(part.is_symlink() for part in (resolved_root / 'doc', directory, path)):
+                    record(name, 'FAILED', 'unsafe Mermaid symlink')
                     continue
                 if not path.is_file():
-                    record(name, 'MISSING', str(path))
+                    record(name, 'ORPHANED_APPROVAL' if relative in protected else 'MISSING',
+                           'approval refers to missing Mermaid' if relative in protected else str(path))
                     continue
-                actual = path.read_text(encoding='utf-8')
-                if actual != expected:
-                    record(name, 'STALE', 'differs from current source')
+                if relative in protected and relative not in reviewed:
+                    record(name, 'STALE', 'author review no longer matches source or diagram bytes; re-review')
+                    continue
+                actual = path.read_bytes().decode('utf-8')
+                if not actual.strip():
+                    record(name, 'INVALID', 'empty Mermaid source')
                     continue
                 if not resolved_cli or not resolved_chrome:
                     record(name, 'UNAVAILABLE', 'Mermaid CLI or headless Chromium missing')
                     continue
-                pending[executor.submit(_render_mermaid, actual, resolved_cli, resolved_chrome)] = name
+                if relative in reviewed:
+                    status, detail = 'OK', 'author-reviewed; current hash and source snapshot match'
+                else:
+                    status, detail = 'REVIEW_REQUIRED', 'existing Mermaid has no current author approval or generator match'
+                    generator = source_diagrams.get(name)
+                    if generator is not None:
+                        try:
+                            expected = generator()
+                            if expected == actual:
+                                status, detail = 'OK', 'generator match; not author approval'
+                            else:
+                                detail = 'differs from generator; review architectural purpose'
+                        except Exception as exc:
+                            detail = f'generator comparison unavailable: {type(exc).__name__}: {exc}'
+                pending[executor.submit(_render_mermaid, actual, resolved_cli, resolved_chrome)] = (name, status, detail)
             except Exception as exc:
                 record(name, 'FAILED', f'{type(exc).__name__}: {exc}')
-
         for future in as_completed(pending):
-            name = pending[future]
+            name, status, message = pending[future]
             try:
                 detail = future.result()
-                record(
-                    name,
-                    'INVALID' if detail else 'OK',
-                    detail or (
-                        'author-reviewed; current hash and source snapshot match'
-                        if f'doc/diagrams/{name}.mmd' in reviewed
-                        else ''
-                    ),
-                    )
+                record(name, 'INVALID' if detail else status, detail or message)
             except Exception as exc:
                 record(name, 'UNAVAILABLE', f'{type(exc).__name__}: {exc}')
 
@@ -143,9 +139,9 @@ def validate_diagrams(
         cli: str | None = None,
         chrome: str | None = None,
 ) -> list[str]:
-    """Backward-compatible error-list API for existing test callers."""
+    """Return blocking validation findings, excluding pending author review."""
     return [
         f'{name}: {status}: {detail}'
         for name, status, detail in inspect_diagrams(root, diagrams, cli, chrome)
-        if status != 'OK'
+        if status not in {'OK', 'REVIEW_REQUIRED'}
     ]
