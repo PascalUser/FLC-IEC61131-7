@@ -5,7 +5,7 @@
 La arquitectura planificada inicial (Fase 1) contemplaba una tubería básica de tres etapas:
 
 
-**Figura 3.1** — Arquitectura inicial: tubería básica Lexer→Parser→SymbolTable.
+<!-- Pending figure review: **Figura 3.1** — Arquitectura inicial: tubería básica Lexer→Parser→SymbolTable. -->
 
 Esta arquitectura contemplaba:
 

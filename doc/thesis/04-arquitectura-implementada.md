@@ -5,7 +5,7 @@
 El compilador sigue una arquitectura monolítica de dos fases (léxica y sintáctica) orquestada por el analizador sintáctico, con una tabla de símbolos compartida como repositorio central de estado.
 
 
-**Figura 4.1** — Pipeline de compilación (generado directamente a partir del flujo implementado en `Lexer.processAndSaveYylval` y las acciones semánticas de `Parser.y`).
+<!-- Pending figure review: **Figura 4.1** — Pipeline de compilación (generado directamente a partir del flujo implementado en `Lexer.processAndSaveYylval` y las acciones semánticas de `Parser.y`). -->
 
 ## Repositorio centralizado
 
@@ -20,7 +20,7 @@ El paquete `utils` concentra el estado compartido entre fases:
 
 Repositorio centralizado: diagrama fuente pendiente de revisión.
 
-**Figura 4.2** — Arquitectura del módulo `utils` (Repository pattern).
+<!-- Pending figure review: **Figura 4.2** — Arquitectura del módulo `utils` (Repository pattern). -->
 
 ## Resolución de nombres compuestos
 
@@ -41,7 +41,7 @@ Cada entrada en la `SymbolTable` es un `LexemeInfo` completo. Los campos relevan
 | STRUCT    | CUSTOM                      | parameters=nombres de campo, initialValue=parser.initializations.nodes.StructInitialization (mapa campo→Initialization) | `STRUCT(a:=10, b:=20)`              |
 
 
-**Figura 4.3** — Estructura de almacenamiento en SymbolTable por tipo de símbolo.
+<!-- Pending figure review: **Figura 4.3** — Estructura de almacenamiento en SymbolTable por tipo de símbolo. -->
 
 ## Flujo de publicaciones — Patrón Publisher
 

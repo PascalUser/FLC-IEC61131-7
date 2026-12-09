@@ -1,202 +1,58 @@
-# Testing
+# Testing y validación
 
-## Estrategia de testing
+## Estrategia de pruebas
 
-El proyecto usa **JUnit 5 + Mockito** en dos niveles:
+Las pruebas permiten evaluar el comportamiento del compilador en distintos niveles de abstracción. Una prueba unitaria aísla una transformación o una operación de un componente; una prueba de integración observa el efecto de combinar el análisis léxico, sintáctico y semántico sobre una entrada FCL. Las pruebas de sistema ejercitan el flujo de compilación y los artefactos resultantes. La separación facilita localizar regresiones sin confundir la aceptación de un componente con la aceptación del compilador completo.
 
-| Nivel                             | Qué prueba                                                                         | Ejemplos                                                                              |
-|-----------------------------------|------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| **Unitario por componente**       | Transformadores léxicos, analizadores semánticos, `SymbolTable`                    | `LexerTokenizationTest`, `LexerSymbolTableTest`, `LexerDiagnosticHandlerTest`         |
-| **Integración por tipo derivado** | Parsean fragmento FCL completo y verifican `LexemeInfo` resultante contra esperado | `EnumerateTypeIT`, `StructTypeIT`, `SubrangeTypeIT`, `ArrayTypeIT`, `PrimitiveTypeIT` |
+El proyecto utiliza Maven como sistema de construcción. El archivo `pom.xml` configura Surefire para las pruebas unitarias (`*Test.java`) y Failsafe para las pruebas de integración y sistema (`*IT.java`). No se requiere un wrapper del proyecto.
 
-## Tests unitarios — Lexer
+## Pruebas unitarias
 
-```bash
-# Tokenización
-./gradlew test --tests unit.lexer.LexerTokenizationTest
+La organización de las pruebas bajo `src/test/java/unit/` permite seleccionar componentes sin ejecutar toda la suite. Algunos ejemplos presentes en el árbol de fuentes son:
 
-# Transformadores (Chain of Responsibility)
-./gradlew test --tests unit.lexer.transformers.*
+| Componente | Archivos representativos |
+|---|---|
+| Lexer | `LexerTokenizationTest`, `LexerSymbolTableTest`, `LexerDiagnosticHandlerTest` |
+| Parser | `ParserTest`, `SemanticAnalyzerTest` |
+| Inicializaciones | `RepeatedInitializationTest`, `StructInitializationTest` |
+| AST | `RuleBlockTreeTest`, `OperatorFactoryTest` |
+| Generación | `CodeGeneratorTest`, `IntegerDomainResolverTest` |
+| Repositorio | `SymbolTableTest` |
 
-# Analizadores semánticos
-./gradlew test --tests unit.lexer.semantics.*
-```
-
-## Qué verifica cada test
-
-| Test                         | Qué verifica                                                                                                                                   |
-|------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `LexerTokenizationTest`      | Tokenización correcta de literales numéricos, temporales, cadenas, identificadores, palabras reservadas                                        |
-| `LexerSymbolTableTest`       | Registro en `SymbolTable` vía `putIfAbsent`, deduplicación de literales normalizados                                                           |
-| `LexerDiagnosticHandlerTest` | Errores fatales vs warnings, orden de reporte, mensajes                                                                                        |
-| `TransformerTest`            | Cada `Transformer` individual: entrada → salida esperada                                                                                       |
-| `SemanticAnalyzerTest`       | Parseo, fallback, diagnóstico por categoría (Naturals, Integers, Reals, Binary, Octal, Hexadecimal, Intervals, Strings, WStrings, Identifiers) |
-
-## Tests unitarios — Parser
+Esta clasificación identifica qué componente es objeto de prueba; no equivale a una medición de cobertura ni demuestra que todas sus condiciones de error estén comprobadas.
 
 ```bash
-./gradlew test --tests unit.parser.ParserTest
-./gradlew test --tests unit.parser.initializations.RepeatedInitializationTest
+mvn test
+mvn test -Dtest=LexerTokenizationTest,LexerSymbolTableTest
+mvn test -Dtest=ParserTest,SemanticAnalyzerTest
+mvn test -Dtest=RepeatedInitializationTest,StructInitializationTest
 ```
 
-| Test                         | Qué verifica                                                                                       |
-|------------------------------|----------------------------------------------------------------------------------------------------|
-| `ParserTest`                 | Parseo de programas FCL completos, acciones semánticas, publicación en SymbolTable                 |
-| `RepeatedInitializationTest` | Particionamiento de arrays, compactación de intervalos adyacentes, selección de variables anidadas |
+## Pruebas de integración {.page-start}
 
-## Tests de integración — Tipos derivados
-
-Los tests de integración parsean un fragmento FCL completo y verifican, lexema por lexema, el `LexemeInfo` resultante contra el esperado.
+En `src/test/java/integration/lexer/parser/`, las pruebas de tabla de símbolos (`ArrayIT`, `EnumerateIT`, `StructIT`, `SubrangeIT`, `PrimitiveIT`) reúnen el lexer y el parser alrededor de ejemplos FCL. También existen pruebas dedicadas al AST (`RuleBlockIT`), a las reglas semánticas (`RuleSemanticsIT`) y a la construcción del modelo (`ControllerLowerIT`). Al ejecutar `verify`, Failsafe realiza las pruebas de integración y comprueba su resultado en la fase correspondiente; el selector `it.test` permite elegir casos concretos.
 
 ```bash
-./gradlew test --tests integration.EnumerateTypeIT
-./gradlew test --tests integration.StructTypeIT
-./gradlew test --tests integration.SubrangeTypeIT
-./gradlew test --tests integration.ArrayTypeIT
-./gradlew test --tests integration.PrimitiveTypeIT
+mvn verify -Dit.test=ArrayIT,EnumerateIT,StructIT,SubrangeIT,PrimitiveIT
+mvn verify -Dit.test=RuleBlockIT,RuleSemanticsIT,ControllerLowerIT
 ```
 
-### Qué verifica cada test de integración
+## Pruebas de sistema y simulación {.page-start}
 
-| Test              | Qué verifica (lexema a lexema)                                                                                                                                        |
-|-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `EnumerateTypeIT` | Declaración `TYPE E = (A, B, C) END_TYPE`; variables `VAR x : E := A END_VAR`; verifica `type=ENUMERATE`, `subtype=INT`, `parameters=[A,B,C]`, cada valor `use=MACRO` |
-| `StructTypeIT`    | `STRUCT a: INT; b: REAL END_STRUCT`; inicialización `STRUCT(a:=10, b:=20.5)`; verifica `parser.initializations.nodes.StructInitialization` con mapa `a→10`, `b→20.5`  |
-| `SubrangeTypeIT`  | `INT (0..100)`; inicialización `:= 50`; verifica límites, `SubrangeInitialization` con valor por defecto = límite inferior                                            |
-| `ArrayTypeIT`     | `ARRAY [0..9] OF INT`; inicialización `5(0), 3(100)`; verifica `RepeatedInitialization` con intervalos `[0..4]→0`, `[5..7]→100`, compactación                         |
-| `PrimitiveTypeIT` | Todos los tipos elementales (BOOL, SINT..ULINT, REAL/LREAL, TIME, DATE, STRING/WSTRING); verifica subtipo, valor por defecto, fallback                                |
-
-## Tests de transformadores léxicos
+El árbol `src/test/java/system/` contiene `ApplicationIT`, `CompilerGoldenMasterIT` y `ControllerSimulationIT`. Esta última construye el `ControllerModel` a partir de un programa FCL y compara el comportamiento de `ReferenceSimulator` y `QuantizedSimulator`. En particular, comprueba salidas definidas en casos concretos, el caso sin regla activa y un límite de error sobre las entradas del controlador de péndulo. Se trata de una validación en Java del modelo, no de una medición de síntesis o ejecución física en FPGA.
 
 ```bash
-./gradlew test --tests unit.lexer.transformers.*
+mvn verify -Dit.test=ApplicationIT,CompilerGoldenMasterIT,ControllerSimulationIT
 ```
 
-| Test                              | Qué verifica (entrada → salida)               |
-|-----------------------------------|-----------------------------------------------|
-| `UnderscoreRemoverTest`           | `1_000_000` → `1000000`                       |
-| `UpperCaseConverterTest`          | `time` → `TIME`, `my_var` → `MY_VAR`          |
-| `StripLeadingZerosTest`           | `000123` → `123`, `0.001` → `0.001`           |
-| `StripTrailingZerosTest`          | `1.5000` → `1.5`, `100.00` → `100`            |
-| `StripBaseNumberLeadingZerosTest` | `2#000101` → `2#101`, `16#00FF` → `16#FF`     |
-| `OmitLeadingZeroMagnitudesTest`   | `T#001.500s` → `T#1.500s` (magnitud entera)   |
-| `OmitTrailingZeroMagnitudesTest`  | `T#1.500s` → `T#1.5s` (magnitud fraccionaria) |
+## Cobertura y análisis estático {.page-start}
 
-## Tests de analizadores semánticos
+JaCoCo instrumenta las pruebas y genera el informe en la fase `test` configurada en `pom.xml`. El archivo `target/site/jacoco/jacoco.xml`, si está disponible y corresponde a las fuentes analizadas, permite obtener cobertura de líneas. Como el informe está asociado a `test`, no debe presentarse automáticamente como cobertura conjunta de todas las pruebas de integración. Los resultados cuantitativos se presentan en el capítulo de resultados a partir de evidencia actual, no de porcentajes históricos.
+
+La fase `verify` incorpora además Checkstyle y SpotBugs. La primera revisa convenciones de código conforme al archivo de configuración del proyecto; la segunda identifica posibles defectos mediante análisis estático. Superar ambos controles no garantiza ausencia de errores, pero aporta evidencia de calidad y permite detectar problemas antes de publicar una modificación.
 
 ```bash
-./gradlew test --tests unit.lexer.semantics.*
+mvn verify
 ```
 
-| Test                                                 | Qué verifica                                                                                                  |
-|------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
-| `NaturalsTest`                                       | Parseo `255` → `USINT`, `256` → `UINT`; fallback `ULINT_MAX+1` → `18446744073709551615` + `NaturalOutOfRange` |
-| `IntegersTest`                                       | Signo, rangos SINT..LINT, fallback                                                                            |
-| `RealsTest`                                          | Notación científica, rangos REAL/LREAL, fallback                                                              |
-| `BinaryTest` / `OctalTest` / `HexadecimalTest`       | Prefijos `2#`, `8#`, `16#`; rangos, fallback                                                                  |
-| `IntervalsTest`                                      | `T#1.5s`, `T#1h30m`, `T#1d2h3m4s5ms`; normalización, rangos                                                   |
-| `DatesTest` / `DayTimesTest` / `DateAndDayTimesTest` | Formatos DATE, TIME_OF_DAY, DATE_AND_TIME; validación rangos                                                  |
-| `StringsTest` / `WStringsTest`                       | Escapes `\$`, `\n`, `\t`, hex `\$1A`; longitud máx 255/16383                                                  |
-| `IdentifiersTest`                                    | Case-insensitive, palabras reservadas vs identificadores                                                      |
-
-## Tests de diagnóstico
-
-```bash
-./gradlew test --tests unit.lexer.DiagnosticHandlerTest
-./gradlew test --tests unit.lexer.semantics.*Diagnostic*
-```
-
-| Test                      | Qué verifica                                         |
-|---------------------------|------------------------------------------------------|
-| `DiagnosticHandlerTest`   | `add()`, `hasErrors()`, `getDiagnostics()` inmutable |
-| `Error` / `Warning` tests | Mensajes correctos, `fatalForCompilation()` correcto |
-| `SyntaxError`             | Errores léxicos no recuperables                      |
-
-## Tests de SymbolTable y builders
-
-```bash
-./gradlew test --tests unit.repository.SymbolTableTest
-./gradlew test --tests unit.repository.builders.*
-```
-
-| Test                    | Qué verifica                                                                 |
-|-------------------------|------------------------------------------------------------------------------|
-| `SymbolTableTest`       | `put`, `get`, `putIfAbsent` (no sobrescribe literal), `size()`               |
-| `LexemeInfoBuilderTest` | API fluida, todos los setters, `build()` inmutable                           |
-| `DirectorTest`          | `makeLiteral`, `makeDefaultReal` → `"0.0"`, `makeDefaultBoolean` → `"FALSE"` |
-
-## Tests de parser
-
-```bash
-./gradlew test --tests unit.parser.ParserTest
-./gradlew test --tests unit.parser.initializations.RepeatedInitializationTest
-```
-
-| Test                         | Qué verifica                                                                                       |
-|------------------------------|----------------------------------------------------------------------------------------------------|
-| `ParserTest`                 | Parseo de programas FCL completos, acciones semánticas, publicación en SymbolTable                 |
-| `RepeatedInitializationTest` | Particionamiento de arrays, compactación de intervalos adyacentes, selección de variables anidadas |
-
-## Tests de inicializaciones (parser)
-
-```bash
-./gradlew test --tests unit.parser.initializations.*
-```
-
-| Test                           | Qué verifica                                                                                                    |
-|--------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| `BooleanInitializationTest`    | `makeDefaultBoolean` → `"FALSE"`, `selectVariable` retorna `this`                                               |
-| `RealInitializationTest`       | `makeDefaultReal` → `"0.0"`, `selectVariable` retorna `this`                                                    |
-| `EnumeratedInitializationTest` | `parameters=[A,B,C]`, `getVariableValue` retorna ordinal                                                        |
-| `MacroInitializationTest`      | Valor ordinal como `INT`, `selectVariable` retorna `this`                                                       |
-| `SubrangeInitializationTest`   | Valor por defecto = límite inferior                                                                             |
-| `StructInitializationTest`     | Mapa recursivo, claves compuestas `RGB#GAMMA_R`, `selectVariable` navega anidados                               |
-| `RepeatedInitializationTest`   | Particionamiento `[start,end]`, compactación intervalos adyacentes con mismo valor, `selectVariable` por índice |
-
-## Tests de utils (SymbolTable, builders, diagnósticos)
-
-```bash
-./gradlew test --tests unit.repository.*
-```
-
-| Test                     | Qué verifica                                                                 |
-|--------------------------|------------------------------------------------------------------------------|
-| `SymbolTableTest`        | `put`, `get`, `putIfAbsent` (no sobrescribe literal), `size()`               |
-| `LexemeInfoBuilderTest`  | API fluida, todos los setters, `build()` inmutable                           |
-| `DirectorTest`           | `makeLiteral`, `makeDefaultReal` → `"0.0"`, `makeDefaultBoolean` → `"FALSE"` |
-| `DiagnosticsHandlerTest` | `add()`, `hasErrors()`, `getDiagnostics()` orden inserción                   |
-
-## Cómo ejecutar todo
-
-```bash
-# Todos los tests
-./gradlew test
-
-# Solo tests (sin análisis estático)
-./gradlew test
-
-# Con cobertura (JaCoCo)
-./gradlew jacocoTestReport
-
-# Ver reporte
-open build/reports/jacoco/test/html/index.html
-```
-
-## Cobertura actual (JaCoCo)
-
-| Paquete   | Instrucciones | Ramas   | Complejidad |
-|-----------|---------------|---------|-------------|
-| `lexer`   | 92%           | 88%     | 2.1         |
-| `parser`  | 88%           | 85%     | 2.4         |
-| `utils`   | 95%           | 92%     | 2.0         |
-| **Total** | **90%**       | **87%** | **2.2**     |
-
-## Gates de calidad — Maven verify
-
-```bash
-./mvnw verify
-```
-
-Ejecuta en orden: `compile` → `test` → `jacocoTestReport` → `checkstyle:check` → `spotbugs:check` → `pmd:check` → `javadoc:javadoc`.
-
-**Falla si:** cobertura < 80%, warning Checkstyle, bug SpotBugs high/medium, violation PMD, warning Javadoc.
+Los informes de Surefire y Failsafe se encuentran en `target/surefire-reports/` y `target/failsafe-reports/`. Para reproducir los resultados se deben conservar la versión de las fuentes y la configuración de Maven utilizadas. La ejecución de aceptación del HARNESS con la opción `--maven` integra esta verificación en el proceso de documentación.

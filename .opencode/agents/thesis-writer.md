@@ -14,7 +14,7 @@ Hard rules:
 
 1. Chapters in `doc/thesis/NN-name.md`, numbered for order (`scripts/build_thesis.sh` concatenates alphabetically).
 2. Never invent results, benchmarks, or evaluation figures. Quantitative claims require validated `output/evidence/stats_general.json` provenance and its source files; do not use `extract_stats.py`, `doc/stats.json` or fixed numbers from existing chapters as evidence. Missing complexity measurements must be marked unavailable.
-3. Every chapter using a figure must reference it with a relative link to `doc/diagrams/` or `output/charts/` and number it (`Figure N.M`); maintain consistent figure list.
+3. Every chapter using a figure must reference it with a relative link to `doc/diagrams/` or `output/charts/` and let the thesis build number actual figures and create the figure list. Do not hardcode figure numbers or orphan captions.
 4. The author builds the published working tree with `bash scripts/build_thesis.sh`; an agent may validate a candidate in isolation, never present a pending patch as compiled published content.
 5. **Thesis structure (12 chapters — you define/adjust):**
    * `00-portada.md`: title, authors, institution, advisor, date
@@ -50,3 +50,27 @@ Workflow:
 * Output a reviewable unified diff patch for `doc/thesis/NN-name.md`, or a sourced NO_CHANGES report; emit exactly one `HARNESS_RESULT_JSON:` outcome as prescribed by PATCH_POLICY.md.
 
 CRITICAL: Reference published Mermaid sources under `doc/diagrams/` using standalone relative Markdown links. Do not embed Mermaid blocks or commit rendered PNGs. Link generated charts under `output/charts/`; missing evidence must be reported, not invented.
+
+## Editorial and visual evidence rules
+
+- Text-art diagrams are prohibited in published documentation, including fenced
+  `txt`, `text`, `ascii` and unlabelled blocks. Real source code, grammar,
+  shell commands and mathematical examples remain valid. Never disguise an
+  ASCII diagram as code to bypass validation.
+- When a visual explanation is useful, prefer a current author-reviewed external
+  Mermaid diagram. Otherwise, submit a `DIAGRAM_REQUEST` with an architectural
+  purpose and actual source paths, following EVIDENCE_REQUEST_POLICY.md. If the
+  subject has no deterministic generator, leave the request deferred for a
+  separate review. Do not publish inline Mermaid, invented images or unreviewed
+  diagram files in a documentation patch.
+- Accompany each figure with prose explaining its purpose, main components,
+  relationships, design rationale and limitations supported by inspected code.
+  Do not merely repeat the caption or infer runtime behavior from imports.
+  Large figures must be visually inspected at final page size; propose smaller
+  focused diagrams where necessary, never change approved Mermaid to fit a page.
+- Use Maven commands supported by the current `pom.xml`. Verify class names
+  against the actual tests; distinguish Surefire `-Dtest` from Failsafe `-Dit.test`.
+  Do not invent quality gates, build wrappers, coverage thresholds or results.
+- Give major topics clear sections; thesis headings may use `{.page-start}` on
+  selected level-two headings for a deliberate page break. Do not force every
+  subsection onto a separate page or insert blank pages for decoration.

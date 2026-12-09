@@ -23,7 +23,7 @@ Cada categoría de literal tiene su propia cadena de `Transformer` (`lexer.inter
 El patrón **Chain of Responsibility** permite componer transformaciones atómicas y reutilizables. Cada `Transformer` decide si modifica el lexema y si delega al siguiente eslabón vía `giveToNext()`.
 
 
-**Figura 5.1** — Jerarquía de transformadores (Chain of Responsibility).
+<!-- Pending figure review: **Figura 5.1** — Jerarquía de transformadores (Chain of Responsibility). -->
 
 ## Analizadores semánticos numéricos
 
@@ -77,13 +77,13 @@ El analizador léxico reconoce 22 palabras clave FCL, 25 palabras clave Anexo B,
 
 ```bash
 # Tests unitarios del lexer — ejemplos FCL en src/test/resources/examples
-./gradlew test --tests unit.lexer.LexerTest
+mvn test -Dtest=LexerTokenizationTest,LexerSymbolTableTest,LexerDiagnosticHandlerTest
 
 # Tests de transformadores
-./gradlew test --tests unit.lexer.transformers.*
+mvn test -Dtest='unit.lexer.transformers.*'
 
 # Tests de analizadores semánticos
-./gradlew test --tests unit.lexer.semantics.*
+# Las pruebas léxicas de diagnóstico se ejecutan con LexerDiagnosticHandlerTest.
 ```
 
 Clase de soporte: `utils.supports.ParserTestSupport` (configura lexer + parser + symbol table + diagnostics handler).

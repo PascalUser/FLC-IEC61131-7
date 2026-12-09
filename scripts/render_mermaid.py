@@ -17,8 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^\r\n]*)$")
 FIGURE = re.compile(
     r'^ {0,3}!?\[((?:\\.|[^]\\])+)]\((<[^>]+>|[^()\s]+)'
-    r'(?:[ \t]+(?:"[^"]*"|\'[^\']*\'))?\)[ \t]*$'
+    r'(?:[ \t]+(?:"[^"]*"|\'[^\']*\'))?\)'
+    r'([ \t]*\{[^{}\r\n]+})?[ \t]*$'
 )
+
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 PUPPETEER_CONFIG: dict[str, list[str]] = {
@@ -55,7 +57,11 @@ def find_chrome_executable() -> str | None:
     return str(binary)
 
 
-def render_mermaid(mermaid_code: str, output_path: Path) -> bool:
+def render_mermaid(mermaid_code: str, output_path: Path, *,
+                   scale: int = 1, background: str = "transparent",
+                   theme_config: Path | None = None) -> bool:
+    if theme_config is not None and not theme_config.is_file():
+        raise ValueError(f"Missing Mermaid theme: {theme_config}")
     ensure_puppeteer_config()
     chrome_path = find_chrome_executable()
     if not chrome_path:
@@ -76,7 +82,9 @@ def render_mermaid(mermaid_code: str, output_path: Path) -> bool:
                 '-i', temp_mmd,
                 '-o', str(output_path),
                 '-e', 'png',
-                '-b', 'transparent',
+                '-b', background,
+                '-s', str(scale),
+                *(['-c', str(theme_config)] if theme_config is not None else []),
                 '-w', '1200',
                 '-H', '800',
                 '-p', '/opt/puppeteer/puppeteer-config.json',
@@ -221,14 +229,15 @@ def prepare_chapter(
             try:
                 source = diagram_source(root, chapter, link[2])
                 if source is not None:
-                    result.append(f"![{link[1]}]({image(source.read_text(encoding='utf-8'))})\n")
+                    attributes = (link[3] or "").strip()
+                    result.append(f"\n![{link[1]}]({image(source.read_text(encoding='utf-8'))}){attributes}\n\n")
                     continue
                 asset = asset_source(root, chapter, link[2])
                 if asset is not None:
                     if asset.is_relative_to(root / "output/charts"):
-                        result.append(f"![{link[1]}]({asset.relative_to(root).as_posix()})\n")
+                        result.append(f"![{link[1]}]({asset.relative_to(root).as_posix()}){(link[3] or '').strip()}\n")
                     else:
-                        result.append(line if stripped.lstrip().startswith("![") else f"![{link[1]}]({link[2]})\n")
+                        result.append(line if stripped.lstrip().startswith("![") else f"![{link[1]}]({link[2]}){(link[3] or '').strip()}\n")
                     continue
             except (ValueError, OSError, UnicodeError) as exc:
                 raise ValueError(f"{chapter.name}:{index + 1}: {exc}") from exc
@@ -259,7 +268,13 @@ def prepare_thesis(
     figures = resolved_workspace / "rendered_diagrams"
     staged.mkdir(parents=True)
     figures.mkdir()
-    active_renderer: Callable[[str, Path], bool] = render_mermaid if renderer is None else renderer
+    # Theme is a build input, not a modification to the approved Mermaid.
+    theme = safe_path(resolved_root, Path("config/pandoc/mermaid-thesis.json"))
+    active_renderer: Callable[[str, Path], bool] = (
+        (lambda code, target: render_mermaid(code, target, scale=3, background="white",
+                                             theme_config=theme))
+        if renderer is None else renderer
+    )
     rendered: set[str] = set()
 
     def image(code: str) -> str:

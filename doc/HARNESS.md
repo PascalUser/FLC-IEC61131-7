@@ -149,7 +149,15 @@ The statistics generator counts Java files, non-comment source lines and test cl
 
 The synthesis extracts existing module text and Mermaid content plus validated statistics into `output/synthesis/context.json`. It is an inventory for agents, not an independent factual audit. The existing chapter mapping and architecture summary require verification against sources.
 
-Thesis compilation regenerates statistics and the chart, stages chapter copies in alphabetical filename order, renders referenced Mermaid into a temporary workspace and invokes Pandoc with the repository configuration. It does not edit the chapter or Mermaid sources. Reference published `.mmd` files with standalone relative Markdown links, and the generated chart with a standalone relative link to `output/charts/`. Missing figures block preparation. Do not insert new inline Mermaid or version rendered PNGs. A successful build proves compilation, not factual accuracy or author approval.
+Thesis compilation regenerates statistics and the chart, stages chapter copies in alphabetical filename order, renders referenced Mermaid into a temporary workspace and invokes Pandoc with the repository configuration. It does not edit the chapter or Mermaid sources. Reference published `.mmd` files with standalone relative Markdown links, and the generated chart with a standalone relative link to `output/charts/`. For a stable figure anchor and explicit sizing, use the following syntax on its own line in a chapter, separated by blank lines:
+
+```markdown
+[Caption](../diagrams/example.mmd){#fig-example width=100%}
+```
+
+Existing standalone image syntax also works. Pandoc numbers actual figures, builds a linked figure list, and verifies that every rendered Mermaid PNG is embedded before publishing the DOCX. Inline prose links are not figure declarations. Unreviewed diagrams are not automatically added to chapters. Missing figures block preparation. Do not insert new inline Mermaid or version rendered PNGs. A successful build proves compilation, not factual accuracy or author approval.
+
+The DOCX build uses explicit front matter in `doc/thesis/00-portada.md` and regenerates the style reference from `config/pandoc/build_reference.py` in the temporary build directory. The tracked reference document is retained as the standalone Pandoc fallback; the scripted build uses the generated reference. The Spanish contents field may require an editor update (Word F9 or LibreOffice Update Index). Cover identity and institutional requirements remain subject to author verification.
 
 ## Validation
 
@@ -191,3 +199,11 @@ build dependencies. Without it no existing coverage report is copied and missing
 JaCoCo coverage must remain unavailable. Delete the isolated run directory after
 review if its logs and generated files are no longer needed. Never delete the
 active review workspace or OpenCode named volume as part of acceptance.
+
+## Thesis visual identity
+
+The scripted DOCX build generates monochrome styles from `config/pandoc/build_reference.py`. The original university logo supplied by the author is a persistent branding asset, not a generated diagram. The thesis renderer uses `config/pandoc/mermaid-thesis.json` for print-oriented figures; it does not rewrite approved Mermaid sources or attestations. Other render paths retain their existing appearance. The reference DOCX fallback is not regenerated in the working tree. Confirm cover metadata and review figure readability in the compiled document.
+
+## Editorial quality
+
+Published documentation must use reviewed external Mermaid diagrams, not text-art diagrams in plain-text fences. The documentation validator and agent proposal audit block recognized text-art diagrams; real code and grammar examples remain valid. Request a diagram through the evidence registry when no suitable reviewed source exists. Explain its purpose and source-backed relationships in adjacent prose. Thesis authors may use `{.page-start}` on selected second-level headings. Maven commands and test selectors must match the current POM and source tree.

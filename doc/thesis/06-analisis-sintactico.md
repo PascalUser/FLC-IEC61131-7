@@ -1,5 +1,11 @@
 # Análisis sintáctico y resolución semántica
 
+## Responsabilidades y organización de Parser
+
+[Organización interna de Parser y sus relaciones con el AST y la tabla de símbolos](../diagrams/parser_package_flowchart.mmd){#fig-parser-overview width=100%}
+
+La figura distingue las responsabilidades del parser: construir el AST y publicar información en la tabla de símbolos. Los componentes de metadatos, publicación y semántica colaboran con el núcleo sin que la figura pretenda describir cada llamada de ejecución.
+
 ## Gramática
 
 ### Generador y punto de entrada
@@ -76,6 +82,10 @@ La gramática define inicializaciones para variables simples, arrays, estructura
 
 Los arrays se inicializan con `[ valor, valor, ... ]` y admiten repeticiones `n(valor)`; las estructuras usan `{ campo = valor, ... }`. Cada inicialización es inmutable salvo los nodos, que admiten inserción y búsqueda por ruta con el separador `#` (p. ej. `RGB#R` o `2#X`).
 
+[Patrón Composite de las inicializaciones: hojas, nodos y composición recursiva](../diagrams/parser_class_diagram_initialization_composite.mmd){#fig-parser-composite width=100%}
+
+La figura muestra el contrato común de las inicializaciones y la diferencia entre hojas y nodos compuestos. La composición recursiva permite representar estructuras y repeticiones mediante el mismo tipo de referencia. La figura describe relaciones estructurales; no mide el coste de las operaciones.
+
 ### Declaraciones de tipos de datos
 
 La sección `TYPE ... END_TYPE` permite definir tipos definidos por el usuario reutilizables en declaraciones de variables. Cada `type_declaration` tiene la forma:
@@ -86,7 +96,7 @@ La sección `TYPE ... END_TYPE` permite definir tipos definidos por el usuario r
 
 Las especificaciones soportadas son: referencia a tipo definido, tipo elemental, enumerado `( valor1, valor2, ... )`, subrango `tipo( inferior .. superior )`, array `ARRAY [ ... ] OF tipo` y estructura `STRUCT ... END_STRUCT`. Todas se publican con `Use.TYPE` y `Source.NONE` bajo la clave `TypeName` en la tabla de símbolos.
 
-## El patrón Publisher Director Builder
+## El patrón Publisher Director Builder {.page-start}
 
 ### Interfaz Publisher
 
@@ -144,7 +154,7 @@ Cada construcción FCL de tipo derivado mapea a un no terminal principal y a una
 | SIMPLE elemental | `simple_spec_init`        | `type = SIMPLE`, `subtype` según el tipo elemental, `initialValue = DefaultInitialization`                      |
 | STRING / WSTRING | `string_spec_init`        | `type = SIMPLE`, `subtype = STRING` o `WSTRING`, límites de longitud, `initialValue = DefaultInitialization`    |
 
-## Jerarquía de inicializaciones polimórfica
+## Jerarquía de inicializaciones polimórfica {.page-start}
 
 ### Interfaz e implementaciones
 
@@ -177,11 +187,11 @@ Cada construcción FCL de tipo derivado mapea a un no terminal principal y a una
 
 ## Flujo Léxico Parser Tabla de Símbolos
 
-El flujo de un símbolo desde el analizador léxico hasta la tabla de símbolos se resume en el diagrama siguiente.
+<!-- Pending figure review: El flujo de un símbolo desde el analizador léxico hasta la tabla de símbolos se resume en el diagrama siguiente. -->
 
 Flujo Léxico Parser Tabla de Símbolos: diagrama fuente pendiente de revisión.
 
-Figura 6.1 — Flujo desde el analizador léxico hasta la tabla de símbolos.
+<!-- Pending figure review: Figura 6.1 — Flujo desde el analizador léxico hasta la tabla de símbolos. -->
 
 ## Publicación en la tabla de símbolos
 
@@ -189,7 +199,7 @@ La publicación es responsabilidad de los publicadores, no del parser directamen
 
 Publicación en la tabla de símbolos: diagrama fuente pendiente de revisión.
 
-Figura 6.2 — Publicación de símbolos a través de la jerarquía Publisher.
+<!-- Pending figure review: Figura 6.2 — Publicación de símbolos a través de la jerarquía Publisher. -->
 
 La tabla siguiente resume las formas de clave y las clases de metadatos implicadas.
 
@@ -239,7 +249,7 @@ Las acciones semánticas son bloques Java embebidos en `Parser.y`. Construyen `L
 | Estructuras                | `structure_specification`, `STRUCT`, `END_STRUCT`                                                 | ✅ Implementado |
 | Declaraciones de tipos     | `TYPE`, `END_TYPE`, `data_type_declaration`, `type_declaration`                                   | ✅ Implementado |
 
-## Cómo probarlo
+## Cómo probarlo {.page-start}
 
 El proyecto se compila y prueba con Maven (`pom.xml`). Los comandos siguientes ejecutan los conjuntos de prueba más relevantes para el analizador sintáctico:
 
@@ -248,10 +258,10 @@ El proyecto se compila y prueba con Maven (`pom.xml`). Los comandos siguientes e
 mvn test -Dtest=unit.parser.ParserTest,unit.parser.initializations.RepeatedInitializationTest
 
 # Pruebas de integración sobre la tabla de símbolos por tipo de dato
-mvn test -Dtest=integration.lexer.parser.symboltable.PrimitiveIT,integration.lexer.parser.symboltable.ArrayIT,integration.lexer.parser.symboltable.StructIT,integration.lexer.parser.symboltable.EnumerateIT
+mvn verify -Dit.test=integration.lexer.parser.symboltable.PrimitiveIT,integration.lexer.parser.symboltable.ArrayIT,integration.lexer.parser.symboltable.StructIT,integration.lexer.parser.symboltable.EnumerateIT
 
 # Pruebas de integración sobre bloques difusos e interfaz de función bloque
-mvn test -Dtest=integration.lexer.parser.ast.RuleBlockIT,integration.lexer.parser.symboltable.FunctionBlockInterfaceIT
+mvn verify -Dit.test=integration.lexer.parser.ast.RuleBlockIT,integration.lexer.parser.symboltable.FunctionBlockInterfaceIT
 ```
 
 Cada archivo de prueba verifica un aspecto concreto:

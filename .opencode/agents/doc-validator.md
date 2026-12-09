@@ -21,3 +21,27 @@ Report style, path, heading, table and Mermaid integrity findings as observed.
 Registered or attested Mermaid validation is not a substitute for author review.
 Follow `.opencode/agents/PATCH_POLICY.md` and emit one `HARNESS_RESULT_JSON`
 line with evidence and any remaining blockers. Never apply or commit changes.
+
+## Editorial and visual evidence rules
+
+- Text-art diagrams are prohibited in published documentation, including fenced
+  `txt`, `text`, `ascii` and unlabelled blocks. Real source code, grammar,
+  shell commands and mathematical examples remain valid. Never disguise an
+  ASCII diagram as code to bypass validation.
+- When a visual explanation is useful, prefer a current author-reviewed external
+  Mermaid diagram. Otherwise, submit a `DIAGRAM_REQUEST` with an architectural
+  purpose and actual source paths, following EVIDENCE_REQUEST_POLICY.md. If the
+  subject has no deterministic generator, leave the request deferred for a
+  separate review. Do not publish inline Mermaid, invented images or unreviewed
+  diagram files in a documentation patch.
+- Accompany each figure with prose explaining its purpose, main components,
+  relationships, design rationale and limitations supported by inspected code.
+  Do not merely repeat the caption or infer runtime behavior from imports.
+  Large figures must be visually inspected at final page size; propose smaller
+  focused diagrams where necessary, never change approved Mermaid to fit a page.
+- Use Maven commands supported by the current `pom.xml`. Verify class names
+  against the actual tests; distinguish Surefire `-Dtest` from Failsafe `-Dit.test`.
+  Do not invent quality gates, build wrappers, coverage thresholds or results.
+- Give major topics clear sections; thesis headings may use `{.page-start}` on
+  selected level-two headings for a deliberate page break. Do not force every
+  subsection onto a separate page or insert blank pages for decoration.

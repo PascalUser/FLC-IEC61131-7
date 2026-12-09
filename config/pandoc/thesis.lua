@@ -5,13 +5,11 @@
 --    are not enlarged. If you write {width=60%} in the Markdown it is
 --    respected, but the image is still shrunk if it would be too tall. If you
 --    set height=... the filter leaves that image alone (full manual control).
--- 2) TITLE PAGE + CONTENTS: after the title/author/date block it adds a page
---    break, a table of contents (Word TOC field) and lets the first chapter
---    start on a new page. Disable it with `toc-page: false` in the YAML header.
+-- 2) FRONT MATTER: replace the explicit contents marker with a Word TOC field.
 
 -- ===== CONFIG (must match the margins in reference.docx) =====
 local TEXT_W_CM = 15.0   -- A4 21 cm - 3.5 cm left - 2.5 cm right
-local MAX_H_CM  = 11.0   -- maximum image height (leaves room for the caption)
+local MAX_H_CM  = 19.0   -- maximum image height (leaves room for the caption)
 local DEFAULT_DPI = 96   -- pandoc assumes 96 if the image declares no resolution
 -- ===========================================================================
 
@@ -90,7 +88,9 @@ local function to_pt(s, dpi)
 end
 
 function Image(img)
-  if img.attributes.height then return nil end        -- the user is in control
+  local is_diagram = img.src:match("^rendered_diagrams/") ~= nil
+  if img.attributes.height and not is_diagram then return nil end
+  if is_diagram then img.attributes.height = nil end
   local ok, _, data = pcall(pandoc.mediabag.fetch, img.src)
   if not ok or not data then return nil end
   local pw, ph, dpi = image_info(data)
@@ -99,6 +99,7 @@ function Image(img)
 
   local w
   if img.attributes.width then w = to_pt(img.attributes.width, dpi)
+  elseif is_diagram then w = TEXT_W
   else w = pw * 72 / dpi end
   if not w then return nil end
 
@@ -106,31 +107,66 @@ function Image(img)
   local scale = 1
   if w > TEXT_W then scale = TEXT_W / w end
   if h * scale > MAX_H then scale = MAX_H / h end
-  if scale < 1 then
+  if is_diagram and pw / ph > 2.7 then
+    io.stderr:write("WARNING: wide Mermaid figure; inspect printed label size: " .. img.src .. "\n")
+  end
+  if scale < 1 or is_diagram then
     img.attributes.width = string.format("%.1fpt", w * scale)
     return img
   end
   return nil
 end
 
--- ---------- title page + contents ----------
-local PAGEBREAK = [[<w:p><w:r><w:br w:type="page"/></w:r></w:p>]]
-local TOC_FIELD = [[<w:p><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \o "1-3" \h \z \u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Right-click here and choose “Update Field” (or press F9) to generate the table of contents.</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>]]
+-- Explicit front matter in 00-portada.md, with a populated initial TOC.
+-- Word can replace the cached entries with page-numbered entries on update.
+local TOC_BEGIN = [[<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \o "1-3" \h \z \u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>]]
+local TOC_END = [[<w:r><w:fldChar w:fldCharType="end"/></w:r>]]
+
+local function styled(inlines, style)
+  return pandoc.Div({pandoc.Para(inlines)}, pandoc.Attr('', {}, {['custom-style']=style}))
+end
 
 function Pandoc(doc)
-  local meta = doc.meta
-  if not meta.title then return nil end
-  if meta["toc-page"] ~= nil and pandoc.utils.stringify(meta["toc-page"]) == "false" then
-    return nil
+  local entries = {}
+  local counters = {0, 0, 0}
+  for _, block in ipairs(doc.blocks) do
+    if block.t == 'Header' and block.level <= 3 then
+      local level = block.level
+      local numbered = not block.classes:includes('unnumbered')
+      if numbered then
+        counters[level] = counters[level] + 1
+        for i = level+1,3 do counters[i] = 0 end
+      end
+      if not block.classes:includes('unlisted') then
+        local caption = pandoc.utils.stringify(block.content)
+        if numbered then
+          local nums = {}
+          for i = 1,level do nums[i] = tostring(counters[i]) end
+          caption = table.concat(nums, '.') .. '  ' .. caption
+        end
+        entries[#entries+1] = {level=level, inlines=pandoc.Inlines({pandoc.Link(caption, '#' .. block.identifier)})}
+      end
+    end
   end
-  local toc_title = meta["toc-title"] and pandoc.utils.stringify(meta["toc-title"]) or "Contents"
-
+  if #entries == 0 then
+    entries[1] = {level=1, inlines=pandoc.Inlines({pandoc.Str('Actualizar el índice en el editor.')})}
+  end
+  entries[1].inlines:insert(1, pandoc.RawInline('openxml', TOC_BEGIN))
+  entries[#entries].inlines:insert(pandoc.RawInline('openxml', TOC_END))
   local blocks = pandoc.List()
-  blocks:insert(pandoc.RawBlock("openxml", PAGEBREAK))
-  blocks:insert(pandoc.Div({ pandoc.Para({ pandoc.Str(toc_title) }) },
-                           pandoc.Attr("", {}, { ["custom-style"] = "TOC Heading" })))
-  blocks:insert(pandoc.RawBlock("openxml", TOC_FIELD))
-  blocks:extend(doc.blocks)
+  for _, block in ipairs(doc.blocks) do
+    if block.t == 'Div' and block.identifier == 'thesis-contents' then
+      blocks:insert(styled('Índice general', 'TOC Heading'))
+      for _, entry in ipairs(entries) do
+        blocks:insert(styled(entry.inlines, 'toc ' .. entry.level))
+      end
+    else
+      if block.t == 'Header' and block.level > 1 and block.classes:includes('page-start') then
+        blocks:insert(pandoc.RawBlock('openxml', '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'))
+      end
+      blocks:insert(block)
+    end
+  end
   doc.blocks = blocks
   return doc
 end

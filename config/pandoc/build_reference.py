@@ -19,17 +19,17 @@ from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Pt, RGBColor
 
 # ============================ CONFIG ============================
-ACCENT = "1F3A5F"       # deep blue for headings and details
-GRAY = "6B6B6B"         # gray for subtitles and captions
-BODY_FONT = "Cambria"   # body typeface (serif)
-HEAD_FONT = "Calibri"   # heading typeface (sans serif)
+ACCENT = "171717"       # charcoal headings and rules
+GRAY = "595959"         # gray for subtitles and captions
+BODY_FONT = "Liberation Serif"   # body typeface (serif)
+HEAD_FONT = "Liberation Sans"   # heading typeface (sans serif)
 MONO_FONT = "Consolas"  # code
 BODY_PT = 12
-LINE = 1.5              # body line spacing (1.5 is typical for theses)
+LINE = 1.4              # body line spacing for long-form reading
 INDENT_CM = 1.25        # first-line indent
 PAGE_W_CM, PAGE_H_CM = 21.0, 29.7          # A4
 MARGINS_CM = dict(top=3.0, bottom=3.0, left=3.5, right=2.5)
-LANG = "en-US"
+LANG = "es-AR"
 OUT = "reference.docx"
 # ================================================================
 
@@ -158,13 +158,13 @@ def main():
     rpr_default.append(lang)
 
     # ---------- body text ----------
-    font(style_map["Normal"], BODY_FONT, BODY_PT)
+    font(style_map["Normal"], BODY_FONT, BODY_PT, color=ACCENT)
     para(style_map["Normal"], before=0, after=0)
 
-    font(style_map["Body Text"], BODY_FONT, BODY_PT)
+    font(style_map["Body Text"], BODY_FONT, BODY_PT, color=ACCENT)
     para(style_map["Body Text"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=LINE, first=INDENT_CM)
 
-    font(style_map["First Paragraph"], BODY_FONT, BODY_PT)
+    font(style_map["First Paragraph"], BODY_FONT, BODY_PT, color=ACCENT)
     para(style_map["First Paragraph"], WD_ALIGN_PARAGRAPH.JUSTIFY, before=0, after=6, line=LINE, first=0)
 
     para(style_map["Compact"], WD_ALIGN_PARAGRAPH.LEFT, before=0, after=2, line=1.15, first=0)
@@ -196,11 +196,11 @@ def main():
     }
     for n, h in heads.items():
         st = style_map["Heading %d" % n]
-        font(st, HEAD_FONT, h["size"], bold=True, italic=h["italic"], color=ACCENT)
+        font(st, HEAD_FONT if n == 1 else BODY_FONT, h["size"], bold=True, italic=h["italic"], color=ACCENT)
         para(st, WD_ALIGN_PARAGRAPH.LEFT, before=h["before"], after=h["after"], line=1.0,
              first=0, left=0, keep_next=True, keep_lines=True)
     para(style_map["Heading 1"], page_break=True)           # each chapter starts on a new page
-    border(style_map["Heading 1"], bottom=(8, 6, ACCENT))   # thin rule under the title
+    border(style_map["Heading 1"], bottom=(4, 8, "B8B8B5"))   # thin rule under the title
 
     # Table of contents heading (not a Heading style, so it doesn't list itself)
     toc_h = style_map["TOC Heading"]
@@ -208,7 +208,7 @@ def main():
     font(toc_h, HEAD_FONT, 22, bold=True, color=ACCENT)
     para(toc_h, WD_ALIGN_PARAGRAPH.LEFT, before=0, after=18, line=1.0, first=0,
          keep_next=True, page_break=False)
-    border(toc_h, bottom=(8, 6, ACCENT))
+    border(toc_h, bottom=(4, 8, "B8B8B5"))
 
     # Table of contents entry styles (Word uses them when updating the TOC field)
     def toc_style(level, left_twips, bold, size, before):
@@ -248,10 +248,10 @@ def main():
          first=0, keep_next=True)
     font(style_map["Caption"], HEAD_FONT, 10, bold=False, italic=False, color="404040")
     para(style_map["Image Caption"], WD_ALIGN_PARAGRAPH.CENTER, before=4, after=14, line=1.1, first=0, left=1, right=1)
-    font(style_map["Image Caption"], HEAD_FONT, 10, italic=False, color="404040")
+    font(style_map["Image Caption"], BODY_FONT, 10.5, italic=True, color="333333")
     para(style_map["Table Caption"], WD_ALIGN_PARAGRAPH.CENTER, before=12, after=4, line=1.1,
          first=0, keep_next=True)
-    font(style_map["Table Caption"], HEAD_FONT, 10, italic=False, color="404040")
+    font(style_map["Table Caption"], BODY_FONT, 10.5, italic=True, color="333333")
 
     # "booktabs"-style table: rule on top, under the header row, and at the bottom
     tbl = style_map["Table"].element
@@ -281,8 +281,8 @@ def main():
     sc.base_style = style_map["Normal"]
     font(sc, MONO_FONT, 9.5)
     para(sc, WD_ALIGN_PARAGRAPH.LEFT, before=6, after=8, line=1.0, first=0, left=0.3, right=0.3)
-    shade(sc, "F4F5F7")
-    border(sc, left=(18, 6, ACCENT))
+    shade(sc, "F4F3F1")
+    border(sc, left=(10, 6, "A3A3A0"))
     font(style_map["Verbatim Char"], MONO_FONT, 10)
 
     # ---------- links ----------
@@ -300,8 +300,66 @@ def main():
     p = footer.paragraphs[0]
     for r in list(p.runs):
         r.element.getparent().remove(r.element)
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     add_field(p, "PAGE")
+
+    # Explicit front matter styles: not headings, hence excluded from the TOC.
+    def front_style(name, size, *, bold=False, color="222222", before=0, after=0,
+                    align: WD_ALIGN_PARAGRAPH = WD_ALIGN_PARAGRAPH.CENTER,
+                    page_break=False, line=1.15):
+        st = styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+        st.base_style = style_map["Normal"]
+        font(st, HEAD_FONT if bold else BODY_FONT, size, bold=bold, color=color)
+        para(st, align, before=before, after=after, line=line, first=0,
+             keep_lines=True, page_break=page_break)
+        return st
+
+    logo = front_style("Thesis Logo", 12, after=10, line=1.0)
+    para(logo, before=8)
+    front_style("Thesis Institution", 13, bold=True, color=ACCENT, after=8, line=1.18)
+    front_style("Thesis Faculty", 11, after=4)
+    front_style("Thesis Degree", 11, after=6)
+    # An editorial cover: asymmetric title panel, warm neutral rule, open space.
+    label = front_style("Thesis Cover Type", 11, bold=True, color="FFFFFF", before=35, after=0,
+                        align=WD_ALIGN_PARAGRAPH.LEFT, line=1.5)
+    para(label, left=0.4, right=0.4)
+    shade(label, ACCENT)
+    title = front_style("Thesis Cover Title", 33, bold=True, color=ACCENT, before=16, after=10,
+                        align=WD_ALIGN_PARAGRAPH.LEFT, line=1.06)
+    para(title, left=0.4, right=0.4)
+    border(title, left=(24, 10, "A89A83"))
+    subtitle = front_style("Thesis Cover Subtitle", 15, color=GRAY, after=34, line=1.22,
+                           align=WD_ALIGN_PARAGRAPH.LEFT)
+    para(subtitle, left=0.4, right=0.4)
+    font(subtitle, BODY_FONT)
+    detail = front_style("Thesis Cover Detail", 13, after=9, line=1.2, align=WD_ALIGN_PARAGRAPH.LEFT)
+    para(detail, left=0.4)
+    date = front_style("Thesis Cover Date", 12, color=GRAY, before=28, line=1.15,
+                       align=WD_ALIGN_PARAGRAPH.LEFT)
+    para(date, left=0.4, right=0.4)
+    border(date, top=(8, 10, "A89A83"))
+    front_style("Thesis Abstract Heading", 21, bold=True, color=ACCENT,
+                after=18, align=WD_ALIGN_PARAGRAPH.LEFT, page_break=True)
+    front_style("Thesis Figure List", 11, after=6, align=WD_ALIGN_PARAGRAPH.LEFT)
+    para(style_map["TOC Heading"], page_break=True)
+    # Explicit empty first-page parts are needed by some DOCX readers.
+    sec.first_page_header.is_linked_to_previous = False
+    sec.first_page_footer.is_linked_to_previous = False
+    # Subtle running header on pages after the cover.
+    header = sec.header
+    header.is_linked_to_previous = False
+    hp = header.paragraphs[0]
+    hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    run = hp.add_run("Compilador FLC · IEC 61131-7")
+    run.font.name = HEAD_FONT
+    run.font.size = Pt(9)
+    run.font.color.rgb = rgb(GRAY)
+    # Ensure fields are refreshed when the editor supports automatic updates.
+    settings = doc.settings.element
+    if settings.find(qn("w:updateFields")) is None:
+        field_update = OxmlElement("w:updateFields")
+        field_update.set(qn("w:val"), "true")
+        settings.insert_element_before(field_update, "w:hdrShapeDefaults", "w:footnotePr", "w:endnotePr", "w:compat", "w:rsids", "m:mathPr")
 
     doc.save(OUT)
     print("Done:", OUT)

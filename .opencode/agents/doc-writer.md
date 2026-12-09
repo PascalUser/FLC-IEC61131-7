@@ -91,3 +91,27 @@ apply or commit repository files. A successful proposal requires review;
 an OpenCode-proposed diff does not receive semantic certification automatically.
 
 Command `docs-update` takes the module name: `/docs-update <module>`.
+
+## Editorial and visual evidence rules
+
+- Text-art diagrams are prohibited in published documentation, including fenced
+  `txt`, `text`, `ascii` and unlabelled blocks. Real source code, grammar,
+  shell commands and mathematical examples remain valid. Never disguise an
+  ASCII diagram as code to bypass validation.
+- When a visual explanation is useful, prefer a current author-reviewed external
+  Mermaid diagram. Otherwise, submit a `DIAGRAM_REQUEST` with an architectural
+  purpose and actual source paths, following EVIDENCE_REQUEST_POLICY.md. If the
+  subject has no deterministic generator, leave the request deferred for a
+  separate review. Do not publish inline Mermaid, invented images or unreviewed
+  diagram files in a documentation patch.
+- Accompany each figure with prose explaining its purpose, main components,
+  relationships, design rationale and limitations supported by inspected code.
+  Do not merely repeat the caption or infer runtime behavior from imports.
+  Large figures must be visually inspected at final page size; propose smaller
+  focused diagrams where necessary, never change approved Mermaid to fit a page.
+- Use Maven commands supported by the current `pom.xml`. Verify class names
+  against the actual tests; distinguish Surefire `-Dtest` from Failsafe `-Dit.test`.
+  Do not invent quality gates, build wrappers, coverage thresholds or results.
+- Give major topics clear sections; thesis headings may use `{.page-start}` on
+  selected level-two headings for a deliberate page break. Do not force every
+  subsection onto a separate page or insert blank pages for decoration.

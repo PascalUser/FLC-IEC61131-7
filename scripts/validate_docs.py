@@ -10,6 +10,7 @@ from pathlib import Path
 
 from validate_mermaid_integrity import inspect_diagrams
 from render_mermaid import diagram_source
+from documentation_style import validate_document_style
 
 ROOT = Path(__file__).parent.parent
 DOC_DIR = ROOT / "doc"
@@ -437,6 +438,8 @@ def validate_file(filepath):
     all_violations.extend(validate_no_parentheses_in_headings(content, filepath))
     all_violations.extend(validate_png_refs(filepath, content))
     all_violations.extend(validate_mermaid_refs(filepath, content))
+    if filepath.suffix == ".md":
+        all_violations.extend(validate_document_style(filepath, content))
     all_violations.extend(validate_mermaid_blocks(content, filepath))
     all_violations.extend(validate_no_lucainfo(content))
     all_violations.extend(validate_heading_order(content))

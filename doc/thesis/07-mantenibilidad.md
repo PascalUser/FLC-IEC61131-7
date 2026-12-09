@@ -20,79 +20,42 @@ La **mantenibilidad** fue el atributo de calidad principal que guio las decision
 
 ## Métricas de código
 
-| Métrica                              | Valor   | Umbral objetivo |
-|--------------------------------------|---------|-----------------|
-| **LOC** (líneas de código)           | \~9,700 | —               |
-| **Complejidad ciclomática promedio** | 2.2     | < 10            |
-| **Complejidad ciclomática máxima**   | 18      | < 20            |
-| **Profundidad de herencia máxima**   | 3       | < 5             |
-| **Acoplamiento aferente (utils)**    | 2       | —               |
-| **Acoplamiento eferente (utils)**    | 0       | 0               |
-| **Inestabilidad (utils)**            | 0.0     | \~0             |
-| **Cobertura de tests (JaCoCo)**      | 85%     | > 80%           |
-| **Líneas por método promedio**       | 12      | < 20            |
+Las métricas se interpretan junto con su método de extracción, la versión de las fuentes y el alcance de la medición. El inventario y la cobertura disponible se presentan en el capítulo de resultados. No se establecen cifras de complejidad, acoplamiento o profundidad de herencia sin una medición reproducible.
 
 ## Estrategia de testing
 
-El proyecto usa **JUnit 5 + Mockito** para:
+El proyecto utiliza pruebas unitarias, de integración y de sistema. La organización de estas pruebas y sus comandos de ejecución se explican en el capítulo de testing. Su finalidad es detectar regresiones en los contratos entre componentes, además de evaluar operaciones individuales.
 
-| Nivel                             | Qué prueba                                                                         | Ejemplos                                                                              |
-|-----------------------------------|------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| **Unitario por componente**       | Transformadores léxicos, analizadores semánticos, `SymbolTable`                    | `LexerTokenizationTest`, `LexerSymbolTableTest`, `LexerDiagnosticHandlerTest`         |
-| **Integración por tipo derivado** | Parsean fragmento FCL completo y verifican `LexemeInfo` resultante contra esperado | `EnumerateTypeIT`, `StructTypeIT`, `SubrangeTypeIT`, `ArrayTypeIT`, `PrimitiveTypeIT` |
+## Controles de calidad con Maven {.page-start}
 
-```bash
-# Tests unitarios
-./gradlew test --tests unit.lexer.LexerTest
-./gradlew test --tests unit.parser.ParserTest
-./gradlew test --tests unit.repository.SymbolTableTest
+El archivo `pom.xml` define el ciclo de construcción y verificación. Surefire ejecuta las pruebas unitarias; Failsafe ejecuta y verifica las pruebas de integración y sistema. JaCoCo genera su informe en la fase `test`. Checkstyle y SpotBugs tienen ejecuciones vinculadas a `verify`, con los criterios y exclusiones definidos por sus configuraciones. Los umbrales deben consultarse en el POM vigente, no suponerse a partir de un objetivo de calidad.
 
-# Tests de integración por tipo derivado
-./gradlew test --tests integration.EnumerateTypeIT
-./gradlew test --tests integration.StructTypeIT
-./gradlew test --tests integration.SubrangeTypeIT
-./gradlew test --tests integration.ArrayTypeIT
-./gradlew test --tests integration.PrimitiveTypeIT
-```
-
-## Gates de calidad — Maven
-
-El build (`pom.xml`) integra en fase `verify`:
-
-| Plugin         | Qué verifica                                       | Umbral             |
-|----------------|----------------------------------------------------|--------------------|
-| **JaCoCo**     | Cobertura de código                                | > 80%              |
-| **Checkstyle** | Estilo de código (Google Java Format)              | 0 violations       |
-| **SpotBugs**   | Bugs estáticos (nullability, resource leaks, etc.) | 0 bugs high/medium |
-| **PMD**        | Code smells, duplicados, complejidad               | 0 violations       |
+| Herramienta | Evidencia aportada                                          |
+|-------------|-------------------------------------------------------------|
+| Surefire    | Resultados de pruebas unitarias                             |
+| Failsafe    | Resultados de pruebas de integración y sistema              |
+| JaCoCo      | Cobertura instrumentada de la ejecución asociada al informe |
+| Checkstyle  | Infracciones de convenciones de código                      |
+| SpotBugs    | Hallazgos de análisis estático                              |
 
 ```bash
-# Ejecuta todos los gates
-./mvnw verify
-
-# Solo tests
-./mvnw test
-
-# Solo análisis estático
-./mvnw checkstyle:check spotbugs:check pmd:check
+mvn test
+mvn verify
+mvn checkstyle:check spotbugs:check
 ```
+
+La cobertura es una medida complementaria: indica qué instrucciones o líneas han sido ejecutadas, pero no garantiza que las aserciones comprueben todos los comportamientos relevantes. El análisis estático tampoco sustituye las pruebas funcionales.
+
 
 ## Javadoc
 
-El proyecto mantiene Javadoc completo en todas las API públicas:
+La documentación de API complementa las pruebas al describir los contratos de los componentes. Puede generarse con Maven:
 
 ```bash
-# Genera y verifica Javadoc
-./mvnw javadoc:javadoc
+mvn javadoc:javadoc
 ```
 
-**Reglas:**
-
-* Todas las clases/interfaces/métodos/campos `public`/`protected` tienen Javadoc
-* `@param`, `@return`, `@throws` obligatorios en métodos públicos
-* `@link`/`@see` para referencias cruzadas verificables
-* `@since` para adiciones, `@deprecated` con alternativa para removidos
-* `mvn javadoc:javadoc` debe compilar sin warnings
+La configuración del plugin excluye las clases generadas `Parser.java` y `Lexer.java`. Una ejecución correcta no demuestra que todas las API estén documentadas ni que no existan advertencias.
 
 ## Mantenibilidad evolutiva
 
