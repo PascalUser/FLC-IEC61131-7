@@ -20,7 +20,7 @@ output into logs. Use `docker compose config --quiet` for validation.
 The quota guard is scoped to Google; it does not set limits on OpenRouter or
 OpenCode-hosted models. Model availability and provider quotas are external.
 Compose still injects the local env file into the service environment for
-compatibility with provider authentication. It no longer mounts the file
+provider authentication. It no longer mounts the file
 itself. Credentials remain accessible to processes inside the service: this
 is not a sandbox or a secret manager. The OpenCode named volume and read-only
 Git metadata mount remain unchanged.
@@ -28,18 +28,17 @@ Git metadata mount remain unchanged.
 ## Dependency policy
 
 `requirements.txt` declares the direct Python dependencies used by the image.
-The Dockerfile installs the exact direct Python and global npm versions
-observed in the previously working docs container. No arbitrary upgrade is
-part of this change. The Mermaid browser installer uses the Puppeteer CLI
+The Dockerfile pins direct Python and global npm dependencies. Update the pins
+with validation rather than installing arbitrary latest versions. The Mermaid browser installer uses the Puppeteer CLI
 resolved from the installed Mermaid CLI, not an independently fetched latest
-Puppeteer. Keep the stable browser path introduced in 0048.
+Puppeteer. Keep the stable browser executable path.
 
 Direct pins are not a complete dependency lock: transitive packages, the
 Maven base image, apt packages, NodeSource and the OpenCode v2 installer remain
 external build inputs. Their versions and compatibility still need to be
 verified at build time. Do not claim byte-for-byte image reproducibility.
-`yauzl`, `remark-cli`, `remark-gfm`, `bun` and `python-docx` are retained until
-consumer analysis in 0050. The host Review Manager uses the standard library.
+The image retains `yauzl`, `remark-cli`, `remark-gfm`, `bun` and `python-docx`.
+Direct pins alone do not establish that every dependency is necessary. The host Review Manager uses the standard library.
 
 ## Validation
 
@@ -61,3 +60,7 @@ required for mount-only changes.
 update it together with any new COPY input. It is independent of the runtime
 bind mounts. Git ignores local environment variants and Python caches. Existing
 tracked files are not untracked by ignore rules; check the inventory separately.
+
+Recreate the service after applying patches to individually bind-mounted files
+(such as `run_all_agents.py` and `opencode.json`), even if the mount paths have
+not changed. Compare host and container hashes if the CLI appears stale.

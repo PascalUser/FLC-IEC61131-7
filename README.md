@@ -51,11 +51,15 @@ Diagram references require architectural review; they are not runtime proof.
 
 ## Documentation Workflow
 
-- [HARNESS](doc/HARNESS.md)
-- [Review Manager](doc/HARNESS_REVIEW.md)
+The [Harness](doc/HARNESS.md) generates source-backed evidence and reviewable proposals. It does not automatically publish or commit agent changes. Start with the offline Parser workflow; use the [Review Manager](doc/HARNESS_REVIEW.md) for author decisions.
+
+- [Environment and dependencies](doc/HARNESS_ENVIRONMENT.md)
+- [Patch protocol](doc/PATCH_PROTOCOL.md)
+- [Session continuation](doc/agent-session-continuation.md)
 - [Thesis chapters](doc/thesis/)
-- [Mermaid sources](doc/diagrams/)
-- [Image assets](doc/assets/)
+- [Persistent Mermaid sources](doc/diagrams/)
+
+Generated evidence, charts, synthesis and the compiled thesis belong under `output/`, not Git. Approved Mermaid sources and their attestations remain versioned.
 
 ## Authors
 

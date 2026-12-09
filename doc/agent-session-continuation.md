@@ -1,17 +1,20 @@
 # Resuming OpenCode Agent Sessions (HARNESS)
 
-Since patch 0037, session resumption is **opt-in**. It is not the same as
-`--resume`: that flag skips `SUCCEEDED` stages from the manifest; the new
-`--resume-agent-sessions` resumes an incomplete OpenCode conversation.
+Session resumption is **opt-in**. It is not the same as
+`--resume`: that flag skips `SUCCEEDED` stages from the manifest; `--resume-agent-sessions` resumes an incomplete OpenCode conversation.
 
 ## Execution
 
+Set `MODEL` and, for a continuation, `NEXT_MODEL` to available provider/model
+identifiers from your OpenCode configuration. These are shell variables, not
+credentials. A model change does not guarantee a provider session can continue.
+
 ```bash
 docker compose exec -u devuser docs python3 run_all_agents.py \
-  --modules parser \
-  --only documentation_inventory,docs_update_parser \
+  --source-first-docs --modules parser \
+  --only module_evidence_parser,docs_source_first_parser,docs_update_parser,docs_audit_parser \
   --resume-agent-sessions \
-  --opencode-model google/gemini-3.6-flash
+  --skip-thesis --opencode-model "$MODEL"
 ```
 
 If the agent returns a quota error, the HARNESS preserves the session ID
@@ -20,10 +23,10 @@ available, you can continue the same task within its history:
 
 ```bash
 docker compose exec -u devuser docs python3 run_all_agents.py \
-  --modules parser \
-  --only docs_update_parser \
+  --source-first-docs --modules parser \
+  --only module_evidence_parser,docs_source_first_parser,docs_update_parser,docs_audit_parser \
   --resume-agent-sessions \
-  --opencode-model google/gemini-3.5-flash
+  --skip-thesis --opencode-model "$NEXT_MODEL"
 ```
 
 The `--opencode-model` flag selects the model for that invocation only; it does

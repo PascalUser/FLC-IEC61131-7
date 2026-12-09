@@ -2,113 +2,34 @@
 
 ## Propósito
 
-El **HARNESS de documentación** es un conjunto de 8 agentes de [OpenCode](https://opencode.ai) que mantienen README, documentación de módulos, gráficos estadísticos, diagramas relacionales y la tesis sincronizados con el código real. Ningún agente escribe números o afirmaciones que no pueda señalar en un archivo `.java` concreto — esa restricción está en el prompt de cada agente.
+El HARNESS apoya el mantenimiento de la documentación técnica del compilador FLC. Su diseño separa la extracción reproducible de hechos, la elaboración de propuestas por agentes, las comprobaciones independientes y las decisiones del autor. La documentación existente no constituye por sí sola evidencia de la implementación.
 
-## Agentes
+## Fuentes y evidencia
 
-| Agente               | Rol                                                               | Comando                                             |
-|----------------------|-------------------------------------------------------------------|-----------------------------------------------------|
-| `readme-writer`      | Mantiene `README.md`                                              | `/readme-update`                                    |
-| `doc-writer`         | Documenta un paquete en `doc/modules/<paquete>.md`                | `/docs-update <paquete>`                            |
-| `chart-artist`       | Genera gráficos estadísticos (pie/bar/histograma)                 | `/chart-refresh`                                    |
-| `diagram-architect`  | Genera diagramas Mermaid (class, sequence, flow, package, object) | `/diagram-refresh <scope>`                          |
-| `thesis-writer`      | Escribe capítulos de tesis y compila `Tesis.docx`                 | `/thesis-build [foco]`                              |
-| `doc-validator`      | Valida todo markdown en `doc/`                                    | `/doc-validate`                                     |
-| `harness-documenter` | Documenta el harness en capítulo de tesis (interno)               | (invocado por thesis-writer)                        |
-| `javadoc-updater`    | Mantiene Javadoc con cero enlaces rotos                           | `/javadoc-audit`, `/javadoc-fix`, `/javadoc-verify` |
+El código Java, las especificaciones Bison y JFlex, las pruebas y la configuración de construcción proporcionan las fuentes de implementación. El inventario de cada módulo registra paquetes, tipos, rutas y relaciones observables. Una relación derivada de una importación no prueba una llamada en tiempo de ejecución; una prueba asociada no demuestra cobertura ni resultados satisfactorios.
 
-También invocables directamente con `@nombre-agente` dentro de una sesión de OpenCode.
+Las solicitudes de evidencia permiten plantear mediciones, diagramas o correcciones a generadores sin inventar datos. Los resolutores deterministas vinculan las solicitudes con las fuentes actuales. Si una medición no puede obtenerse con un método verificable, queda pendiente o bloqueada.
 
-## Pipeline de documentación
+## Flujo de reconstrucción y revisión
 
-```
-Cambio de código
-    │
-    ├─► generate_general_statistics.py
-    │     → output/charts/general_statistics.png + output/evidence/stats_general.json
-    │
-    ├─► /diagram-refresh <scope>
-    │     generate_diagrams.py → doc/diagrams/*.mmd (raw mermaid)
-    │
-    ├─► /docs-update <paquete>
-    │     doc-writer lee síntesis + mermaid → doc/modules/<paquete>.md
-    │
-    ├─► /synthesis
-    │     synthesize_thesis_context.py → output/synthesis/context.json
-    │
-    ├─► /thesis-build [foco]
-    │     thesis-writer lee síntesis + mermaid → doc/thesis/*.md
-    │     render_mermaid.py → PNG temporales bajo output/
-    │     build_thesis.sh → Tesis.docx
-    │
-    └─► /readme-update
-          readme-writer lee pom.xml + síntesis → README.md
-```
+El modo `--source-first-docs` de `run_all_agents.py` permite seleccionar módulos y etapas. Para Parser, el flujo extrae el inventario, resuelve solicitudes, prepara un catálogo de diagramas, reconstruye un borrador y lo audita. Opcionalmente, el agente propone cambios y nuevas solicitudes; una auditoría posterior examina los resultados. El documento anterior se utiliza para identificar posibles pérdidas después de construir el borrador determinista, no para justificar sus afirmaciones.
 
-## Scripts del pipeline
+La interfaz local Review Manager permite inspeccionar evidencias y propuestas, editar su resultado, registrar una aprobación o rechazo y publicar explícitamente. Los Mermaid publicados residen en `doc/diagrams/`; las constancias de aprobación vinculan su contenido con una huella de las fuentes. La aprobación de una propuesta no equivale a su publicación, y una publicación no equivale a un commit. El autor mantiene el control de Git.
 
-| Script                                 | Propósito                                                                                           |
-|----------------------------------------|-----------------------------------------------------------------------------------------------------|
-| `scripts/generate_general_statistics.py` | Inventario de fuentes Java y cobertura JaCoCo cuando existe XML → PNG + JSON |
-| `scripts/generate_diagrams.py`         | Diagramas relacionales (class, sequence, flow, package, object) → `.mmd`                            |
-| `scripts/render_mermaid.py`            | Renderiza fuentes Mermaid → PNG temporales bajo `output/`                      |
-| `scripts/synthesize_thesis_context.py` | Lee modules + stats + diagrams → `output/synthesis/context.json` (single source of truth)             |
-| `scripts/build_thesis.sh`              | Concatena capítulos + pandoc (`config/pandoc/defaults.yaml`) → `Tesis.docx`                         |
-| `scripts/validate_docs.py`             | Valida markdown (sin imágenes markdown, sin paréntesis en headings, PNGs existen, mermaid válido)   |
+## Agentes y control de ejecución
 
-## Flujo mermaid → PNG en tesis
+Los agentes y comandos se definen en `opencode.json`. Sus funciones incluyen documentación de módulos, diagramas, estadísticas, README, tesis, validación y Javadoc. La política de cambios exige propuestas revisables en lugar de ediciones directas. El orquestador registra estados, resultados y propuestas; permite ejecutar etapas deterministas sin realizar llamadas a modelos.
 
-Los capítulos referencian los diagramas Mermaid de `doc/diagrams/` y los gráficos generados en `output/charts/`. El constructor prepara copias temporales bajo `output/`, expande las referencias y renderiza los Mermaid con `mmdc`. Pandoc compila esas copias con `config/pandoc/defaults.yaml` y produce `output/Tesis.docx`. No se modifican los capítulos originales ni los Mermaid durante la compilación.
+La reanudación de etapas y la continuación de sesiones de agentes son mecanismos diferentes. Los checkpoints y la base de sesiones de OpenCode permiten continuar tareas bajo condiciones verificables; la disponibilidad de modelos, las cuotas y la respuesta del proveedor no están garantizadas.
 
-## Agents y validación
+## Artefactos y compilación
 
-Cada agente que genera markdown **debe** ejecutar `python3 scripts/validate_docs.py` al finalizar. El validador verifica:
+Las fuentes de documentación y los Mermaid persistentes se versionan. Los inventarios, gráficos calculados, contexto de síntesis, propuestas y registros de ejecución se generan bajo `output/`. Los gráficos estadísticos utilizan mediciones verificables; la cobertura de líneas requiere un informe JaCoCo disponible y su presencia no certifica la ejecución reciente de las pruebas.
 
-| Regla                     | Check                                              |
-|---------------------------|----------------------------------------------------|
-| No markdown images        | `grep -r '!\[.*\](' doc/` = vacío (excepto thesis) |
-| No paréntesis en headings | `grep '^#.*[()]' doc/` = vacío                     |
-| No brackets en headings   | `grep '^#.*\[\]' doc/` = vacío                     |
-| No braces en headings     | `grep '^#.*{}' doc/` = vacío                       |
-| PNG refs existen          | Todo `assets/*.png` referenciado existe            |
-| Mermaid válido            | Todos bloques `mermaid` parsean                    |
-| No LucaInfo refs          | `grep -r LucaInfo doc/` = vacío                    |
-| Heading hierarchy         | No saltos de nivel                                 |
+La construcción mediante `scripts/build_thesis.sh` regenera las estadísticas, prepara copias temporales de los capítulos, renderiza las referencias Mermaid y utiliza Pandoc para generar `output/Tesis.docx`. No modifica las fuentes de los capítulos ni los Mermaid durante la compilación. Los PNG renderizados no se incorporan al repositorio.
 
-## Comandos disponibles
+## Alcance y limitaciones
 
-| Comando                    | Agente            | Descripción                                  |
-|----------------------------|-------------------|----------------------------------------------|
-| `/readme-update`           | readme-writer     | Actualiza README.md desde pom.xml + síntesis |
-| `/docs-update <pkg>`       | doc-writer        | Documenta módulo en `doc/modules/<pkg>.md`   |
-| `/chart-refresh` | chart-artist | Audita estadísticas y propone correcciones con evidencia |
-| `/diagram-refresh <scope>` | diagram-architect | Regenera diagramas Mermaid                   |
-| `/thesis-build [foco]`     | thesis-writer     | Escribe capítulos + compila Tesis.docx       |
-| `/doc-validate`            | doc-validator     | Valida todo markdown en doc/                 |
-| `/javadoc-audit`           | javadoc-updater   | Escanea y reporta issues Javadoc             |
-| `/javadoc-fix`             | javadoc-updater   | Arregla links rotos, parámetros faltantes    |
-| `/javadoc-verify`          | javadoc-updater   | Confirma `mvn javadoc:javadoc` sin warnings  |
+El HARNESS facilita la trazabilidad entre el código, las evidencias y la documentación durante el desarrollo iterativo. La aplicabilidad de un patch, la ejecución de una etapa, la validación sintáctica de Mermaid y la compilación de la tesis son comprobaciones distintas. Ninguna demuestra por sí sola la corrección semántica de una explicación ni una mejora de mantenibilidad. Las afirmaciones no verificadas requieren evidencia adicional o revisión humana.
 
-## Instalación
-
-```bash
-# Copiar a la raíz del repo
-cp -r opencode.json .opencode/ scripts/ doc/thesis/ doc/assets/ doc/diagrams/ doc/modules/ .
-
-# Requisitos: python3 + matplotlib, pandoc, nodejs/npm, @mermaid-js/mermaid-cli, yauzl
-# Docker (recomendado):
-docker compose build
-docker compose up -d docs
-docker compose exec -u devuser docs bash
-python3 run_all_agents.py
-```
-
-## Extensibilidad
-
-Para agregar un agente nuevo:
-
-1. Crear `.opencode/agents/nuevo-agente.md` con prompt
-2. Añadir a `opencode.json` bajo `agent`
-3. Añadir comando bajo `command` si necesario
-4. Actualizar `doc/HARNESS.md`
-5. Añadir reglas de validación si genera markdown
+La guía operativa `doc/HARNESS.md` y las guías de entorno y revisión describen los comandos y procedimientos de uso. El funcionamiento de los agentes depende de la configuración y de los servicios externos disponibles.

@@ -15,7 +15,7 @@ Hard rules:
 1. Chapters in `doc/thesis/NN-name.md`, numbered for order (`scripts/build_thesis.sh` concatenates alphabetically).
 2. Never invent results, benchmarks, or evaluation figures. Quantitative claims require validated `output/evidence/stats_general.json` provenance and its source files; do not use `extract_stats.py`, `doc/stats.json` or fixed numbers from existing chapters as evidence. Missing complexity measurements must be marked unavailable.
 3. Every chapter using a figure must reference it with a relative link to `doc/diagrams/` or `output/charts/` and number it (`Figure N.M`); maintain consistent figure list.
-4. Before compiling: `bash scripts/build_thesis.sh` (requires pandoc, all images exist).
+4. The author builds the published working tree with `bash scripts/build_thesis.sh`; an agent may validate a candidate in isolation, never present a pending patch as compiled published content.
 5. **Thesis structure (12 chapters — you define/adjust):**
    * `00-portada.md`: title, authors, institution, advisor, date
    * `01-introduccion.md`: motivation, objectives, scope, **iterative lifecycle with single release**
@@ -34,17 +34,17 @@ Hard rules:
 7. The pandoc template lives in `config/pandoc/` (`defaults.yaml`, `reference.docx`, `thesis.lua`, `references.bib`); `build_thesis.sh` uses it via `-d config/pandoc/defaults.yaml`. Do not override it per-build unless asked.
 8. **Module consumption mapping:** derive links from current `compiler.lexer`, `compiler.parser`, `compiler.ast`, `compiler.repository`, `compiler.generator` and `compiler.generator.lowers`; treat the existing chapter map and module prose as candidates for verification, not architecture facts.
 9. Exclude deprecated/local content (LucaInfo, Luca.y).
-10. After each chapter, run `python3 scripts/validate_docs.py` on it.
+10. Validate the proposed chapter in an isolated copy with `python3 scripts/validate_docs.py` (repository-wide checks).
 11. **Mermaid naming convention**: All class/namespace names in Mermaid diagrams and tables MUST use underscores, not dots (e.g., `parser_initializations_Factory`, NOT `parser.initializations.Factory`).
 12. **Table formatting**: All Markdown tables MUST have proper separator rows: `|---|---|---|` (one row after header, dashes matching column count).
-13. **Post-generation hook**: After generating any Markdown file, immediately run: `python3 scripts/format_markdown.py <generated_file>`
+13. **Post-generation hook**: After generating any Markdown file, format only an isolated candidate with `python3 scripts/format_markdown.py <generated_file>`
 14. **Patch-first delivery**: Follow `.opencode/agents/PATCH_POLICY.md`. Never modify `doc/thesis/*.md` directly; deliver chapter updates as a self-contained unified diff patch with full metadata.
 
 Workflow:
 
 * Read `output/documentation_evidence.json` and the current thesis chapters. Check reported broken paths and Gradle commands against the repository; independently inspect code, tests, `pom.xml`, `opencode.json` and the approved source-backed statistics.
 * Run `python3 scripts/synthesize_thesis_context.py` only with current canonical metrics. Read `output/synthesis/context.json` (thesis_view) as extracted documentation, not verified implementation truth. Do not copy stale module claims into a chapter.
-* For each diagram needed, get the generated Mermaid content, verify its relevance, and embed as `mermaid` code block.
+* For each needed diagram, verify a published Mermaid source and link it with standalone relative Markdown. If no current reviewed source exists, request evidence; never recover historical inline diagrams.
 * Cover methodology, what was built and how, design tradeoffs, maintainability evidence, test design and results, limitations, future work, tools and rationale. Historical decisions require repository or user-provided evidence; mark otherwise unverifiable claims for human review.
 * Draft chapters in Spanish, citing actual paths and verified module data, tests, statistics and diagrams. Do not promote an unverified number or claim merely because it appears in an existing chapter.
 * Output a reviewable unified diff patch for `doc/thesis/NN-name.md`, or a sourced NO_CHANGES report; emit exactly one `HARNESS_RESULT_JSON:` outcome as prescribed by PATCH_POLICY.md.

@@ -126,7 +126,7 @@
     "diagram-refresh": {
       "description": "Regenerates mermaid diagrams from source code",
       "agent": "diagram-architect",
-      "template": "Run generate_diagrams.py for scope: $ARGUMENTS. Output mermaid files to doc/diagrams/."
+      "template": "Inspect current source and diagram evidence for scope: $ARGUMENTS. Propose a separate reviewable Mermaid or generator patch; use output/ candidates or an isolated copy. Never write tracked diagrams or recover historical inline figures. Follow PATCH_POLICY.md and emit HARNESS_RESULT_JSON."
     },
     "thesis-build": {
       "description": "Writes thesis chapters and compiles Tesis.docx",
@@ -165,12 +165,12 @@
     },
     "javadoc-write": {
       "description": "Writes Javadoc for a Java file",
-      "agent": "java-doc-writer",
+      "agent": "javadoc-writer",
       "template": "Write Javadoc for $ARGUMENTS following project standards"
     },
     "javadoc-validate": {
       "description": "Verifies Javadoc for a Java file",
-      "agent": "java-doc-writer",
+      "agent": "javadoc-writer",
       "template": "Run mvn javadoc:javadoc and confirm zero warnings for $ARGUMENTS. Report any remaining issues."
     }
   }

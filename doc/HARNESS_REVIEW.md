@@ -1,4 +1,4 @@
-# Harness Review Manager — stage C (0047j)
+# Harness Review Manager
 
 The local browser interface lets the author run the source-first Harness, inspect
 and edit its proposals, record a decision, and explicitly publish the selected
@@ -13,11 +13,11 @@ or additional Compose port is needed.
 
 ```sh
 docker compose up -d docs
-python3 -m scripts.review_ui --model opencode/flint-40b-free
+python3 -m scripts.review_ui
 ```
 
 Open `http://127.0.0.1:8765/`. The optional `--port` changes the loopback port.
-Omit `--model` to use OpenCode's configured default. The interface is intended
+Use `--model provider/model` only with an available model; otherwise the configured default is used. The interface is intended
 for one local author, not remote or multi-user deployment. Do not run another
 Harness or review server against the same tree while a run or publication is
 in progress. Ctrl+C stops the interface; check any running Harness log before
@@ -56,7 +56,7 @@ The inbox separates artifacts by role:
   publication. An approved proposal replaces the older entry for its target
   until publication; the published file then appears exactly once.
 - **Assets**: read-only previews from `output/charts/` and any existing
-  illustrations in `doc/assets/`, shared by all modules. Generated images
+  source illustrations in `doc/assets/` (not historical generated images), shared by all modules. Generated images
   are not independent review targets. No approval or publication entry is created.
 - **Approved**: approved document proposals awaiting explicit publication.
 - **Evidence**: source inventory, deterministic rebuild, comparison, audits
@@ -74,8 +74,9 @@ shown in the inbox.
 Approving changed content does not publish; an approved diagram can still be
 opened from Diagrams and published separately. Registering approval of unchanged
 Mermaid is an explicit metadata-only operation. Rejected proposals remain in History.
-Old consumed patch files are preserved for experiment traceability but no
-longer reappear as new active proposals against the same source snapshot.
+Consumed proposals no longer reappear as new active proposals against the
+same source snapshot. Local review history supports the active experiment;
+Git records published changes.
 
 ## Approve a manually edited Mermaid diagram
 
@@ -178,9 +179,9 @@ to roll back moved directories if a filesystem operation fails.
 ## Acceptance checks
 
 ```sh
-python3 -m unittest scripts.tests.test_review_manager -v
+python3 -m unittest discover -s scripts/tests/unit -p test_review_manager.py -v
 # Full existing suite in the established container:
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
 ```
 
 Open the existing blocked OpenCode proposal and reject it. Open the Composite
@@ -189,7 +190,7 @@ in `doc/`. Publish, refresh offline, and check that the catalog reports
 `PUBLISHED_REVIEWED`. Edit the Mermaid directly, refresh, and verify that the
 old approval is no longer current. Review and approve the edited file again.
 
-Tests in this patch cover backend decisions, scoped real Git application,
+Unit tests cover backend decisions, scoped real Git application,
 source/target invalidation, and integration of author-approved diagrams with the
 catalog and draft. They mock source extraction and Mermaid success where noted.
 The full Docker/provider/render/browser workflow must be tested locally.
