@@ -240,8 +240,8 @@ def main(argv=None) -> int:
         require(stage("snapshot_mount", isolated + ["python3", "-c",
                                                     "from pathlib import Path; import sys; sys.exit(Path('output/acceptance-marker').read_text() != sys.argv[1])",
                                                     report["snapshot_fingerprint"]], 60), "Snapshot not visible in the docs service")
-        stage("unit_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/unit", "-q"])
-        stage("integration_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/integration", "-q"])
+        stage("unit_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/unit", "-p", "test_*_unit.py", "-q"])
+        stage("integration_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/integration", "-p", "test_*_integration.py", "-q"])
         if args.maven:
             stage("maven_verify", isolated + ["mvn", "verify"], 1800)
         stage("statistics", isolated + ["python3", "scripts/generate_general_statistics.py"])

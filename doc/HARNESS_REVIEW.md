@@ -179,10 +179,10 @@ to roll back moved directories if a filesystem operation fails.
 ## Acceptance checks
 
 ```sh
-python3 -m unittest discover -s scripts/tests/unit -p test_review_manager.py -v
+python3 -m unittest discover -s scripts/tests/integration -p test_review_manager_integration.py -v
 # Both regression suites in the established container:
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
 ```
 
 Open the existing blocked OpenCode proposal and reject it. Open the Composite
@@ -191,7 +191,7 @@ in `doc/`. Publish, refresh offline, and check that the catalog reports
 `PUBLISHED_REVIEWED`. Edit the Mermaid directly, refresh, and verify that the
 old approval is no longer current. Review and approve the edited file again.
 
-Unit tests cover backend decisions, scoped real Git application,
+Integration tests cover backend decisions, scoped real Git application,
 source/target invalidation, and integration of author-approved diagrams with the
 catalog and draft. They mock source extraction and Mermaid success where noted.
 The full Docker/provider/render/browser workflow must be tested locally.

@@ -48,14 +48,14 @@ Run `docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_co
 and both regression suites:
 
 ```sh
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
 ```
 
 The smoke script is located in `scripts/tests/system/`. Do not remove the
 named OpenCode volume.
 
-The environment configuration unit tests inspect the current build inputs
+The environment configuration integration tests inspect the current build inputs
 through read-only file mounts in `/workspace`: `Dockerfile`,
 `docker-compose.yml`, `.dockerignore`, `.gitignore`, `.env.example` and
 `requirements.txt`. The actual `.env` file is not mounted. Recreate the

@@ -161,14 +161,14 @@ Follow the [test protocol](TEST_PROTOCOL.md) for suite boundaries and naming.
 
 ```sh
 docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_container.sh
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
 docker compose exec -u devuser docs python3 scripts/generate_general_statistics.py
 docker compose exec -u devuser docs python3 scripts/validate_docs.py
 python3 scripts/audit_repository_baseline.py
 ```
 
-The environment smoke and unit tests do not need provider calls. The documentation validator checks supported Markdown rules and all existing Mermaid, local Mermaid links and author attestations. Missing optional generator targets are not violations. Unreviewed or divergent but renderable diagrams are reported separately as `REVIEW_REQUIRED`; orphaned or stale attestations, broken links and render failures block validation. Generator matches are not author approvals. The optional `audit_diagrams.py --check-generated` comparison is diagnostic, not the publication gate. The repository inventory reports candidates, not proof of safe deletion. Review findings independently. Real provider runs and browser review are separate acceptance checks.
+The environment smoke, unit tests and integration tests do not need provider calls. The documentation validator checks supported Markdown rules and all existing Mermaid, local Mermaid links and author attestations. Missing optional generator targets are not violations. Unreviewed or divergent but renderable diagrams are reported separately as `REVIEW_REQUIRED`; orphaned or stale attestations, broken links and render failures block validation. Generator matches are not author approvals. The optional `audit_diagrams.py --check-generated` comparison is diagnostic, not the publication gate. The repository inventory reports candidates, not proof of safe deletion. Review findings independently. Real provider runs and browser review are separate acceptance checks.
 
 ## Offline acceptance
 

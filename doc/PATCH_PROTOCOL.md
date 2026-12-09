@@ -10,16 +10,18 @@ suffix (for example `0001a-...patch`) and must declare the original dependency.
 
 Every proposed patch MUST be accompanied by the following metadata block:
 
-| Field            | Requirement                                                  |
-|:-----------------|:-------------------------------------------------------------|
-| **ID**           | Sequential filename (`NNNN-short-kebab-description.patch`)   |
-| **Objective**    | Concrete problem solved by the patch                         |
-| **Motivation**   | Why the change is necessary now                              |
-| **Scope**        | Exact list of added, modified, or deleted paths              |
-| **Changes**      | Technical summary of modifications per file                  |
-| **Risks**        | Potential regressions, ordering constraints, or side effects |
-| **Validation**   | Exact commands used to verify patch application and behavior |
-| **Dependencies** | Prior patch IDs required before applying, or `None`          |
+| Field                        | Requirement                                                                |
+|:-----------------------------|:---------------------------------------------------------------------------|
+| **ID**                       | Sequential filename (`NNNN-short-kebab-description.patch`)                 |
+| **Objective**                | Concrete problem solved by the patch                                       |
+| **Motivation**               | Why the change is necessary now                                            |
+| **Scope**                    | Exact list of added, modified, or deleted paths                            |
+| **Changes**                  | Technical summary of modifications per file                                |
+| **Risks**                    | Potential regressions, ordering constraints, or side effects               |
+| **Validation**               | Exact commands used to verify patch application and behavior               |
+| **Dependencies**             | Prior patch IDs required before applying, or `None`                        |
+| **Suggested Commit Message** | Descriptive Conventional Commits title in English (`type(scope): summary`) |
+| **Commit Body**              | Technical rationale and change summary when useful; otherwise `None`       |
 
 ## 2. Granularity and Independence Rules
 

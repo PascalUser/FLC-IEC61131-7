@@ -55,8 +55,8 @@ Optional prerequisites must be documented and skips must remain visible.
 Run from the repository root, after the docs service is available:
 
 ```sh
-docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/tests/unit -v
-docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/tests/integration -v
+docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -v
+docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -v
 ```
 
 Run both for every harness patch; run relevant focused tests during development.
@@ -73,25 +73,25 @@ and `-p 'test_*_system.py'`; do not confuse this discovery with standalone
 acceptance scripts. The acceptance runner must execute unit and integration
 suites as separate stages and report their actual outcomes.
 
-## 4. Migration policy
+## 4. Classification and discovery policy
 
-The historical suite placed mixed tests in `unit/`. This migration starts with
-the suites affected by bounded execution: process runner, agent result and
-session contracts, provider quota, orchestrator, pipeline and repair tests.
-The CLI argument check is separated from cross-component timeout checks.
-Existing mixed tests outside this scope remain discoverable in their original
-location until individually classified. This is a transitional exception, not
-permission to add new legacy names or to claim that the entire suite is isolated.
+All discoverable test modules must have the suffix corresponding to their
+suite. The unit layout test checks file placement and naming across the three
+suite directories; it also rejects empty unit and integration directories.
+Run both suites for every Harness patch. The offline acceptance runner uses the
+same explicit discovery patterns. CI should enforce the same checks.
 
-During migration keep unittest's broad default `test*.py` discovery for both
-unit and integration directories. Do not switch to suffix-only discovery until
-all legacy files are migrated. When moving tests, update references, direct
-invocations and acceptance coverage in the same patch; compare test counts and
-investigate unexpected differences. Split mixed suites when necessary rather
-than copying tests into two categories. Rename-only moves preserve assertions.
+Mixed legacy modules are classified as integration when any test exercises a
+real external tool or collaboration between components. This preserves their
+fixtures and assertions. Split them into isolated unit and integration modules
+when editing their behavior, without duplicating tests. Historical class names
+are retained to preserve class/method identifiers; use the category-specific
+class suffix for new classes. The existing standalone system commands remain
+stable and are invoked explicitly, not by unittest discovery.
 
-Once the migration is complete, enforce matching directory/file suffixes in CI
-and switch discovery patterns to `test_*_unit.py`, `test_*_integration.py` and
-`test_*_system.py` respectively. Until then, a full regression run requires both
-unit and integration suites. Every patch report records the tests actually run,
-pass/fail/skip counts and unverified environment-dependent checks.
+When moving tests, update references, direct invocations and acceptance coverage
+in the same patch. Compare the number of discovered tests before and after;
+investigate unexpected differences, missing dependencies, and skips. Every
+patch report records the tests actually run, pass/fail/skip counts and
+unverified environment-dependent checks. Classification is not a claim that a
+suite has been executed successfully in every environment.
