@@ -75,8 +75,15 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         ]
         raw = "\n".join(json.dumps(event) for event in events) + "\n"
         completed = subprocess.CompletedProcess(spec.command, 0, stdout=raw, stderr="")
+        def fake_run(_command, **kwargs):
+            observer = kwargs["on_output"]
+            data = raw.encode()
+            observer("stdout", data[:19])
+            observer("stdout", data[19:])
+            return completed
+
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.run_bounded", return_value=completed
+            "run_all_agents.run_bounded", side_effect=fake_run
         ) as invocation:
             execute_step(spec, rec, logs_dir=self.root / "output/logs",
                          patches_dir=self.root / "output/patches",
@@ -87,6 +94,11 @@ class SourceFirstOrchestrationTests(unittest.TestCase):
         log = (self.root / "output/logs/docs_update_parser.log").read_text()
         self.assertNotIn("malicious", log)
         self.assertEqual(log.count("HARNESS_RESULT_JSON:"), 1)
+        live = (self.root / "output/logs/docs_update_parser.live.log").read_text()
+        self.assertIn("text:1,tool_use:1", live)
+        self.assertNotIn("malicious", live)
+        self.assertNotIn("HARNESS_RESULT_JSON", live)
+        self.assertNotIn(sid, live)
 
     def test_source_first_jsonl_rejects_two_assistant_results(self):
         spec = StepSpec("docs_update_parser", "Inspect parser",

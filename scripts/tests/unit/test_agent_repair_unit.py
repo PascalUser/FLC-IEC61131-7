@@ -24,14 +24,15 @@ class AgentRepairTests(unittest.TestCase):
                 {"type": "text", "sessionID": sid, "part": {"text": report}},
             ]
             calls = []
-            def fake_run(command, *, cwd, capture_output, timeout, terminate_grace):
+            def fake_run(command, *, cwd, capture_output, timeout, terminate_grace, on_output):
                 self.assertEqual(cwd, str(root))
                 self.assertGreater(timeout, 0)
                 self.assertGreater(terminate_grace, 0)
                 self.assertTrue(capture_output)
                 calls.append(command)
-                return subprocess.CompletedProcess(command, 0,
-                    stdout="\n".join(json.dumps(e) for e in events), stderr="")
+                raw = "\n".join(json.dumps(e) for e in events) + "\n"
+                on_output("stdout", raw.encode())
+                return subprocess.CompletedProcess(command, 0, stdout=raw, stderr="")
             with patch("scripts.agent_repair.run_bounded", side_effect=fake_run):
                 result = repair_agent_turn(
                     ["opencode", "run", "--agent", "doc-writer", "original"],
@@ -45,6 +46,11 @@ class AgentRepairTests(unittest.TestCase):
             self.assertEqual(calls[0][calls[0].index("--session") + 1], sid)
             self.assertEqual(calls[0][calls[0].index("--model") + 1], "google/gemini-3.6-flash")
             self.assertTrue((root / "output/logs/docs_update_parser.log").exists())
+            live = (root / "output/logs/docs_update_parser.live.log").read_text()
+            self.assertIn("(repair)", live)
+            self.assertIn("text:1", live)
+            self.assertNotIn(sid, live)
+            self.assertNotIn(report, live)
 
     def test_fails_closed_on_provider_error_or_session_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:

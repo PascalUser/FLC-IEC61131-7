@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Optional, Sequence
 
+from scripts.live_process_log import LiveProcessLog
 from scripts.opencode_sessions import extract_json_event_errors, parse_json_events
 from scripts.provider_errors import classify_provider_failure
 from scripts.process_runner import (
@@ -48,10 +49,13 @@ def repair_agent_turn(
     if model:
         cmd += ["--model", model]
     cmd += ["--session", session_id, "--format", "json", prompt]
-    print(f"[REPAIR] {step_id}: one additional turn in session {session_id}")
+    print(f"[REPAIR] {step_id}: one additional turn in session {session_id}", flush=True)
+    live = LiveProcessLog(step_id, jsonl=True,
+                          logs_dir=logs_dir if capture_logs else None, phase="repair")
     try:
         proc = run_bounded(cmd, cwd=str(root), capture_output=True,
-                           timeout=timeout, terminate_grace=terminate_grace)
+                           timeout=timeout, terminate_grace=terminate_grace,
+                           on_output=live.observe)
     except ProcessTimedOut as exc:
         # Retain assistant text and diagnostic events, never raw tool output.
         _, partial_text = parse_json_events(exc.stdout)
@@ -63,6 +67,8 @@ def repair_agent_turn(
                 log.write("\n--- REPAIR TIMEOUT ---\n" + ANSI.sub("", partial_text))
                 log.write("\n" + diagnostics + "\n" + errors + "\n")
         raise
+    finally:
+        live.finish()
     seen_session_id, new_text = parse_json_events(proc.stdout or "")
     if seen_session_id is not None and seen_session_id != session_id:
         raise ValueError("repair returned a different OpenCode session")

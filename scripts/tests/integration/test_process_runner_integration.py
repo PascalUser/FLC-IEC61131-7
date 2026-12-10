@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -16,7 +15,8 @@ from scripts.process_runner import ProcessTimedOut, run_bounded  # noqa: E402
 
 @unittest.skipUnless(os.name == 'posix', 'POSIX process groups required')
 class ProcessRunnerTests(unittest.TestCase):
-    def run_code(self, code, *, timeout=5, capture=True, cwd=ROOT):
+    @staticmethod
+    def run_code(code, *, timeout=5, capture=True, cwd=ROOT):
         return run_bounded([sys.executable, '-u', '-c', code], cwd=str(cwd),
                            capture_output=capture, timeout=timeout, terminate_grace=0.25)
 
@@ -31,8 +31,10 @@ class ProcessRunnerTests(unittest.TestCase):
         start = time.monotonic()
         with self.assertRaises(ProcessTimedOut) as caught:
             self.run_code('import sys,time; print("partial"); print("diagnostic", file=sys.stderr); time.sleep(60)', timeout=2)
-        self.assertIn('partial', caught.exception.stdout)
-        self.assertIn('diagnostic', caught.exception.stderr)
+        exc = caught.exception
+        assert isinstance(exc, ProcessTimedOut)
+        self.assertIn('partial', exc.stdout)
+        self.assertIn('diagnostic', exc.stderr)
         self.assertLess(time.monotonic() - start, 8)
 
     def test_large_output_does_not_deadlock(self):
@@ -54,6 +56,60 @@ class ProcessRunnerTests(unittest.TestCase):
             self.assertTrue((root / 'ready').exists())
             time.sleep(3)
             self.assertFalse((root / 'escaped').exists())
+
+    def test_observer_receives_output_before_child_can_exit(self):
+        # The child waits for an acknowledgement written by the observer.
+        # An observer called only after communicate() returns would time out.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seen = {"stdout": bytearray(), "stderr": bytearray()}
+            code = (
+                'import os,pathlib,time; os.write(1,b"ready\\n"); '
+                'os.write(2,b"diagnostic\\n"); '
+                'p=pathlib.Path("observed"); '
+                'exec("while not p.exists(): time.sleep(0.01)"); '
+                'os.write(1,b"finished\\n")'
+            )
+
+            def observe(stream, chunk):
+                seen[stream].extend(chunk)
+                if b'ready\n' in seen['stdout'] and b'diagnostic\n' in seen['stderr']:
+                    (root / 'observed').touch()
+
+            result = run_bounded([sys.executable, '-u', '-c', code], cwd=tmp,
+                                 capture_output=True, timeout=5, terminate_grace=0.25,
+                                 on_output=observe)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, 'ready\nfinished\n')
+            self.assertEqual(result.stderr, 'diagnostic\n')
+            self.assertEqual(bytes(seen['stdout']), result.stdout.encode())
+            self.assertEqual(bytes(seen['stderr']), result.stderr.encode())
+
+    def test_raw_bytes_and_unicode_are_not_changed_by_observer(self):
+        code = ("import os,time; os.write(1,b'\\xc3'); time.sleep(0.05); "
+                "os.write(1,b'\\xa9\\r'); time.sleep(0.05); "
+                "os.write(1,b'\\n\\xff'); os.write(2,b'err')")
+        seen = {"stdout": bytearray(), "stderr": bytearray()}
+        result = run_bounded([sys.executable, '-u', '-c', code], cwd=str(ROOT),
+                             capture_output=True, timeout=5, terminate_grace=0.25,
+                             on_output=lambda stream, chunk: seen[stream].extend(chunk))
+        self.assertEqual(bytes(seen['stdout']), b'\xc3\xa9\r\n\xff')
+        self.assertEqual(result.stdout, 'é\n\ufffd')
+        self.assertEqual(result.stderr, 'err')
+
+    def test_timeout_keeps_output_already_observed(self):
+        seen = {"stdout": bytearray(), "stderr": bytearray()}
+        with self.assertRaises(ProcessTimedOut) as caught:
+            run_bounded([sys.executable, '-u', '-c',
+                         'import sys,time; print("partial"); print("error", file=sys.stderr); time.sleep(60)'],
+                        cwd=str(ROOT), capture_output=True, timeout=1, terminate_grace=0.25,
+                        on_output=lambda stream, chunk: seen[stream].extend(chunk))
+        exc = caught.exception
+        assert isinstance(exc, ProcessTimedOut)
+        self.assertEqual(exc.stdout, 'partial\n')
+        self.assertEqual(exc.stderr, 'error\n')
+        self.assertEqual(bytes(seen['stdout']), b'partial\n')
+        self.assertEqual(bytes(seen['stderr']), b'error\n')
 
     def test_missing_executable_and_invalid_timeout(self):
         with self.assertRaises(FileNotFoundError):

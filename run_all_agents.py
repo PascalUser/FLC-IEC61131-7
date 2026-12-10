@@ -38,6 +38,7 @@ from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_repair import repair_agent_turn
 from scripts.audit_module_documentation import audit_module
 from scripts.evidence_requests import normalize_request, register_requests
+from scripts.live_process_log import LiveProcessLog
 from scripts.opencode_sessions import (
     CONTINUE_PROMPT, SessionStore, extract_json_event_errors, parse_json_events,
     repository_digest,
@@ -716,18 +717,22 @@ def execute_step(
         command = command[:-1] + ["--format", "json", command[-1]]
     print(f"\n{'=' * 68}")
     print(f"[{StepState.RUNNING.value}] {spec.step_id}: {spec.description}")
-    print(f"  $ {' '.join(command)}")
+    print(f"  $ {' '.join(command)}", flush=True)
     rec.transition_to(StepState.RUNNING)
 
     t0 = time.monotonic()
     timeout_failure = None
+    capture = capture_logs or spec.kind == "opencode"
+    live = LiveProcessLog(spec.step_id, jsonl=use_jsonl,
+                          logs_dir=logs_dir if capture_logs else None) if capture else None
     try:
         proc = run_bounded(
             command,
             cwd=str(ROOT),
-            capture_output=capture_logs or spec.kind == "opencode",
+            capture_output=capture,
             timeout=agent_timeout if spec.kind == "opencode" else step_timeout,
             terminate_grace=terminate_grace,
+            on_output=live.observe if live is not None else None,
         )
     except ProcessTimedOut as exc:
         timeout_failure = str(exc)
@@ -751,6 +756,9 @@ def execute_step(
         )
         print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
         return
+    finally:
+        if live is not None:
+            live.finish()
 
     elapsed = time.monotonic() - t0
 
