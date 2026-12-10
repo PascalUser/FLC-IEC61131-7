@@ -35,6 +35,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 
 from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_repair import repair_agent_turn
+from scripts.document_evidence import (
+    report_path, require_current_evidence, resolve_targets, step_token, validate_target_patch,
+)
+from scripts.document_targets import DocumentTarget, get_document_target
 from scripts.audit_module_documentation import audit_module
 from scripts.evidence_requests import normalize_request, register_requests
 from scripts.execution_state import atomic_write_json, new_run_id, run_manifest_path
@@ -116,6 +120,7 @@ class StepSpec:
     blocking: bool = True
     opencode_command: Optional[str] = None
     opencode_args: List[str] = field(default_factory=list)
+    document_target_id: Optional[str] = None
 
 
 @dataclass
@@ -144,6 +149,7 @@ class StepRecord:
     live_log_file: Optional[str] = None
     last_activity_at: Optional[str] = None
     resumed_from_run_id: Optional[str] = None
+    document_target_id: Optional[str] = None
 
     # Runtime-only hooks: excluded from manifest serialization via leading underscore.
     _checkpoint: Optional[Callable[[], None]] = field(
@@ -390,6 +396,41 @@ def build_pipeline(
     return steps
 
 
+def build_document_pipeline(targets: Sequence[DocumentTarget]) -> List[StepSpec]:
+    """Plan targeted work without implicitly invoking the legacy global pipeline."""
+    steps = []
+    for target in targets:
+        token = step_token(target)
+        steps.append(StepSpec(
+            step_id=f"document_evidence_{token}",
+            description=f"Collect evidence and audit current {target.path.as_posix()}",
+            command=["python3", "scripts/document_evidence.py", "--target", target.target_id],
+            kind="script", document_target_id=target.target_id,
+        ))
+        if target.agent is not None:
+            prompt = (
+                f"Update ONLY {target.path.as_posix()} (target {target.target_id}). "
+                f"Read {report_path(target).as_posix()} and inspect the target and the relevant current sources it lists. "
+                "Preserve valid content and verified references; do not invent claims, metrics or citations. "
+                "Follow .opencode/agents/PATCH_POLICY.md. Emit exactly one HARNESS_RESULT_JSON line. "
+                "For PATCH_PROPOSED, prefer exact JSON edits (path, old, new); no raw diff when edits "
+                "are present. Do not modify tracked files or propose changes to any other path. "
+                "If evidence is insufficient, report BLOCKED; do not submit evidence_requests in this mode."
+            )
+            steps.append(StepSpec(
+                step_id=f"document_update_{token}",
+                description=f"Propose a patch for {target.path.as_posix()} only",
+                command=["opencode", "run", "--agent", target.agent, prompt],
+                kind="opencode", blocking=False, document_target_id=target.target_id,
+            ))
+    return steps
+
+
+def document_coverage_area(target_id: str) -> str:
+    category = get_document_target(target_id).category
+    return {"project": "readme", "thesis": "thesis"}.get(category, "technical_documentation")
+
+
 # A completed subprocess is not proof that its functional responsibility was
 # fulfilled. Report the independently verified step states for all six areas.
 FUNCTIONAL_AREAS = {
@@ -407,10 +448,12 @@ def functional_coverage(records: Sequence[StepRecord]) -> dict:
     """Summarize execution coverage, not semantic correctness of generated prose."""
     coverage = {}
     for area, prefixes in FUNCTIONAL_AREAS.items():
-        matched = [rec for rec in records if any(
-            rec.step_id == prefix or
-            (prefix.endswith("_") and rec.step_id.startswith(prefix))
-            for prefix in prefixes
+        matched = [rec for rec in records if (
+            document_coverage_area(rec.document_target_id) == area if rec.document_target_id else any(
+                rec.step_id == prefix or
+                (prefix.endswith("_") and rec.step_id.startswith(prefix))
+                for prefix in prefixes
+            )
         )]
         states = {rec.step_id: rec.state.value for rec in matched}
         if not matched:
@@ -749,8 +792,16 @@ def execute_step(
         return
     command = list(spec.command)
     snapshot = None
-    use_jsonl = spec.kind == "opencode" and (session_store is not None or jsonl_output)
+    target = get_document_target(spec.document_target_id) if spec.document_target_id else None
+    target_evidence = None
+    use_jsonl = spec.kind == "opencode" and (session_store is not None or jsonl_output or target is not None)
     if spec.kind == "opencode":
+        if target is not None:
+            try:
+                target_evidence = require_current_evidence(ROOT, target)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                rec.transition_to(StepState.FAILED, reason=f"document-evidence-invalid: {exc}", returncode=1)
+                return
         if model_override:
             command = command[:-1] + ["--model", model_override, command[-1]]
         if session_store is not None:
@@ -765,7 +816,10 @@ def execute_step(
                         print("WARNING: Resuming an early session checkpoint; "
                               "the previous turn did not finish identity reconciliation", file=sys.stderr)
                     rec.opencode_session_id = previous["session_id"]
-                    command = command[:-1] + ["--session", rec.opencode_session_id, CONTINUE_PROMPT]
+                    continuation = CONTINUE_PROMPT
+                    if target is not None:
+                        continuation += "\n" + spec.command[-1]
+                    command = command[:-1] + ["--session", rec.opencode_session_id, continuation]
             if not rec.resumed_session:
                 # A newer attempt supersedes any obsolete checkpoint, even if
                 # the new process never produces a session ID.
@@ -922,6 +976,8 @@ def execute_step(
             if (repair_invalid_result and session_store is not None and snapshot
                     and rec.opencode_session_id):
                 try:
+                    if target is not None and require_current_evidence(ROOT, target) != target_evidence:
+                        raise ValueError("Document evidence changed before repair")
                     repaired = repair_agent_turn(
                         spec.command, spec.step_id, ROOT,
                         rec.opencode_session_id, model_override, str(exc),
@@ -956,7 +1012,7 @@ def execute_step(
                                       duration_sec=time.monotonic() - t0)
                     print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
                     return
-                except (ValueError, OSError) as repair_error:
+                except (ValueError, OSError, subprocess.SubprocessError) as repair_error:
                     exc = repair_error
                 else:
                     exc = None
@@ -967,6 +1023,26 @@ def execute_step(
                 print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
                 return
         check_cancel(cancel_requested)
+        if target is not None:
+            try:
+                if require_current_evidence(ROOT, target) != target_evidence:
+                    raise ValueError("Document evidence changed during the agent turn")
+                if agent_result.get("evidence_requests"):
+                    raise ValueError("Targeted document evidence requests are not supported yet")
+                if agent_result["outcome"] != "BLOCKED":
+                    inspected = set(agent_result["inspected_sources"])
+                    allowed = {target.path.as_posix(), report_path(target).as_posix()}
+                    allowed.update(item["path"] for item in target_evidence["sources"]
+                                   if item["sha256"] is not None)
+                    if target.path.as_posix() not in inspected or not inspected.issubset(allowed):
+                        raise ValueError("Inspected sources must include the target and stay within its evidence scope")
+                if agent_result["outcome"] == "PATCH_PROPOSED":
+                    validate_target_patch(ROOT, target, agent_result["patch"])
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                rec.transition_to(StepState.FAILED, reason=f"document-scope-invalid: {exc}",
+                                  returncode=1, duration_sec=time.monotonic() - t0)
+                return
+            check_cancel(cancel_requested)
         elapsed = time.monotonic() - t0
         rec.agent_outcome = agent_result["outcome"]
         rec.inspected_sources = agent_result["inspected_sources"]
@@ -1048,10 +1124,15 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Deterministic state-tracked orchestrator for the FLC documentation harness."
     )
-    parser.add_argument(
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument(
         "--modules",
         default=",".join(DEFAULT_MODULES),
         help="Comma-separated module names for /docs-update (default: %(default)s)",
+    )
+    scope.add_argument(
+        "--documents",
+        help="Comma-separated registered document IDs; run only their evidence and proposal steps.",
     )
     parser.add_argument(
         "--only",
@@ -1150,19 +1231,29 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
-    modules = [m.strip() for m in args.modules.split(",") if m.strip()]
-    if args.source_first_docs:
-        supported = {"lexer", "parser", "ast", "generator", "repository"}
-        unsupported = sorted(set(modules) - supported)
-        if unsupported:
-            print("ERROR: --source-first-docs currently supports production modules only: "
-                  + ", ".join(unsupported), file=sys.stderr)
+    if args.documents is not None:
+        if args.source_first_docs:
+            print("ERROR: --documents has its own evidence pipeline; do not combine with --source-first-docs", file=sys.stderr)
             return 2
-    specs = build_pipeline(
-        modules=modules,
-        opencode_mode=args.opencode_mode,
-        source_first_docs=args.source_first_docs,
-    )
+        try:
+            specs = build_document_pipeline(resolve_targets(args.documents))
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+    else:
+        modules = [m.strip() for m in args.modules.split(",") if m.strip()]
+        if args.source_first_docs:
+            supported = {"lexer", "parser", "ast", "generator", "repository"}
+            unsupported = sorted(set(modules) - supported)
+            if unsupported:
+                print("ERROR: --source-first-docs currently supports production modules only: "
+                      + ", ".join(unsupported), file=sys.stderr)
+                return 2
+        specs = build_pipeline(
+            modules=modules,
+            opencode_mode=args.opencode_mode,
+            source_first_docs=args.source_first_docs,
+        )
 
     if args.list_steps:
         for idx, spec in enumerate(specs, 1):
@@ -1217,7 +1308,7 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
         rerun_source_first = args.source_first_docs and (
                 spec.kind in {"source_first", "opencode", "audit"} or
                 spec.step_id.startswith("module_evidence_"))
-        previous = None if rerun_source_first else resumed_map.get(spec.step_id)
+        previous = None if rerun_source_first or spec.document_target_id else resumed_map.get(spec.step_id)
         # A command change invalidates the previous step result.
         # This does not yet detect source or tool-version changes.
         if (previous is not None and previous.command == spec.command
@@ -1232,6 +1323,7 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
                     kind=spec.kind,
                     blocking=spec.blocking,
                     command=list(spec.command),
+                    document_target_id=spec.document_target_id,
                 )
             )
 
@@ -1274,7 +1366,9 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
             persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
             continue
 
-        if args.skip_thesis and spec.step_id in {"thesis_update", "build_thesis"}:
+        if args.skip_thesis and (spec.step_id in {"thesis_update", "build_thesis"}
+                                or (spec.document_target_id and spec.kind == "opencode"
+                                    and get_document_target(spec.document_target_id).category == "thesis")):
             rec.transition_to(StepState.SKIPPED, reason="skipped-by-flag:--skip-thesis")
             persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
             continue
