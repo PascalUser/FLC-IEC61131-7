@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 from scripts.live_process_log import LiveProcessLog
-from scripts.opencode_sessions import extract_json_event_errors, parse_json_events
-from scripts.provider_errors import classify_provider_failure
+from scripts.opencode_sessions import (
+    SessionIdentityError, extract_json_event_errors, parse_json_events, session_ids,
+)
+from scripts.provider_errors import AgentTurnError, classify_provider_failure
 from scripts.process_runner import (
     DEFAULT_AGENT_TIMEOUT, DEFAULT_TERMINATE_GRACE, ProcessCancelled, ProcessTimedOut,
     check_cancel, run_bounded,
@@ -76,9 +78,8 @@ def repair_agent_turn(
         raise
     finally:
         live.finish()
-    seen_session_id, new_text = parse_json_events(proc.stdout or "")
-    if seen_session_id is not None and seen_session_id != session_id:
-        raise ValueError("repair returned a different OpenCode session")
+    ids = session_ids(proc.stdout or "")
+    _, new_text = parse_json_events(proc.stdout or "")
     diagnostics = ANSI.sub("", proc.stderr or "")
     events_error = extract_json_event_errors(proc.stdout or "")
     if events_error:
@@ -93,8 +94,11 @@ def repair_agent_turn(
         print(ANSI.sub("", new_text))
     if diagnostics.strip():
         print("[REPAIR] " + diagnostics.strip()[:500])
-    if proc.returncode:
-        reason = classify_provider_failure(diagnostics) or f"exit-code-{proc.returncode}"
-        raise ValueError("repair request failed: " + reason)
+    if ids and ids != {session_id}:
+        raise SessionIdentityError("repair returned a different OpenCode session or ambiguous session IDs")
+    if proc.returncode or events_error:
+        reason = classify_provider_failure(diagnostics) or (
+            "opencode-error-event" if events_error else f"exit-code-{proc.returncode}")
+        raise AgentTurnError(reason)
     check_cancel(cancel_requested)
     return new_text

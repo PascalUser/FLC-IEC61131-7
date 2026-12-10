@@ -42,10 +42,10 @@ from scripts.live_process_log import LiveProcessLog
 from scripts.run_cancellation import cancellation_requested
 from scripts.workspace_lock import WorkspaceBusyError, WorkspaceLockError, workspace_lock
 from scripts.opencode_sessions import (
-    CONTINUE_PROMPT, SessionStore, extract_json_event_errors, parse_json_events,
-    repository_digest,
+    CONTINUE_PROMPT, SessionCheckpointObserver, SessionIdentityError, SessionStore,
+    extract_json_event_errors, parse_json_events, repository_digest, session_ids,
 )
-from scripts.provider_errors import classify_provider_failure
+from scripts.provider_errors import AgentTurnError, classify_provider_failure
 from scripts.process_runner import (
     DEFAULT_AGENT_TIMEOUT, DEFAULT_STEP_TIMEOUT, DEFAULT_TERMINATE_GRACE,
     TIMEOUT_EXIT_CODE, CANCEL_EXIT_CODE, ProcessCancelled, ProcessTimedOut,
@@ -761,8 +761,27 @@ def execute_step(
                 previous = session_store.load(spec.step_id, spec.command, snapshot)
                 if previous is not None:
                     rec.resumed_session = True
+                    if previous.get("provisional") is True:
+                        print("WARNING: Resuming an early session checkpoint; "
+                              "the previous turn did not finish identity reconciliation", file=sys.stderr)
                     rec.opencode_session_id = previous["session_id"]
                     command = command[:-1] + ["--session", rec.opencode_session_id, CONTINUE_PROMPT]
+            if not rec.resumed_session:
+                # A newer attempt supersedes any obsolete checkpoint, even if
+                # the new process never produces a session ID.
+                session_store.invalidate(spec.step_id)
+    expected_session = rec.opencode_session_id
+    session_observer = None
+    if session_store is not None and snapshot and use_jsonl:
+        def checkpoint_session(sid: Optional[str]) -> None:
+            if sid is None:
+                session_store.invalidate(spec.step_id)
+            else:
+                session_store.save(spec.step_id, spec.command, snapshot, sid,
+                                   "PAUSED", model_override, provisional=True)
+            rec.opencode_session_id = sid
+
+        session_observer = SessionCheckpointObserver(checkpoint_session, expected_session)
     if use_jsonl:
         command = command[:-1] + ["--format", "json", command[-1]]
     print(f"\n{'=' * 68}")
@@ -778,6 +797,13 @@ def execute_step(
     live = LiveProcessLog(spec.step_id, jsonl=use_jsonl,
                           logs_dir=logs_dir if capture_logs else None,
                           on_activity=rec.note_activity) if capture else None
+
+    def observe_output(stream: str, chunk: bytes) -> None:
+        if session_observer is not None:
+            session_observer.observe(stream, chunk)
+        if live is not None:
+            live.observe(stream, chunk)
+
     try:
         proc = run_bounded(
             command,
@@ -785,7 +811,7 @@ def execute_step(
             capture_output=capture,
             timeout=agent_timeout if spec.kind == "opencode" else step_timeout,
             terminate_grace=terminate_grace,
-            on_output=live.observe if live is not None else None,
+            on_output=observe_output if capture else None,
             cancel_requested=cancel_requested,
         )
     except (ProcessTimedOut, ProcessCancelled) as exc:
@@ -819,14 +845,26 @@ def execute_step(
     # JSONL carries an explicit session ID and assistant text. Tool event output
     # cannot substitute for HARNESS_RESULT_JSON or provide an unchecked patch.
     agent_stdout = proc.stdout or ""
+    session_conflict = False
+    json_errors = ""
     if use_jsonl:
+        ids = session_ids(agent_stdout)
         session_id, agent_stdout = parse_json_events(agent_stdout)
+        session_conflict = len(ids) > 1 or bool(
+            expected_session and ids and ids != {expected_session})
         if session_store is not None:
-            session_id = session_id or rec.opencode_session_id
-            if session_id and snapshot:
-                rec.opencode_session_id = session_id
-                session_store.save(spec.step_id, spec.command, snapshot, session_id,
-                                   "PAUSED", model_override)
+            if session_conflict:
+                session_store.invalidate(spec.step_id)
+                rec.opencode_session_id = None
+            elif snapshot:
+                # Missing identity may retain an explicitly resumed session;
+                # ambiguous identity must never use that fallback.
+                rec.opencode_session_id = session_id or expected_session
+                if rec.opencode_session_id:
+                    session_store.save(spec.step_id, spec.command, snapshot,
+                                       rec.opencode_session_id, "PAUSED", model_override)
+                else:
+                    session_store.invalidate(spec.step_id)
     # The result contract receives unmodified assistant text, not terminal ANSI
     # cleaning or JSONL tool outputs. Legacy mode retains raw stdout as before.
     display_stdout = clean_terminal_output(agent_stdout)
@@ -867,6 +905,13 @@ def execute_step(
         return
 
     check_cancel(cancel_requested)
+    if spec.kind == "opencode" and (session_conflict or json_errors):
+        reason = ("opencode-session-conflict" if session_conflict else
+                  classify_provider_failure(display_stderr) or "opencode-error-event")
+        rec.transition_to(StepState.FAILED, reason=reason,
+                          returncode=proc.returncode or 1, duration_sec=elapsed)
+        print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
+        return
     if spec.kind == "opencode" and proc.returncode == 0:
         agent_result: Dict[str, Any] = {}
         try:
@@ -897,6 +942,17 @@ def execute_step(
                     rec.transition_to(StepState.TIMED_OUT,
                                       reason=f"repair-{repair_error}",
                                       returncode=TIMEOUT_EXIT_CODE,
+                                      duration_sec=time.monotonic() - t0)
+                    print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
+                    return
+                except (AgentTurnError, SessionIdentityError) as repair_error:
+                    if isinstance(repair_error, SessionIdentityError):
+                        session_store.invalidate(spec.step_id)
+                        rec.opencode_session_id = None
+                        reason = "repair-opencode-session-conflict"
+                    else:
+                        reason = "repair-" + repair_error.reason
+                    rec.transition_to(StepState.FAILED, reason=reason, returncode=1,
                                       duration_sec=time.monotonic() - t0)
                     print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
                     return
