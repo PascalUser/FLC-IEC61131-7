@@ -22,6 +22,7 @@ if TYPE_CHECKING or not __package__:
     from diagram_reviews import digest
     from rebuild_module_documentation import _unified_patch
     from workspace_lock import WorkspaceBusyError, workspace_busy, workspace_lock
+    from run_cancellation import cancellation_requested, request_cancellation
 else:
     manager = importlib.import_module(f"{__package__}.review_manager")
     _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
@@ -35,6 +36,9 @@ else:
     WorkspaceBusyError = _workspace_lock.WorkspaceBusyError
     workspace_busy = _workspace_lock.workspace_busy
     workspace_lock = _workspace_lock.workspace_lock
+    _cancellation = importlib.import_module(f"{__package__}.run_cancellation")
+    cancellation_requested = _cancellation.cancellation_requested
+    request_cancellation = _cancellation.request_cancellation
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_name('review_ui.html')
@@ -115,6 +119,25 @@ class ReviewServer(ThreadingHTTPServer):
                          'manifest': base + '.json', 'command': cmd}
         return self.run_state()
 
+    def active_manifest(self):
+        if not self.running() or self.run_info is None:
+            return None
+        file = safe_file(self.root, self.run_info['manifest'])
+        try:
+            state = json.loads(file.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return None  # Child has not acquired the lock/persisted its ID yet.
+        if isinstance(state, dict) and state.get('run_status') == 'RUNNING':
+            return state
+        return None
+
+    def cancel_run(self, run_id):
+        state = self.active_manifest()
+        if state is None or state.get('run_id') != run_id:
+            raise ValueError('No matching active run in this Review Manager session')
+        request_cancellation(self.root, safe_file(self.root, self.run_info['manifest']), run_id)
+        return {'run_id': run_id, 'cancel_requested': True}
+
     def run_state(self):
         local_running = self.running()
         external_busy = not local_running and workspace_busy(self.root)
@@ -124,8 +147,11 @@ class ReviewServer(ThreadingHTTPServer):
         with file.open('rb') as stream:
             stream.seek(max(0, file.stat().st_size - 24_000))
             tail = stream.read().decode(errors='replace')
+        state = self.active_manifest()
+        run_id = state.get('run_id') if state is not None else None
         return {**self.run_info, 'running': local_running, 'workspace_busy': external_busy,
-                'returncode': self.process.poll(), 'log_tail': tail}
+                'returncode': self.process.poll(), 'log_tail': tail, 'run_id': run_id,
+                'cancel_requested': cancellation_requested(self.root, run_id) if run_id else False}
 
     def render(self, key):
         row = manager.load(self.root, key)
@@ -219,9 +245,12 @@ class Handler(BaseHTTPRequestHandler):
             action = urlsplit(self.path).path.removeprefix('/api/')
             root = self.server.root
             # Hold the workspace lock for the entire mutation, not only a
-            # liveness check. Run launch is special: the child owns its lock.
-            guard = nullcontext() if action == 'run' else workspace_lock(root)
+            # liveness check. Run launch and cancellation are special: the
+            # executing child owns its lock and must observe the request.
+            guard = nullcontext() if action in {'run', 'cancel'} else workspace_lock(root)
             with self.server.lock, guard:
+                if action == 'cancel':
+                    return self.respond(self.server.cancel_run(body['run_id']))
                 if self.server.running():
                     raise ValueError('Wait for the running Harness before reviewing or publishing')
                 if action == 'run':

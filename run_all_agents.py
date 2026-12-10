@@ -39,6 +39,7 @@ from scripts.audit_module_documentation import audit_module
 from scripts.evidence_requests import normalize_request, register_requests
 from scripts.execution_state import atomic_write_json, new_run_id, run_manifest_path
 from scripts.live_process_log import LiveProcessLog
+from scripts.run_cancellation import cancellation_requested
 from scripts.workspace_lock import WorkspaceBusyError, WorkspaceLockError, workspace_lock
 from scripts.opencode_sessions import (
     CONTINUE_PROMPT, SessionStore, extract_json_event_errors, parse_json_events,
@@ -47,7 +48,8 @@ from scripts.opencode_sessions import (
 from scripts.provider_errors import classify_provider_failure
 from scripts.process_runner import (
     DEFAULT_AGENT_TIMEOUT, DEFAULT_STEP_TIMEOUT, DEFAULT_TERMINATE_GRACE,
-    TIMEOUT_EXIT_CODE, ProcessTimedOut, positive_seconds, run_bounded,
+    TIMEOUT_EXIT_CODE, CANCEL_EXIT_CODE, ProcessCancelled, ProcessTimedOut,
+    check_cancel, positive_seconds, run_bounded,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -99,7 +101,7 @@ FAILURE_STATES = {StepState.FAILED, StepState.TIMED_OUT,
 TERMINAL_STATES = FAILURE_STATES | {StepState.SUCCEEDED, StepState.SKIPPED,
                                     StepState.REVIEW_REQUIRED}
 ALLOWED_TRANSITIONS: Dict[StepState, Set[StepState]] = {
-    StepState.PENDING: {StepState.RUNNING, StepState.SKIPPED, StepState.INTERRUPTED, StepState.FAILED},
+    StepState.PENDING: {StepState.RUNNING, StepState.SKIPPED, StepState.INTERRUPTED, StepState.FAILED, StepState.CANCELLED},
     StepState.RUNNING: TERMINAL_STATES,
     **{state: set() for state in TERMINAL_STATES},
 }
@@ -739,7 +741,9 @@ def execute_step(
         agent_timeout: int = DEFAULT_AGENT_TIMEOUT,
         step_timeout: int = DEFAULT_STEP_TIMEOUT,
         terminate_grace: int = DEFAULT_TERMINATE_GRACE,
+        cancel_requested: Optional[Callable[[], bool]] = None,
 ) -> None:
+    check_cancel(cancel_requested)
     if spec.kind == "audit":
         run_source_first_audit(spec, rec, agent_record=agent_record)
         return
@@ -769,7 +773,7 @@ def execute_step(
     rec.transition_to(StepState.RUNNING)
 
     t0 = time.monotonic()
-    timeout_failure = None
+    process_failure = None
     capture = capture_logs or spec.kind == "opencode"
     live = LiveProcessLog(spec.step_id, jsonl=use_jsonl,
                           logs_dir=logs_dir if capture_logs else None,
@@ -782,11 +786,12 @@ def execute_step(
             timeout=agent_timeout if spec.kind == "opencode" else step_timeout,
             terminate_grace=terminate_grace,
             on_output=live.observe if live is not None else None,
+            cancel_requested=cancel_requested,
         )
-    except ProcessTimedOut as exc:
-        timeout_failure = str(exc)
-        proc = subprocess.CompletedProcess(command, TIMEOUT_EXIT_CODE,
-                                           exc.stdout, exc.stderr)
+    except (ProcessTimedOut, ProcessCancelled) as exc:
+        process_failure = exc
+        code = CANCEL_EXIT_CODE if isinstance(exc, ProcessCancelled) else TIMEOUT_EXIT_CODE
+        proc = subprocess.CompletedProcess(command, code, exc.stdout, exc.stderr)
     except FileNotFoundError as exc:
         elapsed = time.monotonic() - t0
         if spec.kind == "opencode":
@@ -854,12 +859,14 @@ def execute_step(
         log_path.write_text(combined, encoding="utf-8")
         rec.log_file = str(log_path.relative_to(ROOT))
 
-    if timeout_failure is not None:
-        rec.transition_to(StepState.TIMED_OUT, reason=timeout_failure,
-                          returncode=TIMEOUT_EXIT_CODE, duration_sec=elapsed)
+    if process_failure is not None:
+        terminal = StepState.CANCELLED if isinstance(process_failure, ProcessCancelled) else StepState.TIMED_OUT
+        rec.transition_to(terminal, reason=str(process_failure),
+                          returncode=proc.returncode, duration_sec=elapsed)
         print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
         return
 
+    check_cancel(cancel_requested)
     if spec.kind == "opencode" and proc.returncode == 0:
         agent_result: Dict[str, Any] = {}
         try:
@@ -876,8 +883,16 @@ def execute_step(
                         logs_dir=logs_dir, capture_logs=capture_logs,
                         timeout=agent_timeout, terminate_grace=terminate_grace,
                         on_activity=rec.note_activity,
+                        cancel_requested=cancel_requested,
                     )
+                    check_cancel(cancel_requested)
                     agent_result = validate_agent_output(repaired, ROOT)
+                except ProcessCancelled as repair_error:
+                    rec.transition_to(StepState.CANCELLED, reason=f"repair-{repair_error}",
+                                      returncode=CANCEL_EXIT_CODE,
+                                      duration_sec=time.monotonic() - t0)
+                    print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
+                    return
                 except ProcessTimedOut as repair_error:
                     rec.transition_to(StepState.TIMED_OUT,
                                       reason=f"repair-{repair_error}",
@@ -895,6 +910,7 @@ def execute_step(
                                   returncode=1, duration_sec=time.monotonic() - t0)
                 print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
                 return
+        check_cancel(cancel_requested)
         elapsed = time.monotonic() - t0
         rec.agent_outcome = agent_result["outcome"]
         rec.inspected_sources = agent_result["inspected_sources"]
@@ -1131,6 +1147,10 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
 
     opencode_available = shutil.which("opencode") is not None
     run_id = new_run_id()
+
+    def cancel_requested() -> bool:
+        return cancellation_requested(ROOT, run_id)
+
     run_logs_dir = DEFAULT_LOGS_DIR / run_id
     run_started_at = utc_now_iso()
 
@@ -1164,7 +1184,18 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
     reached_from_step = args.from_step is None
     aborted_by_step: Optional[str] = None
 
+    def finish_cancelled() -> int:
+        for pending_rec in records:
+            if pending_rec.state == StepState.PENDING:
+                pending_rec.transition_to(StepState.SKIPPED, reason="run-cancelled")
+        persist_manifest(state_file, run_id, run_started_at, opencode_available, records,
+                         run_status="CANCELLED")
+        print(f"[CANCELLED] {run_id}: cancellation-requested", flush=True)
+        return CANCEL_EXIT_CODE
+
     for spec, rec in zip(specs, records):
+        if cancel_requested():
+            return finish_cancelled()
         if rec.state == StepState.SUCCEEDED:
             print(f"[{StepState.SUCCEEDED.value}] {spec.step_id} (resumed)")
             continue
@@ -1235,6 +1266,7 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
                 agent_timeout=args.agent_timeout,
                 step_timeout=args.step_timeout,
                 terminate_grace=args.terminate_grace,
+                cancel_requested=cancel_requested,
                 session_store=(SessionStore(args.agent_session_dir if args.agent_session_dir.is_absolute()
                                             else ROOT / args.agent_session_dir)
                                if args.resume_agent_sessions else None),
@@ -1245,6 +1277,12 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
                                     "docs_update_" + spec.step_id.removeprefix("docs_audit_")), None)
                               if spec.kind == "audit" else None),
             )
+        except ProcessCancelled as exc:
+            if rec.state in {StepState.PENDING, StepState.RUNNING}:
+                rec.transition_to(StepState.CANCELLED, reason=str(exc),
+                                  returncode=CANCEL_EXIT_CODE,
+                                  duration_sec=time.monotonic() - step_started)
+            return finish_cancelled()
         except (KeyboardInterrupt, Exception) as exc:
             # The runner has already cleaned up its process group. Persist the
             # failure before unwinding; a hard kill cannot execute this handler.
@@ -1268,8 +1306,14 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
             rec.set_checkpoint(None)
         persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
 
+        if rec.state == StepState.CANCELLED or cancel_requested():
+            return finish_cancelled()
+
         if rec.state in FAILURE_STATES and spec.blocking and not args.continue_on_error:
             aborted_by_step = spec.step_id
+
+    if cancel_requested():
+        return finish_cancelled()
 
     print(f"\n{'=' * 68}")
     print(f"HARNESS RUN SUMMARY ({run_id})")

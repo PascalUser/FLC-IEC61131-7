@@ -79,6 +79,8 @@
      * @typedef {object} RunState
      * @property {boolean} running
      * @property {boolean} [workspace_busy]
+     * @property {string|null} [run_id]
+     * @property {boolean} [cancel_requested]
      * @property {number|null} [returncode]
      * @property {string} [log_tail]
      */
@@ -126,6 +128,9 @@
     byId('reset').onclick=()=>{if(!confirmDirty())return;byId('resetConfirm').value='';byId('resetPublished').checked=false;byId('resetDialog').showModal()};
     byId('resetCancel').onclick=()=>byId('resetDialog').close();
     byId('resetApply').onclick=()=>perform(async()=>{if(byId('resetConfirm').value!=='RESET')throw Error('Type RESET to confirm.');/** @type {ResetResponse} */ const result=await request('reset',{confirmation:'RESET',include_published:byId('resetPublished').checked});byId('resetDialog').close();row=null;dirty=false;preview=null;running=false;byId('search').value='';setFilter('proposals');show();await refresh();await poll();msg('Workspace reset. Archived at '+result.archive+'. Published files were preserved. Run offline or with AI to start again.')});
-    async function poll(){try{/** @type {RunState} */ const state=await request('run');const was=running;running=state.running||!!state.workspace_busy;byId('runState').textContent=state.running?'Running…':state.workspace_busy?'Workspace busy · another operation':state.returncode==null?'No run in this session':'Finished · exit code '+state.returncode;byId('runLog').textContent=state.log_tail||'';if(was&&!running){await refresh();msg('Workspace available. Review the statuses and reports; a blocked proposal is an audit outcome.')}disable()}catch(e){msg(e.message,true)}}
+    /** @type {string|null} */ let cancelRunId=null;
+    const cancelButton=button('Cancel run',()=>{const runId=cancelRunId;if(!runId||!confirm('Cancel this Harness run?'))return;perform(async()=>{await request('cancel',{run_id:runId});cancelButton.dataset.locked='true';msg('Cancellation requested. Waiting for the Harness to finish.');await poll()})},'reject');
+    cancelButton.dataset.locked='true';cancelButton.disabled=true;byId('runDetails').insertBefore(cancelButton,byId('runLog'));
+    async function poll(){try{/** @type {RunState} */ const state=await request('run');const was=running;running=state.running||!!state.workspace_busy;cancelRunId=state.running&&state.run_id&&!state.cancel_requested?state.run_id:null;cancelButton.dataset.locked=String(!cancelRunId);byId('runState').textContent=state.running?(state.cancel_requested?'Cancellation requested…':'Running…'):state.workspace_busy?'Workspace busy · another operation':state.returncode==null?'No run in this session':'Finished · exit code '+state.returncode;byId('runLog').textContent=state.log_tail||'';if(was&&!running){await refresh();msg('Workspace available. Review the statuses and reports; a blocked proposal is an audit outcome.')}disable()}catch(e){msg(e.message,true)}}
     window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault()}});perform(refresh);setInterval(poll,3000);
 </script></body></html>

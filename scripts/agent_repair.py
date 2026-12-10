@@ -13,7 +13,8 @@ from scripts.live_process_log import LiveProcessLog
 from scripts.opencode_sessions import extract_json_event_errors, parse_json_events
 from scripts.provider_errors import classify_provider_failure
 from scripts.process_runner import (
-    DEFAULT_AGENT_TIMEOUT, DEFAULT_TERMINATE_GRACE, ProcessTimedOut, run_bounded,
+    DEFAULT_AGENT_TIMEOUT, DEFAULT_TERMINATE_GRACE, ProcessCancelled, ProcessTimedOut,
+    check_cancel, run_bounded,
 )
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -26,12 +27,14 @@ def repair_agent_turn(
     timeout: int = DEFAULT_AGENT_TIMEOUT,
     terminate_grace: int = DEFAULT_TERMINATE_GRACE,
     on_activity: Optional[Callable[[], None]] = None,
+    cancel_requested: Optional[Callable[[], bool]] = None,
 ) -> str:
     """Request one corrected answer in the same session; never accept old output.
 
     The caller must validate the returned turn using validate_agent_output.
     We never modify tracked files, run git apply, or retry an API failure.
     """
+    check_cancel(cancel_requested)
     # Original argv always ends in the user's task prompt.
     if len(original_command) < 4 or original_command[:2] != ["opencode", "run"]:
         raise ValueError("repair requires a configured OpenCode command")
@@ -57,8 +60,9 @@ def repair_agent_turn(
     try:
         proc = run_bounded(cmd, cwd=str(root), capture_output=True,
                            timeout=timeout, terminate_grace=terminate_grace,
-                           on_output=live.observe)
-    except ProcessTimedOut as exc:
+                           on_output=live.observe,
+                           **({"cancel_requested": cancel_requested} if cancel_requested is not None else {}))
+    except (ProcessTimedOut, ProcessCancelled) as exc:
         # Retain assistant text and diagnostic events, never raw tool output.
         _, partial_text = parse_json_events(exc.stdout)
         diagnostics = ANSI.sub("", exc.stderr)
@@ -66,7 +70,8 @@ def repair_agent_turn(
         if capture_logs:
             logs_dir.mkdir(parents=True, exist_ok=True)
             with (logs_dir / f"{step_id}.log").open("a", encoding="utf-8") as log:
-                log.write("\n--- REPAIR TIMEOUT ---\n" + ANSI.sub("", partial_text))
+                label = "CANCELLED" if isinstance(exc, ProcessCancelled) else "TIMEOUT"
+                log.write(f"\n--- REPAIR {label} ---\n" + ANSI.sub("", partial_text))
                 log.write("\n" + diagnostics + "\n" + errors + "\n")
         raise
     finally:
@@ -91,4 +96,5 @@ def repair_agent_turn(
     if proc.returncode:
         reason = classify_provider_failure(diagnostics) or f"exit-code-{proc.returncode}"
         raise ValueError("repair request failed: " + reason)
+    check_cancel(cancel_requested)
     return new_text
