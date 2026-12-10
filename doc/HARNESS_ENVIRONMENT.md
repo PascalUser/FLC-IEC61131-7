@@ -70,3 +70,17 @@ tracked files are not untracked by ignore rules; check the inventory separately.
 Recreate the service after applying patches to individually bind-mounted files
 (such as `run_all_agents.py` and `opencode.json`), even if the mount paths have
 not changed. Compare host and container hashes if the CLI appears stale.
+
+```sh
+docker compose up -d --force-recreate docs
+sha256sum run_all_agents.py
+docker compose exec -T -u devuser docs sha256sum /workspace/run_all_agents.py
+```
+
+For directory-mounted Python/HTML changes, restart the host Review Manager to
+reload imported modules. Rebuild the image when Dockerfile or dependency build
+inputs change. Preserve the named OpenCode data volume and local environment;
+do not print the resolved Compose configuration or credentials in test logs.
+The host and container must share the same writable output directory and POSIX
+file-lock semantics. Offline acceptance uses an isolated Git snapshot in output;
+it does not need a provider key or the existing session history.

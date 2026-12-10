@@ -35,6 +35,40 @@ under `output/harness_launches/review_ui/`, outside review reset targets so a
 reset racing with child startup cannot move the launcher's log. Old run logs
 remain available on disk; reset does not archive these new launch artifacts.
 
+## Registered document view
+
+Open `http://127.0.0.1:8765/documents` or follow the document-review link from the
+legacy view. The category and target selectors are populated from the registry.
+Run offline first, then inspect evidence and the current document. Run with AI
+only when useful; each selected agent writes a single-target proposal, not the
+tracked document. Targets without an agent are read-only but can collect evidence.
+The legacy view still handles deterministic module rebuilds and diagram reviews.
+
+Open a current document to edit it manually, or open an eligible agent proposal.
+Save the editor content, inspect its diff and run the independent audit. Fix
+blocking findings, provide a reason and explicitly attest before approving.
+Publication is a separate confirmed action; it checks the approved bytes, current
+sources and revision, applies only the selected Markdown change and records the
+result. It never commits. Edits invalidate approval; a stale browser revision or
+superseded proposal cannot publish. Historical reviews are available in the
+selected document's history; obsolete records are read-only. The review does not
+establish semantic correctness or guarantee the accuracy of citations.
+
+During execution inspect the current stage, elapsed time, last recorded activity
+and log. Cancel run requests cooperative cancellation of the locally owned run
+only. A quiet log is not proof of a stalled provider. After restarting the server,
+the latest manifest can be recovered for diagnostics, not as proof that a process
+is alive or as authority to cancel an orphan. To resume an eligible conversation,
+start another live run; the session checkpoint checks still apply. Review mutations
+are blocked while the shared workspace is busy.
+
+Document records live under `output/review_manager/document_records/`. The reset
+archives those records, `output/document_evidence/`, `output/document_proposals/`
+and the targeted audit/patch mirrors along with the legacy generated review state.
+It does not undo Git changes, clear every run manifest/log, or delete the provider
+session database. An interruption after publication but before recording its final
+status requires inspection of Git before retrying.
+
 ## Review a proposal
 
 1. Select `parser` (or another supported source-first module). The inbox reads
@@ -163,13 +197,14 @@ change; the original diagram is not removed. The Reset workspace dialog can opti
 ## Start over — Reset workspace
 
 Use **Reset workspace** in the header when no Harness run is active. Type
-`RESET` to confirm. The reset applies to all modules. It archives the generated
-state under `output/review_archives/<timestamp>-<id>/`, with a `reset.json`
-listing the moved directories. The review records, versions, feedback, run logs,
+`RESET` to confirm. The reset applies to all modules and registered documents. It
+archives the generated state under `output/review_archives/<timestamp>-<id>/`,
+with a `reset.json` listing the moved paths. The review records, versions, feedback,
 module inventories, requests/artifacts, diagram catalogs, document drafts/audits,
-source-first reports, documentation/architecture inventories, proposed patches
-(including other Harness patches in that folder), and local agent checkpoints
-are moved out of their active locations.
+source-first reports, documentation/architecture inventories, targeted document
+evidence and proposal records, proposed patches (including other Harness patches
+in that folder), and local agent checkpoints are moved out of their active locations.
+Run manifests, launcher logs and per-run Harness logs are not reset targets.
 Run offline or with AI to generate fresh evidence and proposals.
 
 By default, source files, Markdown, Mermaid and published author approval JSON

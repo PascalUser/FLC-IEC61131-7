@@ -251,6 +251,11 @@ def main(argv=None) -> int:
                                                "--input", "output/acceptance-requests.json"])
         stage("parser_offline", isolated + ["python3", "run_all_agents.py", "--source-first-docs", "--modules", "parser",
                                             "--only", ",".join(PARSER_STEPS), "--skip-opencode", "--skip-thesis", "--state-file", "output/acceptance-parser.json"])
+        stage("documents_offline", isolated + ["python3", "run_all_agents.py", "--documents",
+                                               "readme,thesis-09-harness,patch-protocol", "--skip-opencode",
+                                               "--state-file", "output/acceptance-documents.json"])
+        stage("document_lifecycle_verification", isolated + ["python3", "-m",
+                                                              "scripts.tests.system.verify_document_lifecycle"])
         stage("documentation_validation", isolated + ["python3", "scripts/validate_docs.py"])
         stage("repository_inventory", isolated + ["python3", "scripts/audit_repository_baseline.py"])
         stage("thesis_build", isolated + ["bash", "scripts/build_thesis.sh"])
