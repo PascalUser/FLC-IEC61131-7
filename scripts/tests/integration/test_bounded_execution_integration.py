@@ -30,7 +30,7 @@ class BoundedExecutionIntegrationTests(unittest.TestCase):
                 execute_step(spec, rec, logs_dir=root / 'logs', patches_dir=root / 'patches',
                              capture_logs=True, jsonl_output=True, agent_timeout=2)
             self.assertEqual(runner.call_args.kwargs['timeout'], 2)
-            self.assertEqual(rec.state, StepState.FAILED)
+            self.assertEqual(rec.state, StepState.TIMED_OUT)
             self.assertEqual(rec.returncode, TIMEOUT_EXIT_CODE)
             self.assertIn('process-timeout', rec.reason)
             validate.assert_not_called()

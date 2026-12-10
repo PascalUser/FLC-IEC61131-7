@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 from scripts.live_process_log import LiveProcessLog
 from scripts.opencode_sessions import extract_json_event_errors, parse_json_events
@@ -25,6 +25,7 @@ def repair_agent_turn(
     logs_dir: Path, capture_logs: bool,
     timeout: int = DEFAULT_AGENT_TIMEOUT,
     terminate_grace: int = DEFAULT_TERMINATE_GRACE,
+    on_activity: Optional[Callable[[], None]] = None,
 ) -> str:
     """Request one corrected answer in the same session; never accept old output.
 
@@ -51,7 +52,8 @@ def repair_agent_turn(
     cmd += ["--session", session_id, "--format", "json", prompt]
     print(f"[REPAIR] {step_id}: one additional turn in session {session_id}", flush=True)
     live = LiveProcessLog(step_id, jsonl=True,
-                          logs_dir=logs_dir if capture_logs else None, phase="repair")
+                          logs_dir=logs_dir if capture_logs else None, phase="repair",
+                          on_activity=on_activity)
     try:
         proc = run_bounded(cmd, cwd=str(root), capture_output=True,
                            timeout=timeout, terminate_grace=terminate_grace,

@@ -27,17 +27,17 @@ import shutil
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any
-from typing import Dict, List, Optional, Sequence, Set
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 
 from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_repair import repair_agent_turn
 from scripts.audit_module_documentation import audit_module
 from scripts.evidence_requests import normalize_request, register_requests
+from scripts.execution_state import atomic_write_json, new_run_id, run_manifest_path
 from scripts.live_process_log import LiveProcessLog
 from scripts.opencode_sessions import (
     CONTINUE_PROMPT, SessionStore, extract_json_event_errors, parse_json_events,
@@ -86,17 +86,21 @@ class StepState(str, Enum):
     RUNNING = "RUNNING"
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
+    TIMED_OUT = "TIMED_OUT"
+    CANCELLED = "CANCELLED"
+    INTERRUPTED = "INTERRUPTED"
     SKIPPED = "SKIPPED"
     REVIEW_REQUIRED = "REVIEW_REQUIRED"
 
 
+FAILURE_STATES = {StepState.FAILED, StepState.TIMED_OUT,
+                  StepState.CANCELLED, StepState.INTERRUPTED}
+TERMINAL_STATES = FAILURE_STATES | {StepState.SUCCEEDED, StepState.SKIPPED,
+                                    StepState.REVIEW_REQUIRED}
 ALLOWED_TRANSITIONS: Dict[StepState, Set[StepState]] = {
-    StepState.PENDING: {StepState.RUNNING, StepState.SKIPPED},
-    StepState.RUNNING: {StepState.SUCCEEDED, StepState.FAILED, StepState.SKIPPED, StepState.REVIEW_REQUIRED},
-    StepState.SUCCEEDED: set(),
-    StepState.FAILED: set(),
-    StepState.SKIPPED: set(),
-    StepState.REVIEW_REQUIRED: set(),
+    StepState.PENDING: {StepState.RUNNING, StepState.SKIPPED, StepState.INTERRUPTED, StepState.FAILED},
+    StepState.RUNNING: TERMINAL_STATES,
+    **{state: set() for state in TERMINAL_STATES},
 }
 
 
@@ -134,6 +138,27 @@ class StepRecord:
     resumed_session: bool = False
 
     document_audit_status: Optional[str] = None
+    live_log_file: Optional[str] = None
+    last_activity_at: Optional[str] = None
+    resumed_from_run_id: Optional[str] = None
+
+    # Runtime-only hooks: excluded from manifest serialization via leading underscore.
+    _checkpoint: Optional[Callable[[], None]] = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _last_activity_checkpoint: float = field(
+        default=float("-inf"), init=False, repr=False, compare=False
+    )
+
+    def set_checkpoint(self, fn: Optional[Callable[[], None]]) -> None:
+        self._checkpoint = fn
+
+    def note_activity(self) -> None:
+        self.last_activity_at = utc_now_iso()
+        now = time.monotonic()
+        if self._checkpoint is not None and now - self._last_activity_checkpoint >= 1:
+            self._checkpoint()
+            self._last_activity_checkpoint = now
 
     def transition_to(
             self,
@@ -151,8 +176,7 @@ class StepRecord:
         now = utc_now_iso()
         if new_state == StepState.RUNNING:
             self.started_at = now
-        elif new_state in {StepState.SUCCEEDED, StepState.FAILED, StepState.SKIPPED,
-                           StepState.REVIEW_REQUIRED}:
+        elif new_state in TERMINAL_STATES:
             if self.started_at is None:
                 self.started_at = now
             self.finished_at = now
@@ -163,6 +187,8 @@ class StepRecord:
             self.returncode = returncode
         if duration_sec is not None:
             self.duration_sec = round(duration_sec, 3)
+        if new_state == StepState.RUNNING and self._checkpoint is not None:
+            self._checkpoint()
 
 
 def utc_now_iso() -> str:
@@ -386,7 +412,7 @@ def functional_coverage(records: Sequence[StepRecord]) -> dict:
         states = {rec.step_id: rec.state.value for rec in matched}
         if not matched:
             status = "NOT_CONFIGURED"
-        elif any(rec.state == StepState.FAILED for rec in matched):
+        elif any(rec.state in FAILURE_STATES for rec in matched):
             status = "FAILED"
         elif any(rec.state == StepState.REVIEW_REQUIRED for rec in matched):
             status = "REVIEW_REQUIRED"
@@ -558,6 +584,10 @@ def load_previous_succeeded(state_file: Path) -> Dict[str, StepRecord]:
                 evidence_request_ids=list(item.get("evidence_request_ids") or []),
                 opencode_session_id=item.get("opencode_session_id"),
                 resumed_session=bool(item.get("resumed_session", False)),
+                document_audit_status=item.get("document_audit_status"),
+                live_log_file=item.get("live_log_file"),
+                last_activity_at=item.get("last_activity_at"),
+                resumed_from_run_id=item.get("resumed_from_run_id") or payload.get("run_id"),
             )
             recovered[rec.step_id] = rec
     return recovered
@@ -569,16 +599,28 @@ def persist_manifest(
         started_at: str,
         opencode_available: bool,
         records: Sequence[StepRecord],
+        *, run_status: Optional[str] = None,
 ) -> None:
-    state_file.parent.mkdir(parents=True, exist_ok=True)
     counts = {s.value: 0 for s in StepState}
     for rec in records:
         counts[rec.state.value] += 1
+    now = utc_now_iso()
+    current = next((rec.step_id for rec in records if rec.state == StepState.RUNNING), None)
+    status = run_status or "RUNNING"
+    activity = [rec.last_activity_at for rec in records
+                if rec.last_activity_at and not rec.resumed_from_run_id]
+    archive = run_manifest_path(state_file, run_id)
 
     manifest = {
+        "schema_version": 2,
         "run_id": run_id,
+        "run_status": status,
+        "current_step": current,
         "started_at": started_at,
-        "updated_at": utc_now_iso(),
+        "updated_at": now,
+        "finished_at": now if status != "RUNNING" else None,
+        "last_activity_at": max(activity, default=None),
+        "archive_file": str(archive.relative_to(ROOT) if archive.is_relative_to(ROOT) else archive),
         "repo_root": str(ROOT),
         "opencode_available": opencode_available,
         "summary": counts,
@@ -588,13 +630,16 @@ def persist_manifest(
                                rec.proposed_patch_file for rec in records),
         "steps": [
             {
-                **asdict(rec),
+                **{f.name: getattr(rec, f.name) for f in fields(rec) if not f.name.startswith("_")},
                 "state": rec.state.value,
             }
             for rec in records
         ],
     }
-    state_file.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    # Each file is atomic; the archive remains authoritative for that run if
+    # the process stops between the two replacements.
+    atomic_write_json(archive, manifest)
+    atomic_write_json(state_file, manifest)
 
 
 def run_source_first_audit(spec: StepSpec, rec: StepRecord,
@@ -718,13 +763,16 @@ def execute_step(
     print(f"\n{'=' * 68}")
     print(f"[{StepState.RUNNING.value}] {spec.step_id}: {spec.description}")
     print(f"  $ {' '.join(command)}", flush=True)
+    if capture_logs:
+        rec.live_log_file = str((logs_dir / f"{spec.step_id}.live.log").relative_to(ROOT))
     rec.transition_to(StepState.RUNNING)
 
     t0 = time.monotonic()
     timeout_failure = None
     capture = capture_logs or spec.kind == "opencode"
     live = LiveProcessLog(spec.step_id, jsonl=use_jsonl,
-                          logs_dir=logs_dir if capture_logs else None) if capture else None
+                          logs_dir=logs_dir if capture_logs else None,
+                          on_activity=rec.note_activity) if capture else None
     try:
         proc = run_bounded(
             command,
@@ -806,9 +854,9 @@ def execute_step(
         rec.log_file = str(log_path.relative_to(ROOT))
 
     if timeout_failure is not None:
-        rec.transition_to(StepState.FAILED, reason=timeout_failure,
+        rec.transition_to(StepState.TIMED_OUT, reason=timeout_failure,
                           returncode=TIMEOUT_EXIT_CODE, duration_sec=elapsed)
-        print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
+        print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
         return
 
     if spec.kind == "opencode" and proc.returncode == 0:
@@ -826,14 +874,15 @@ def execute_step(
                         rec.opencode_session_id, model_override, str(exc),
                         logs_dir=logs_dir, capture_logs=capture_logs,
                         timeout=agent_timeout, terminate_grace=terminate_grace,
+                        on_activity=rec.note_activity,
                     )
                     agent_result = validate_agent_output(repaired, ROOT)
                 except ProcessTimedOut as repair_error:
-                    rec.transition_to(StepState.FAILED,
+                    rec.transition_to(StepState.TIMED_OUT,
                                       reason=f"repair-{repair_error}",
                                       returncode=TIMEOUT_EXIT_CODE,
                                       duration_sec=time.monotonic() - t0)
-                    print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
+                    print(f"[{rec.state.value}] {spec.step_id}: {rec.reason}")
                     return
                 except (ValueError, OSError) as repair_error:
                     exc = repair_error
@@ -846,7 +895,6 @@ def execute_step(
                 print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
                 return
         elapsed = time.monotonic() - t0
-        assert agent_result is not None
         rec.agent_outcome = agent_result["outcome"]
         rec.inspected_sources = agent_result["inspected_sources"]
         rec.evidence = agent_result["evidence"]
@@ -1065,7 +1113,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     resumed_map = load_previous_succeeded(state_file) if args.resume else {}
 
     opencode_available = shutil.which("opencode") is not None
-    run_id = datetime.now(timezone.utc).strftime("run-%Y%m%dT%H%M%SZ")
+    run_id = new_run_id()
+    run_logs_dir = DEFAULT_LOGS_DIR / run_id
     run_started_at = utc_now_iso()
 
     records: List[StepRecord] = []
@@ -1154,28 +1203,55 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
             continue
 
-        execute_step(
-            spec,
-            rec,
-            logs_dir=DEFAULT_LOGS_DIR,
-            patches_dir=DEFAULT_PATCHES_DIR,
-            capture_logs=not args.no_capture_logs,
-            agent_timeout=args.agent_timeout,
-            step_timeout=args.step_timeout,
-            terminate_grace=args.terminate_grace,
-            session_store=(SessionStore(args.agent_session_dir if args.agent_session_dir.is_absolute()
-                                        else ROOT / args.agent_session_dir)
-                           if args.resume_agent_sessions else None),
-            model_override=args.opencode_model,
-            repair_invalid_result=args.repair_invalid_agent_result,
-            jsonl_output=args.source_first_docs,
-            agent_record=(next((item for item in records if item.step_id ==
-                                "docs_update_" + spec.step_id.removeprefix("docs_audit_")), None)
-                          if spec.kind == "audit" else None),
-        )
+        def checkpoint():
+            persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
+
+        rec.set_checkpoint(checkpoint)
+        step_started = time.monotonic()
+        try:
+            execute_step(
+                spec,
+                rec,
+                logs_dir=run_logs_dir,
+                patches_dir=DEFAULT_PATCHES_DIR,
+                capture_logs=not args.no_capture_logs,
+                agent_timeout=args.agent_timeout,
+                step_timeout=args.step_timeout,
+                terminate_grace=args.terminate_grace,
+                session_store=(SessionStore(args.agent_session_dir if args.agent_session_dir.is_absolute()
+                                            else ROOT / args.agent_session_dir)
+                               if args.resume_agent_sessions else None),
+                model_override=args.opencode_model,
+                repair_invalid_result=args.repair_invalid_agent_result,
+                jsonl_output=args.source_first_docs,
+                agent_record=(next((item for item in records if item.step_id ==
+                                    "docs_update_" + spec.step_id.removeprefix("docs_audit_")), None)
+                              if spec.kind == "audit" else None),
+            )
+        except (KeyboardInterrupt, Exception) as exc:
+            # The runner has already cleaned up its process group. Persist the
+            # failure before unwinding; a hard kill cannot execute this handler.
+            interrupted = isinstance(exc, KeyboardInterrupt)
+            failure = StepState.INTERRUPTED if interrupted else StepState.FAILED
+            if rec.state in {StepState.PENDING, StepState.RUNNING}:
+                rec.transition_to(failure,
+                                  reason="keyboard-interrupt" if interrupted else
+                                  f"execution-error:{type(exc).__name__}",
+                                  returncode=130 if interrupted else 1,
+                                  duration_sec=time.monotonic() - step_started)
+            for pending in records:
+                if pending.state == StepState.PENDING:
+                    pending.transition_to(StepState.SKIPPED, reason="run-aborted")
+            persist_manifest(state_file, run_id, run_started_at, opencode_available, records,
+                             run_status=str(failure.value))
+            if interrupted:
+                return 130
+            raise
+        finally:
+            rec.set_checkpoint(None)
         persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
 
-        if rec.state == StepState.FAILED and spec.blocking and not args.continue_on_error:
+        if rec.state in FAILURE_STATES and spec.blocking and not args.continue_on_error:
             aborted_by_step = spec.step_id
 
     print(f"\n{'=' * 68}")
@@ -1196,7 +1272,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
            for r in records):
         print("REVIEW REQUIRED: proposed patches have not been applied or committed")
 
-    any_failed = any(r.state == StepState.FAILED for r in records)
+    any_failed = any(r.state in FAILURE_STATES for r in records)
     # Skips caused by missing OpenCode are not user-requested skips.
     unexpected_skip = any(
         r.state == StepState.SKIPPED
@@ -1206,6 +1282,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         for r in records
     )
+    status = "FAILED" if any_failed or unexpected_skip else "SUCCEEDED"
+    if any(r.state == StepState.TIMED_OUT for r in records):
+        status = "TIMED_OUT"
+    persist_manifest(state_file, run_id, run_started_at, opencode_available, records,
+                     run_status=status)
     return 1 if any_failed or unexpected_skip else 0
 
 

@@ -26,11 +26,12 @@ class LiveProcessLog:
     """
 
     def __init__(self, step_id: str, *, jsonl: bool, logs_dir: Path | None,
-                 phase: str = 'initial', clock=time.monotonic):
+                 phase: str = 'initial', clock=time.monotonic, on_activity=None):
         self.step_id = step_id
         self.jsonl = jsonl
         self.phase = phase
         self.clock = clock
+        self.on_activity = on_activity
         self.counts = {'stdout': 0, 'stderr': 0}
         self.events: Counter[str] = Counter()
         self.pending = bytearray()
@@ -96,6 +97,8 @@ class LiveProcessLog:
         if not data:
             return
         self.counts[stream] += len(data)
+        if self.on_activity is not None:
+            self.on_activity()
         if self.jsonl and stream == 'stdout':
             self._jsonl(data)
         self._emit()
