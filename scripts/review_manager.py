@@ -21,12 +21,14 @@ if TYPE_CHECKING or not __package__:
     from extract_module_evidence import build_module_evidence
     from rebuild_module_documentation import _unified_patch, HEADING
     from diagram_evidence import SUBJECTS
+    from document_targets import REVIEW_MODULES, module_document_path
 else:
     _diagram_rev = importlib.import_module(f"{__package__}.diagram_reviews")
     _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
     _extract_ev = importlib.import_module(f"{__package__}.extract_module_evidence")
     _rebuild = importlib.import_module(f"{__package__}.rebuild_module_documentation")
     _diagram_ev = importlib.import_module(f"{__package__}.diagram_evidence")
+    _targets = importlib.import_module(f"{__package__}.document_targets")
 
     digest = _diagram_rev.digest
     review_path = _diagram_rev.review_path
@@ -40,8 +42,10 @@ else:
     _unified_patch = getattr(_rebuild, "_unified_patch")
     HEADING = _rebuild.HEADING
     SUBJECTS = _diagram_ev.SUBJECTS
+    REVIEW_MODULES = _targets.REVIEW_MODULES
+    module_document_path = _targets.module_document_path
 
-MODULES = ('parser', 'lexer', 'ast', 'generator', 'repository')
+MODULES = REVIEW_MODULES
 STORE = 'output/review_manager'
 MAX = 16_000_000
 MAX_CONTENT = 1_000_000
@@ -153,7 +157,7 @@ def load(root, key):
             subject = row['subject']
             if subject not in SUBJECTS or row.get('patch') != f'output/proposed_patches/diagram_{module}_{subject}.patch':
                 raise ValueError('Invalid stored diagram proposal')
-    elif path != f'doc/modules/{module}.md':
+    elif path != module_document_path(module):
         raise ValueError('Invalid stored document target')
     expected_patch = {'agent': f'output/proposed_patches/docs_update_{module}.patch',
                       'rebuild': f'output/proposed_patches/docs_rebuild_{module}.patch'}.get(kind)
@@ -185,9 +189,7 @@ def fingerprint(root, spec, source):
 
 
 def specs(root, module):
-    if module not in MODULES:
-        raise ValueError('Unsupported module')
-    path = f'doc/modules/{module}.md'
+    path = module_document_path(module)
     rows = []
     for kind, name, title in [('rebuild', f'docs_rebuild_{module}', 'Deterministic rebuild'),
                               ('agent', f'docs_update_{module}', 'OpenCode proposal')]:

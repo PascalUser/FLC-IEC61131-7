@@ -34,8 +34,9 @@ class HarnessEndToEndTests(unittest.TestCase):
             "doc/modules", "doc/thesis", "scripts", "src/main/java/compiler/parser"
         ):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
-        # Exercise the real auditor from patch 0031 in the disposable workspace.
-        for name in ('audit_documentation_evidence.py', 'documentation_style.py'):
+        # Exercise the real auditor and its registry in the disposable workspace.
+        for name in ('audit_documentation_evidence.py', 'documentation_style.py',
+                     'document_targets.py'):
             shutil.copyfile(ROOT / 'scripts' / name, self.root / 'scripts' / name)
         # OpenCode v2 resolves agent templates from the project configuration.
         # The disposable repository must include that same configuration.
