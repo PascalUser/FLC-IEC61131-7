@@ -36,9 +36,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_repair import repair_agent_turn
 from scripts.document_evidence import (
-    report_path, require_current_evidence, resolve_targets, step_token, validate_target_patch,
+    report_path, require_current_evidence, resolve_targets, step_token,
 )
 from scripts.document_targets import DocumentTarget, get_document_target
+from scripts.document_target_audit import audit_target_proposal, write_target_audit
 from scripts.audit_module_documentation import audit_module
 from scripts.evidence_requests import normalize_request, register_requests
 from scripts.execution_state import atomic_write_json, new_run_id, run_manifest_path
@@ -1037,7 +1038,15 @@ def execute_step(
                     if target.path.as_posix() not in inspected or not inspected.issubset(allowed):
                         raise ValueError("Inspected sources must include the target and stay within its evidence scope")
                 if agent_result["outcome"] == "PATCH_PROPOSED":
-                    validate_target_patch(ROOT, target, agent_result["patch"])
+                    report = audit_target_proposal(ROOT, target, agent_result["patch"],
+                                                   expected_evidence=target_evidence)
+                    check_cancel(cancel_requested)
+                    write_target_audit(ROOT, target, report)
+                    rec.document_audit_status = report["status"]
+                    if report["status"] == "BLOCKED":
+                        rec.transition_to(StepState.FAILED, reason="document-proposal-audit-blocked",
+                                          returncode=1, duration_sec=time.monotonic() - t0)
+                        return
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 rec.transition_to(StepState.FAILED, reason=f"document-scope-invalid: {exc}",
                                   returncode=1, duration_sec=time.monotonic() - t0)

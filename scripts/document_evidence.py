@@ -154,13 +154,16 @@ def require_current_evidence(root: Path, target: DocumentTarget) -> dict:
     return current
 
 
-def validate_target_patch(root: Path, target: DocumentTarget, patch: str) -> None:
+def materialize_target_patch(root: Path, target: DocumentTarget, patch: str) -> str:
     """Reject cross-target patches, renames, deletions and nonregular candidates.
 
-    This is only a scope guard; independent content audit and publication are
-    separate responsibilities. Apply exclusively in an isolated temporary repo.
+    Return the exact UTF-8 candidate for independent auditing. Apply exclusively
+    in an isolated temporary repo; never modify the source document.
     """
+    if target != get_document_target(target.target_id):
+        raise ValueError('Unregistered document target')
     original = _safe_path(root, target.path)
+    _read(original)
     data = patch.encode('utf-8')
     if len(data) > MAX_FILE_BYTES:
         raise ValueError('Document proposal exceeds size limit')
@@ -170,6 +173,8 @@ def validate_target_patch(root: Path, target: DocumentTarget, patch: str) -> Non
         rows = _git(directory, 'apply', '--numstat', '-z', '-', data=data).split(b'\0')
         if len(rows) != 2 or rows[-1] != b'' or rows[0].split(b'\t', 2)[-1] != target.path.as_posix().encode():
             raise ValueError('Document proposal must affect exactly ' + target.path.as_posix())
+        if rows[0].split(b'\t', 2)[:2].count(b'-'):
+            raise ValueError('Binary document proposals are not supported')
         candidate = directory / target.path
         candidate.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(original, candidate)
@@ -182,6 +187,12 @@ def validate_target_patch(root: Path, target: DocumentTarget, patch: str) -> Non
         content = _read(candidate).decode('utf-8')
         if '\0' in content:
             raise ValueError('Document proposal contains NUL bytes')
+        return content
+
+
+def validate_target_patch(root: Path, target: DocumentTarget, patch: str) -> None:
+    """Compatibility scope guard; callers need not inspect the candidate."""
+    materialize_target_patch(root, target, patch)
 
 
 def main(argv=None) -> int:
