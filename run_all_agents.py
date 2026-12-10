@@ -39,6 +39,7 @@ from scripts.audit_module_documentation import audit_module
 from scripts.evidence_requests import normalize_request, register_requests
 from scripts.execution_state import atomic_write_json, new_run_id, run_manifest_path
 from scripts.live_process_log import LiveProcessLog
+from scripts.workspace_lock import WorkspaceBusyError, WorkspaceLockError, workspace_lock
 from scripts.opencode_sessions import (
     CONTINUE_PROMPT, SessionStore, extract_json_event_errors, parse_json_events,
     repository_digest,
@@ -1109,6 +1110,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"ERROR: Unknown step ID in --from-step: {args.from_step}", file=sys.stderr)
         return 2
 
+    # Acquire before reading previous state or touching any shared artifacts.
+    # The lock belongs to this process in the actual execution environment,
+    # not to a Docker CLI wrapper or an in-memory review server.
+    try:
+        with workspace_lock(ROOT):
+            return _execute_pipeline(args, specs, only_ids)
+    except WorkspaceBusyError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 75
+    except WorkspaceLockError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
+                      only_ids: Optional[Set[str]]) -> int:
     state_file = args.state_file if args.state_file.is_absolute() else (ROOT / args.state_file)
     resumed_map = load_previous_succeeded(state_file) if args.resume else {}
 

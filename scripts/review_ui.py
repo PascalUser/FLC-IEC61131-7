@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import threading
 import time
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -20,6 +21,7 @@ if TYPE_CHECKING or not __package__:
     from document_proposal_audit import safe_file
     from diagram_reviews import digest
     from rebuild_module_documentation import _unified_patch
+    from workspace_lock import WorkspaceBusyError, workspace_busy, workspace_lock
 else:
     manager = importlib.import_module(f"{__package__}.review_manager")
     _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
@@ -29,6 +31,10 @@ else:
     safe_file = _proposal_audit.safe_file
     digest = _diagram_rev.digest
     _unified_patch = getattr(_rebuild, "_unified_patch")
+    _workspace_lock = importlib.import_module(f"{__package__}.workspace_lock")
+    WorkspaceBusyError = _workspace_lock.WorkspaceBusyError
+    workspace_busy = _workspace_lock.workspace_busy
+    workspace_lock = _workspace_lock.workspace_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_name('review_ui.html')
@@ -78,8 +84,14 @@ class ReviewServer(ThreadingHTTPServer):
             raise ValueError('Invalid run scope')
         if self.running():
             raise ValueError('Harness already running')
+        # Preflight for a clear HTTP conflict. The child still acquires the
+        # authoritative lock; another process may win after this check.
+        if workspace_busy(self.root):
+            raise WorkspaceBusyError('Harness workspace is busy')
         stamp = f'{int(time.time())}-{secrets.token_hex(4)}'
-        base = f'output/review_manager/runs/{stamp}'
+        # Keep launcher artifacts out of reset targets: a reset may win the
+        # lock before the Docker child starts, but cannot move its open log.
+        base = f'output/harness_launches/review_ui/{stamp}'
         log = safe_file(self.root, base + '.log')
         log.parent.mkdir(parents=True, exist_ok=True)
         # Offline runs must not accidentally include an agent step.
@@ -104,13 +116,15 @@ class ReviewServer(ThreadingHTTPServer):
         return self.run_state()
 
     def run_state(self):
+        local_running = self.running()
+        external_busy = not local_running and workspace_busy(self.root)
         if self.run_info is None:
-            return {'running': False, 'log_tail': ''}
+            return {'running': local_running, 'workspace_busy': external_busy, 'log_tail': ''}
         file = safe_file(self.root, self.run_info['log'])
         with file.open('rb') as stream:
             stream.seek(max(0, file.stat().st_size - 24_000))
             tail = stream.read().decode(errors='replace')
-        return {**self.run_info, 'running': self.running(),
+        return {**self.run_info, 'running': local_running, 'workspace_busy': external_busy,
                 'returncode': self.process.poll(), 'log_tail': tail}
 
     def render(self, key):
@@ -204,7 +218,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('Expected an object')
             action = urlsplit(self.path).path.removeprefix('/api/')
             root = self.server.root
-            with self.server.lock:
+            # Hold the workspace lock for the entire mutation, not only a
+            # liveness check. Run launch is special: the child owns its lock.
+            guard = nullcontext() if action == 'run' else workspace_lock(root)
+            with self.server.lock, guard:
                 if self.server.running():
                     raise ValueError('Wait for the running Harness before reviewing or publishing')
                 if action == 'run':
@@ -243,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
                 target = {**target, 'review_diff': _unified_patch(Path(target['path']), target['original'], target['content'])}
                 value = {**value, 'row': target} if 'row' in value else target
             return self.respond(value)
+        except WorkspaceBusyError as exc:
+            return self.respond({'error': str(exc)}, 409)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             return self.respond({'error': str(exc)}, 400)
 
@@ -254,7 +273,7 @@ def main():
     args = parser.parse_args()
     server = ReviewServer(ROOT, args.port, args.model)
     print(f'Harness Review: http://127.0.0.1:{server.server_port}', flush=True)
-    print('Local host only. Do not run another Harness concurrently. Ctrl+C stops the interface.', flush=True)
+    print('Local host only. Shared workspace locking is active. Ctrl+C stops the interface.', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

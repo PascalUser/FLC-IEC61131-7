@@ -18,11 +18,22 @@ python3 -m scripts.review_ui
 
 Open `http://127.0.0.1:8765/`. The optional `--port` changes the loopback port.
 Use `--model provider/model` only with an available model; otherwise the configured default is used. The interface is intended
-for one local author, not remote or multi-user deployment. Do not run another
-Harness or review server against the same tree while a run or publication is
-in progress. Ctrl+C stops the interface; check any running Harness log before
-restarting. Runs initiated through the UI use the existing Docker service and
-separate manifest/log paths under `output/review_manager/runs/`.
+for one local author, not remote or multi-user deployment. The Harness CLI and
+review mutations share a nonblocking POSIX file lock at `output/.harness.lock`.
+The host and the Linux docs container must see the same output filesystem.
+A competing CLI run exits with code 75; competing review operations return
+HTTP 409. Read-only views remain available but may show transitional data.
+The child orchestrator acquires its own lock on launch; a competing run can
+win between the UI preflight and child startup, in which case the child exits
+without executing steps. Do not remove or replace the lock file or output
+folder while any operation is active. A stale empty lock file is harmless:
+the kernel releases the lock when its owner closes or exits. Manual scripts,
+source edits and direct calls to review backend functions are not covered.
+Ctrl+C stops the interface; check any running Harness log before restarting.
+UI launches use the existing Docker service and independent manifest/log paths
+under `output/harness_launches/review_ui/`, outside review reset targets so a
+reset racing with child startup cannot move the launcher's log. Old run logs
+remain available on disk; reset does not archive these new launch artifacts.
 
 ## Review a proposal
 

@@ -78,6 +78,7 @@
     /**
      * @typedef {object} RunState
      * @property {boolean} running
+     * @property {boolean} [workspace_busy]
      * @property {number|null} [returncode]
      * @property {string} [log_tail]
      */
@@ -125,6 +126,6 @@
     byId('reset').onclick=()=>{if(!confirmDirty())return;byId('resetConfirm').value='';byId('resetPublished').checked=false;byId('resetDialog').showModal()};
     byId('resetCancel').onclick=()=>byId('resetDialog').close();
     byId('resetApply').onclick=()=>perform(async()=>{if(byId('resetConfirm').value!=='RESET')throw Error('Type RESET to confirm.');/** @type {ResetResponse} */ const result=await request('reset',{confirmation:'RESET',include_published:byId('resetPublished').checked});byId('resetDialog').close();row=null;dirty=false;preview=null;running=false;byId('search').value='';setFilter('proposals');show();await refresh();await poll();msg('Workspace reset. Archived at '+result.archive+'. Published files were preserved. Run offline or with AI to start again.')});
-    async function poll(){try{/** @type {RunState} */ const state=await request('run');const was=running;running=state.running;byId('runState').textContent=running?'Running…':state.returncode==null?'No run in this session':'Finished · exit code '+state.returncode;byId('runLog').textContent=state.log_tail||'';if(was&&!running){await refresh();msg('Run finished. Review the statuses and reports; a blocked proposal is an audit outcome.')}disable()}catch(e){msg(e.message,true)}}
+    async function poll(){try{/** @type {RunState} */ const state=await request('run');const was=running;running=state.running||!!state.workspace_busy;byId('runState').textContent=state.running?'Running…':state.workspace_busy?'Workspace busy · another operation':state.returncode==null?'No run in this session':'Finished · exit code '+state.returncode;byId('runLog').textContent=state.log_tail||'';if(was&&!running){await refresh();msg('Workspace available. Review the statuses and reports; a blocked proposal is an audit outcome.')}disable()}catch(e){msg(e.message,true)}}
     window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault()}});perform(refresh);setInterval(poll,3000);
 </script></body></html>
