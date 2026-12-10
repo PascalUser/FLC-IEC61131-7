@@ -39,7 +39,10 @@ from scripts.document_evidence import (
     report_path, require_current_evidence, resolve_targets, step_token,
 )
 from scripts.document_targets import DocumentTarget, get_document_target
-from scripts.document_target_audit import audit_target_proposal, write_target_audit
+from scripts.document_target_audit import audit_target_proposal, proposal_path, write_target_audit
+from scripts.document_proposals import (
+    begin_proposal_attempt, record_path as proposal_record_path, store_document_proposal,
+)
 from scripts.audit_module_documentation import audit_module
 from scripts.evidence_requests import normalize_request, register_requests
 from scripts.execution_state import atomic_write_json, new_run_id, run_manifest_path
@@ -151,6 +154,8 @@ class StepRecord:
     last_activity_at: Optional[str] = None
     resumed_from_run_id: Optional[str] = None
     document_target_id: Optional[str] = None
+    document_proposal_id: Optional[str] = None
+    document_proposal_file: Optional[str] = None
 
     # Runtime-only hooks: excluded from manifest serialization via leading underscore.
     _checkpoint: Optional[Callable[[], None]] = field(
@@ -597,6 +602,8 @@ def validate_agent_output(output_text: str, repo_root: Path) -> dict:
         if not set(normalized["source_files"]).issubset(inspected):
             raise ValueError("Evidence request sources must be inspected_sources")
     validated["evidence_requests"] = requests
+    if validated["outcome"] == "PATCH_PROPOSED":
+        validated["metadata"] = {key: report["metadata"][key] for key in PATCH_METADATA_FIELDS}
     return validated
 
 
@@ -786,6 +793,7 @@ def execute_step(
         step_timeout: int = DEFAULT_STEP_TIMEOUT,
         terminate_grace: int = DEFAULT_TERMINATE_GRACE,
         cancel_requested: Optional[Callable[[], bool]] = None,
+        run_id: Optional[str] = None,
 ) -> None:
     check_cancel(cancel_requested)
     if spec.kind == "audit":
@@ -795,10 +803,13 @@ def execute_step(
     snapshot = None
     target = get_document_target(spec.document_target_id) if spec.document_target_id else None
     target_evidence = None
+    target_audit = None
+    proposal_run_id = (run_id or new_run_id()) if target is not None and spec.kind == "opencode" else None
     use_jsonl = spec.kind == "opencode" and (session_store is not None or jsonl_output or target is not None)
     if spec.kind == "opencode":
         if target is not None:
             try:
+                begin_proposal_attempt(ROOT, target, proposal_run_id)
                 target_evidence = require_current_evidence(ROOT, target)
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 rec.transition_to(StepState.FAILED, reason=f"document-evidence-invalid: {exc}", returncode=1)
@@ -1043,6 +1054,7 @@ def execute_step(
                     check_cancel(cancel_requested)
                     write_target_audit(ROOT, target, report)
                     rec.document_audit_status = report["status"]
+                    target_audit = report
                     if report["status"] == "BLOCKED":
                         rec.transition_to(StepState.FAILED, reason="document-proposal-audit-blocked",
                                           returncode=1, duration_sec=time.monotonic() - t0)
@@ -1074,10 +1086,25 @@ def execute_step(
             rec.evidence_request_ids = [item["id"] for item in registered]
             print(f"  -> Registered {len(registered)} source-bound evidence requests")
         if rec.agent_outcome == "PATCH_PROPOSED":
-            patches_dir.mkdir(parents=True, exist_ok=True)
-            patch_path = patches_dir / f"{spec.step_id}.patch"
-            patch_path.write_text(agent_result["patch"], encoding="utf-8")
-            rec.proposed_patch_file = str(patch_path.relative_to(ROOT))
+            if target is not None:
+                try:
+                    check_cancel(cancel_requested)
+                    bundle = store_document_proposal(ROOT, target, proposal_run_id,
+                                                     agent_result, target_evidence, target_audit,
+                                                     cancel_requested=cancel_requested)
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    rec.agent_outcome = None
+                    rec.transition_to(StepState.FAILED, reason=f"document-proposal-storage-invalid: {exc}",
+                                      returncode=1, duration_sec=time.monotonic() - t0)
+                    return
+                rec.document_proposal_id = bundle["proposal_id"]
+                rec.document_proposal_file = proposal_record_path(target).as_posix()
+                rec.proposed_patch_file = proposal_path(target).as_posix()
+            else:
+                patches_dir.mkdir(parents=True, exist_ok=True)
+                patch_path = patches_dir / f"{spec.step_id}.patch"
+                patch_path.write_text(agent_result["patch"], encoding="utf-8")
+                rec.proposed_patch_file = str(patch_path.relative_to(ROOT))
             print(f"  -> Validated proposed patch: {rec.proposed_patch_file}")
 
     if proc.returncode == 0 and spec.kind == "source_first":
@@ -1338,6 +1365,31 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
 
     persist_manifest(state_file, run_id, run_started_at, opencode_available, records)
 
+    # Revoke selected live attempts before earlier evidence stages can fail or
+    # cancellation can skip the agent. Offline and dry runs do not revoke.
+    if not args.dry_run and not args.skip_opencode:
+        reached = args.from_step is None
+        for spec, rec in zip(specs, records):
+            reached = reached or spec.step_id == args.from_step
+            if not reached or spec.kind != "opencode" or not spec.document_target_id:
+                continue
+            if only_ids is not None and spec.step_id not in only_ids:
+                continue
+            target = get_document_target(spec.document_target_id)
+            if args.skip_thesis and target.category == "thesis":
+                continue
+            try:
+                begin_proposal_attempt(ROOT, target, run_id)
+            except (OSError, ValueError) as exc:
+                rec.transition_to(StepState.FAILED, reason=f"document-proposal-invalidation-invalid: {exc}",
+                                  returncode=1)
+                for pending in records:
+                    if pending.state == StepState.PENDING:
+                        pending.transition_to(StepState.SKIPPED, reason="run-aborted")
+                persist_manifest(state_file, run_id, run_started_at, opencode_available, records,
+                                 run_status="FAILED")
+                return 1
+
     reached_from_step = args.from_step is None
     aborted_by_step: Optional[str] = None
 
@@ -1432,6 +1484,7 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
                 model_override=args.opencode_model,
                 repair_invalid_result=args.repair_invalid_agent_result,
                 jsonl_output=args.source_first_docs,
+                **({"run_id": run_id} if spec.document_target_id else {}),
                 agent_record=(next((item for item in records if item.step_id ==
                                     "docs_update_" + spec.step_id.removeprefix("docs_audit_")), None)
                               if spec.kind == "audit" else None),

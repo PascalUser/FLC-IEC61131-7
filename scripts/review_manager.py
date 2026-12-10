@@ -684,6 +684,7 @@ RESET_PATHS = (
     STORE, 'output/evidence/modules', 'output/requests', 'output/diagram_catalogs',
     'output/document_drafts', 'output/document_audits', 'output/source_first_harness',
     'output/proposed_patches', 'output/agent_sessions',
+    'output/document_evidence', 'output/document_proposals',
     'output/documentation_evidence.json', 'output/architecture_inventory.json',
 )
 
