@@ -95,6 +95,10 @@ class DocumentReviewUIIntegrationTests(unittest.TestCase):
             status, state = self.request('/api/document-run', {'target': 'readme', 'live': False})
             self.assertEqual(status, 200)
             command = popen.call_args.args[0]
+            self.assertEqual(command[:8], ['docker', 'compose', 'exec', '-T',
+                                           '--interactive=false', '-u', 'devuser', 'docs'])
+            self.assertEqual(popen.call_args.kwargs['stdin'], subprocess.DEVNULL)
+            self.assertNotIn('--interactive=false', review_ui.DOCKER)
             self.assertIn('--documents', command)
             self.assertEqual(command[command.index('--documents') + 1], 'readme')
             self.assertIn('--skip-opencode', command)

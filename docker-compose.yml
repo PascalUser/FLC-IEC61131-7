@@ -1,5 +1,7 @@
 services:
   docs:
+    # Reap orphaned browser and agent processes in this long-lived container.
+    init: true
     build:
       context: .
       args:

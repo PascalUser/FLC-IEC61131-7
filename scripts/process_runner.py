@@ -215,7 +215,9 @@ def run_bounded(command: Sequence[str], *, cwd: str, capture_output: bool,
     """Run one command in its own POSIX process group; preserve separate streams.
 
     The timeout applies to this invocation, not to the entire harness run.
-    No shell is used. In uncaptured mode the child inherits stdout/stderr and
+    No shell is used. Stdin is disconnected in both modes: bounded commands
+    are non-interactive and must not wait on the launching terminal or pipe.
+    In uncaptured mode the child inherits stdout/stderr and
     the observer is not invoked. Captured output is observed as bytes before
     exit, but the result always contains separately decoded text streams.
     An optional prompt-returning tick observer receives the remaining time
@@ -228,7 +230,8 @@ def run_bounded(command: Sequence[str], *, cwd: str, capture_output: bool,
         raise RuntimeError('bounded execution requires a POSIX environment (use docs container)')
     check_cancel(cancel_requested)
     pipe = subprocess.PIPE if capture_output else None
-    proc = subprocess.Popen(command, cwd=cwd, stdout=pipe, stderr=pipe,
+    proc = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
+                            stdout=pipe, stderr=pipe,
                             start_new_session=True)
     try:
         if capture_output:

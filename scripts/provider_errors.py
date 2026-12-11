@@ -30,7 +30,9 @@ def classify_provider_failure(stderr: str) -> str | None:
         return "provider-authentication"
     if re.search(r"http\s+403\b|permission.denied|access.denied|forbidden", msg):
         return "provider-access-denied"
-    if re.search(r"model.{0,100}(?:not found|not available|unsupported|does not exist)|unsupported model", msg):
+    if re.search(r"\bmodel\b[^\n]{0,100}\b(?:has been|was|is)\s+(?:deprecated|retired|discontinued)\b", msg):
+        return "provider-model-deprecated"
+    if re.search(r"model.{0,100}(?:not found|not available|unavailable|unsupported|does not exist)|unsupported model", msg):
         return "provider-model-unavailable"
     if re.search(r"http\s+404\b", msg):
         return "provider-resource-not-found"

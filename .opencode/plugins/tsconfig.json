@@ -8,5 +8,5 @@
     "strict": true,
     "noEmit": true
   },
-  "include": ["**/*.ts", "**/*.d.ts", "**/*.mjs"]
+  "include": ["**/*.ts", "../types/**/*.d.ts", "**/*.mjs"]
 }

@@ -52,7 +52,11 @@ from scripts.document_evidence import step_token  # noqa: E402
 
 PAGE = Path(__file__).with_name('review_ui.html')
 DOCUMENT_PAGE = Path(__file__).with_name('review_documents.html')
-DOCKER = ['docker', 'compose', 'exec', '-T', '-u', 'devuser', 'docs']
+DOCKER_EXEC = ['docker', 'compose', 'exec', '-T']
+DOCKER_DOCS = ['-u', 'devuser', 'docs']
+# Rendering intentionally reads Mermaid source from stdin. Harness runs do not.
+DOCKER = DOCKER_EXEC + DOCKER_DOCS
+DOCKER_HEADLESS = DOCKER_EXEC + ['--interactive=false'] + DOCKER_DOCS
 # Run inside the existing docs container, using its installed Mermaid and Chromium.
 # Use a PNG, never serve an untrusted SVG/HTML to the review browser.
 RENDER = r'''
@@ -112,8 +116,8 @@ class ReviewServer(ThreadingHTTPServer):
         log = safe_file(self.root, base + '.log')
         log.parent.mkdir(parents=True, exist_ok=True)
         if target is not None:
-            cmd = DOCKER + ['python3', '-u', 'run_all_agents.py', '--documents',
-                            target.target_id, '--state-file', base + '.json']
+            cmd = DOCKER_HEADLESS + ['python3', '-u', 'run_all_agents.py', '--documents',
+                                     target.target_id, '--state-file', base + '.json']
             session_scope = 'document_' + step_token(target)
         else:
             # Offline runs must not accidentally include an agent step.
@@ -121,9 +125,9 @@ class ReviewServer(ThreadingHTTPServer):
             if live:
                 steps.append(f'docs_update_{module}')
             steps.append(f'docs_audit_{module}')
-            cmd = DOCKER + ['python3', '-u', 'run_all_agents.py', '--source-first-docs',
-                            '--modules', module, '--only', ','.join(steps), '--skip-thesis',
-                            '--state-file', base + '.json']
+            cmd = DOCKER_HEADLESS + ['python3', '-u', 'run_all_agents.py', '--source-first-docs',
+                                     '--modules', module, '--only', ','.join(steps), '--skip-thesis',
+                                     '--state-file', base + '.json']
             session_scope = module
         if live:
             cmd += ['--resume-agent-sessions', '--agent-session-dir',
@@ -133,7 +137,8 @@ class ReviewServer(ThreadingHTTPServer):
         else:
             cmd += ['--skip-opencode']
         with log.open('xb') as stream:
-            self.process = subprocess.Popen(cmd, cwd=self.root, stdout=stream, stderr=subprocess.STDOUT)
+            self.process = subprocess.Popen(cmd, cwd=self.root, stdin=subprocess.DEVNULL,
+                                            stdout=stream, stderr=subprocess.STDOUT)
         self.run_info = {'module': module, 'live': live, 'log': base + '.log',
                          'manifest': base + '.json', 'command': cmd}
         if target is not None:
