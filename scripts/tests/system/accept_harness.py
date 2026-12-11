@@ -235,6 +235,9 @@ def main(argv=None) -> int:
         require(stage("compose_config", docker + ["config", "--quiet"], 60), "Invalid Compose configuration")
         require(stage("container_smoke", prefix + ["docs", "bash", "scripts/tests/system/smoke_docs_container.sh"], 180),
                 "Container smoke failed")
+        require(stage("workspace_evidence_parity", ["python3", "-m",
+                                                     "scripts.tests.system.verify_workspace_evidence"], 180),
+                "Host and container document evidence differ")
         # Confirm the mounted snapshot is the one created on the host, not a stale image copy.
         marker = workspace / "output/acceptance-marker"
         marker.write_text(report["snapshot_fingerprint"], encoding="ascii")

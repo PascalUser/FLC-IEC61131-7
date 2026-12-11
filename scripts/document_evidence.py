@@ -146,11 +146,60 @@ def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
     return report
 
 
+def describe_evidence_difference(previous: dict, current: dict) -> str:
+    """Explain a mismatch without exposing file contents or trusting it for approval."""
+    def inventory(report):
+        rows = report['sources']
+        if not isinstance(rows, list):
+            raise ValueError('Invalid source inventory')
+        result = {}
+        for row in rows:
+            source_path, digest = row['path'], row['sha256']
+            if (not isinstance(source_path, str) or source_path in result
+                    or (digest is not None and not isinstance(digest, str))):
+                raise ValueError('Invalid source inventory')
+            result[source_path] = digest
+        return result
+
+    try:
+        old, new = inventory(previous), inventory(current)
+        changes = []
+        if previous['base_sha256'] != current['base_sha256']:
+            changes.append('target content changed')
+        if previous['findings'] != current['findings']:
+            changes.append('structural findings changed')
+        for path in sorted(old.keys() | new.keys()):
+            if path not in old:
+                kind = 'source added'
+            elif path not in new:
+                kind = 'source removed'
+            elif old[path] == new[path]:
+                continue
+            elif new[path] is None:
+                kind = 'source now missing'
+            elif old[path] is None:
+                kind = 'source now present'
+            else:
+                kind = 'source modified'
+            # Escape control characters and bound untrusted stored path text.
+            changes.append(f'{kind}: {json.dumps(path[:160], ensure_ascii=True)}')
+        if not changes:
+            return 'report metadata or source snapshot differs'
+        return '; '.join(changes[:8]) + (
+            f'; {len(changes) - 8} more differences' if len(changes) > 8 else '')
+    except (KeyError, TypeError, ValueError):
+        return 'invalid evidence report structure'
+
+
 def require_current_evidence(root: Path, target: DocumentTarget) -> dict:
     path = _safe_path(root, report_path(target))
     current = build_document_evidence(root, target)
-    if not path.is_file() or json.loads(_read(path)) != current:
-        raise ValueError(f'Missing or stale document evidence: {target.target_id}')
+    reason = f'Missing or stale document evidence: {target.target_id}'
+    if not path.is_file():
+        raise ValueError(reason + ' (report missing)')
+    previous = json.loads(_read(path))
+    if previous != current:
+        raise ValueError(reason + ' (' + describe_evidence_difference(previous, current) + ')')
     return current
 
 

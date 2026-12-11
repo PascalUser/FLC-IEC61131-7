@@ -172,7 +172,10 @@ def load_current_proposal(root: Path, target: DocumentTarget) -> dict:
     if stored.get('status') != 'REVIEW_REQUIRED':
         raise ValueError('No active document proposal')
     try:
-        evidence = require_current_evidence(root, target)
+        try:
+            evidence = require_current_evidence(root, target)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f'Stored proposal unavailable: {exc}') from exc
         patch = stored['patch']
         audit = audit_target_proposal(root, target, patch, expected_evidence=evidence)
         result = {**stored['agent_claims'], 'patch': patch}

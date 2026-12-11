@@ -25,6 +25,7 @@ services:
       - ./pom.xml:/workspace/pom.xml:ro
       # Read-only build inputs for environment configuration tests; never mount .env.
       - ./Dockerfile:/workspace/Dockerfile:ro
+      - ./entrypoint.sh:/workspace/entrypoint.sh:ro
       - ./docker-compose.yml:/workspace/docker-compose.yml:ro
       - ./.dockerignore:/workspace/.dockerignore:ro
       - ./.gitignore:/workspace/.gitignore:ro
