@@ -54,6 +54,8 @@ class ProcessCancelled(Exception):
 
 
 CancelCheck = Callable[[], bool]
+# Remaining seconds in the current invocation (monotonic deadline).
+TickObserver = Callable[[float], None]
 
 
 def check_cancel(cancel_requested: CancelCheck | None) -> None:
@@ -62,8 +64,9 @@ def check_cancel(cancel_requested: CancelCheck | None) -> None:
 
 
 def _wait(proc: subprocess.Popen, deadline: float, timeout: float,
-          cancel_requested: CancelCheck | None) -> None:
-    if cancel_requested is None:
+          cancel_requested: CancelCheck | None,
+          on_tick: TickObserver | None = None) -> None:
+    if cancel_requested is None and on_tick is None:
         proc.wait(timeout=max(0.0, deadline - time.monotonic()))
         return
     while True:
@@ -71,6 +74,11 @@ def _wait(proc: subprocess.Popen, deadline: float, timeout: float,
         if proc.poll() is not None:
             check_cancel(cancel_requested)
             return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(proc.args, timeout)
+        if on_tick is not None:
+            on_tick(remaining)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise subprocess.TimeoutExpired(proc.args, timeout)
@@ -121,7 +129,8 @@ OutputObserver = Callable[[str, bytes], None]
 
 def _capture(proc: subprocess.Popen, timeout: float, grace: float,
              on_output: OutputObserver | None,
-             cancel_requested: CancelCheck | None) -> subprocess.CompletedProcess:
+             cancel_requested: CancelCheck | None,
+             on_tick: TickObserver | None) -> subprocess.CompletedProcess:
     """Drain both POSIX pipes incrementally while retaining the final text.
 
     Observers receive bytes from one pipe at a time; chunk boundaries are not
@@ -130,13 +139,20 @@ def _capture(proc: subprocess.Popen, timeout: float, grace: float,
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
     with selectors.DefaultSelector() as selector:
         def drain(deadline: float, observer: OutputObserver | None,
-                  cancel: CancelCheck | None = None) -> None:
+                  cancel: CancelCheck | None = None,
+                  tick: TickObserver | None = None) -> None:
             while selector.get_map():
                 check_cancel(cancel)
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise subprocess.TimeoutExpired(proc.args, timeout)
-                wait = min(remaining, CANCEL_POLL_SECONDS) if cancel is not None else remaining
+                if tick is not None:
+                    tick(remaining)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(proc.args, timeout)
+                wait = (min(remaining, CANCEL_POLL_SECONDS)
+                        if cancel is not None or tick is not None else remaining)
                 for key, _ in selector.select(wait):
                     chunk = os.read(key.fd, 65536)
                     if not chunk:
@@ -145,7 +161,7 @@ def _capture(proc: subprocess.Popen, timeout: float, grace: float,
                     buffers[key.data].extend(chunk)
                     if observer is not None:
                         observer(key.data, chunk)
-            _wait(proc, deadline, timeout, cancel)
+            _wait(proc, deadline, timeout, cancel, tick)
 
         def stop() -> None:
             # On failure or timeout, do not invoke an observer during cleanup.
@@ -174,7 +190,7 @@ def _capture(proc: subprocess.Popen, timeout: float, grace: float,
         try:
             selector.register(proc.stdout, selectors.EVENT_READ, 'stdout')
             selector.register(proc.stderr, selectors.EVENT_READ, 'stderr')
-            drain(time.monotonic() + timeout, on_output, cancel_requested)
+            drain(time.monotonic() + timeout, on_output, cancel_requested, on_tick)
             check_cancel(cancel_requested)
         except subprocess.TimeoutExpired:
             stop()
@@ -194,13 +210,17 @@ def _capture(proc: subprocess.Popen, timeout: float, grace: float,
 def run_bounded(command: Sequence[str], *, cwd: str, capture_output: bool,
                 timeout: float, terminate_grace: float,
                 on_output: OutputObserver | None = None,
-                cancel_requested: CancelCheck | None = None) -> subprocess.CompletedProcess:
+                cancel_requested: CancelCheck | None = None,
+                on_tick: TickObserver | None = None) -> subprocess.CompletedProcess:
     """Run one command in its own POSIX process group; preserve separate streams.
 
     The timeout applies to this invocation, not to the entire harness run.
     No shell is used. In uncaptured mode the child inherits stdout/stderr and
     the observer is not invoked. Captured output is observed as bytes before
     exit, but the result always contains separately decoded text streams.
+    An optional prompt-returning tick observer receives the remaining time
+    while supervising the invocation, even with no output or after pipe EOF.
+    It is never invoked during termination cleanup and cannot extend the deadline.
     """
     if any(not math.isfinite(x) or x <= 0 for x in (timeout, terminate_grace)):
         raise ValueError('timeout and terminate_grace must be finite and positive')
@@ -212,9 +232,9 @@ def run_bounded(command: Sequence[str], *, cwd: str, capture_output: bool,
                             start_new_session=True)
     try:
         if capture_output:
-            return _capture(proc, timeout, terminate_grace, on_output, cancel_requested)
+            return _capture(proc, timeout, terminate_grace, on_output, cancel_requested, on_tick)
         try:
-            _wait(proc, time.monotonic() + timeout, timeout, cancel_requested)
+            _wait(proc, time.monotonic() + timeout, timeout, cancel_requested, on_tick)
             stdout, stderr = None, None
         except subprocess.TimeoutExpired as exc:
             stdout, stderr = _terminate(proc, terminate_grace, (exc.output, exc.stderr))

@@ -152,6 +152,7 @@ class StepRecord:
     document_audit_status: Optional[str] = None
     live_log_file: Optional[str] = None
     last_activity_at: Optional[str] = None
+    heartbeat: Optional[dict] = None
     resumed_from_run_id: Optional[str] = None
     document_target_id: Optional[str] = None
     document_proposal_id: Optional[str] = None
@@ -174,6 +175,12 @@ class StepRecord:
         if self._checkpoint is not None and now - self._last_activity_checkpoint >= 1:
             self._checkpoint()
             self._last_activity_checkpoint = now
+
+    def note_heartbeat(self, metrics: dict) -> None:
+        # Do not touch last_activity_at: this is the supervisor, not the agent.
+        self.heartbeat = {**metrics, "at": utc_now_iso()}
+        if self._checkpoint is not None:
+            self._checkpoint()
 
     def transition_to(
             self,
@@ -641,6 +648,7 @@ def load_previous_succeeded(state_file: Path) -> Dict[str, StepRecord]:
                 document_audit_status=item.get("document_audit_status"),
                 live_log_file=item.get("live_log_file"),
                 last_activity_at=item.get("last_activity_at"),
+                heartbeat=item.get("heartbeat"),
                 resumed_from_run_id=item.get("resumed_from_run_id") or payload.get("run_id"),
             )
             recovered[rec.step_id] = rec
@@ -879,6 +887,9 @@ def execute_step(
             terminate_grace=terminate_grace,
             on_output=observe_output if capture else None,
             cancel_requested=cancel_requested,
+            on_tick=(lambda remaining: live.heartbeat(
+                remaining, agent_timeout if spec.kind == "opencode" else step_timeout,
+                rec.note_heartbeat)) if live is not None else None,
         )
     except (ProcessTimedOut, ProcessCancelled) as exc:
         process_failure = exc
@@ -996,6 +1007,7 @@ def execute_step(
                         logs_dir=logs_dir, capture_logs=capture_logs,
                         timeout=agent_timeout, terminate_grace=terminate_grace,
                         on_activity=rec.note_activity,
+                        on_heartbeat=rec.note_heartbeat,
                         cancel_requested=cancel_requested,
                     )
                     check_cancel(cancel_requested)

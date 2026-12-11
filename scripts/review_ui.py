@@ -200,7 +200,12 @@ class ReviewServer(ThreadingHTTPServer):
         state = json.loads(file.read_text(encoding='utf-8'))
         if not isinstance(state, dict):
             raise ValueError('Invalid run manifest')
+        current = next((row for row in state.get('steps', [])
+                        if isinstance(row, dict) and row.get('step_id') == state.get('current_step')
+                        and row.get('state') == 'RUNNING'), {})
         return {**result, 'manifest_status': state.get('run_status'),
+                'step_heartbeat': current.get('heartbeat'),
+                'step_last_activity_at': current.get('last_activity_at'),
                 **{key: state.get(key) for key in ('current_step', 'started_at',
                                                     'finished_at', 'updated_at', 'last_activity_at')}}
 

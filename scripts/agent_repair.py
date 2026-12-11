@@ -29,6 +29,7 @@ def repair_agent_turn(
     timeout: int = DEFAULT_AGENT_TIMEOUT,
     terminate_grace: int = DEFAULT_TERMINATE_GRACE,
     on_activity: Optional[Callable[[], None]] = None,
+    on_heartbeat: Optional[Callable[[dict], None]] = None,
     cancel_requested: Optional[Callable[[], bool]] = None,
 ) -> str:
     """Request one corrected answer in the same session; never accept old output.
@@ -63,6 +64,8 @@ def repair_agent_turn(
         proc = run_bounded(cmd, cwd=str(root), capture_output=True,
                            timeout=timeout, terminate_grace=terminate_grace,
                            on_output=live.observe,
+                           **({"on_tick": lambda remaining: live.heartbeat(remaining, timeout, on_heartbeat)}
+                              if on_heartbeat is not None else {}),
                            **({"cancel_requested": cancel_requested} if cancel_requested is not None else {}))
     except (ProcessTimedOut, ProcessCancelled) as exc:
         # Retain assistant text and diagnostic events, never raw tool output.
