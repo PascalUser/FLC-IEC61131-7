@@ -211,7 +211,8 @@ def main(argv=None) -> int:
         row = {"name": name, "log": log.name}
         try:
             with log.open("xb") as stream:
-                completed = subprocess.run(command, cwd=root, stdout=stream, stderr=subprocess.STDOUT,
+                completed = subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL,
+                                           stdout=stream, stderr=subprocess.STDOUT,
                                            timeout=timeout, check=False)
             row.update(returncode=completed.returncode, status="PASSED" if completed.returncode == 0 else "FAILED")
         except (OSError, subprocess.TimeoutExpired) as stage_exc:
@@ -228,7 +229,7 @@ def main(argv=None) -> int:
         report["snapshot_fingerprint"] = hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest()
         write_requests(workspace)
         docker = ["docker", "compose"]
-        prefix = docker + ["exec", "-T", "-u", "devuser"]
+        prefix = docker + ["exec", "-T", "--interactive=false", "-u", "devuser"]
         isolated = prefix + ["-w", "/workspace/" + workspace.relative_to(root).as_posix(), "docs",
                              "env", "-u", "GOOGLE_GENERATIVE_AI_API_KEY", "-u", "OPENROUTER_API_KEY"]
         require(stage("compose_config", docker + ["config", "--quiet"], 60), "Invalid Compose configuration")
@@ -242,6 +243,8 @@ def main(argv=None) -> int:
                                                     report["snapshot_fingerprint"]], 60), "Snapshot not visible in the docs service")
         stage("unit_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/unit", "-p", "test_*_unit.py", "-q"])
         stage("integration_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/integration", "-p", "test_*_integration.py", "-q"])
+        stage("runtime_lifecycle_verification", isolated + ["python3", "-m",
+                                                             "scripts.tests.system.verify_runtime_lifecycle"], 60)
         if args.maven:
             stage("maven_verify", isolated + ["mvn", "verify"], 1800)
         stage("statistics", isolated + ["python3", "scripts/generate_general_statistics.py"])

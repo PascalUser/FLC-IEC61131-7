@@ -28,7 +28,9 @@ Git metadata mount remain unchanged.
 ## Dependency policy
 
 `requirements.txt` declares the direct Python dependencies used by the image.
-The Dockerfile pins direct Python and global npm dependencies. Update the pins
+The Dockerfile pins direct Python and global npm dependencies, and selects
+an explicit OpenCode CLI release (2.5.0 by default). The build checks the
+installed CLI version. Update the pins
 with validation rather than installing arbitrary latest versions. The Mermaid browser installer uses the Puppeteer CLI
 resolved from the installed Mermaid CLI, not an independently fetched latest
 Puppeteer. Keep the stable browser executable path.
@@ -44,12 +46,12 @@ Direct pins alone do not establish that every dependency is necessary. The host 
 
 From the host, use `docker compose config --quiet`, then
 `docker compose build docs` and `docker compose up -d --force-recreate docs`.
-Run `docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_container.sh`
+Run `docker compose exec -T --interactive=false -u devuser docs bash scripts/tests/system/smoke_docs_container.sh`
 and both regression suites:
 
 ```sh
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
+docker compose exec -T --interactive=false -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
+docker compose exec -T --interactive=false -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
 ```
 
 The smoke script is located in `scripts/tests/system/`. Do not remove the
@@ -74,7 +76,7 @@ not changed. Compare host and container hashes if the CLI appears stale.
 ```sh
 docker compose up -d --force-recreate docs
 sha256sum run_all_agents.py
-docker compose exec -T -u devuser docs sha256sum /workspace/run_all_agents.py
+docker compose exec -T --interactive=false -u devuser docs sha256sum /workspace/run_all_agents.py
 ```
 
 For directory-mounted Python/HTML changes, restart the host Review Manager to
@@ -84,3 +86,76 @@ do not print the resolved Compose configuration or credentials in test logs.
 The host and container must share the same writable output directory and POSIX
 file-lock semantics. Offline acceptance uses an isolated Git snapshot in output;
 it does not need a provider key or the existing session history.
+
+## Headless runtime acceptance
+
+All bounded Harness subprocesses receive EOF on stdin. Review Manager launches
+also disable Docker stdin forwarding; Mermaid previews intentionally keep
+stdin because they receive diagram source through that channel. The docs
+service uses container init to reap orphaned descendants. This is not a
+guarantee that every provider process terminates or that a request progresses.
+
+The offline acceptance runner includes `runtime_lifecycle_verification`, a
+local synthetic JSONL subprocess test. It verifies a periodic heartbeat while
+there is no subprocess output, the separation of observed output from
+supervision, and preservation of the captured result. The integration suite
+additionally checks EOF with an open parent stdin pipe, timeout, cancellation,
+manifest persistence, and the Review Manager launch contract. None of these
+checks invokes OpenCode inference.
+
+For manual live acceptance, stop concurrent runs and verify the rebuilt image:
+
+```sh
+docker compose exec -T --interactive=false -u devuser docs opencode --version
+docker compose exec -T --interactive=false -u devuser docs ps -p 1 -o pid,comm,args
+docker compose exec -T --interactive=false -u devuser -w /tmp docs \
+  timeout -k 5s 30s opencode models
+```
+
+Select a currently available model explicitly. The default configured model
+is `opencode/flint-v1.1-free` as of the observed provider replacement; the
+catalog is not proof of available quota or successful inference. Execute a
+minimal request outside and inside the project (these are live provider calls):
+
+```sh
+MODEL=opencode/flint-v1.1-free
+docker compose exec -T --interactive=false -u devuser -w /tmp docs \
+  timeout -k 5s 60s opencode run --model "$MODEL" --format json \
+  "Respond only with OK. Do not use tools."
+docker compose exec -T --interactive=false -u devuser -w /workspace docs \
+  timeout -k 5s 60s opencode run --model "$MODEL" --format json \
+  "Respond only with OK. Do not use tools."
+```
+
+Require a successful exit, an assistant text event with the expected response,
+and a normal `step_finish` event. A timeout is a failure, not a successful
+empty response. Use the project-local test to detect configuration or plugin
+issues; it is not a guarantee that every plugin hook works. Standalone mode
+is not required by the Harness; do not switch execution mode or model silently.
+
+From the host, start `python3 -m scripts.review_ui --model "$MODEL"`, open
+`http://127.0.0.1:8765/documents`, select README and choose **Run with AI**.
+Verify these separate acceptance conditions:
+
+- The selected document evidence completes and the intended agent launches.
+- While a captured invocation is supervised, its heartbeat reports elapsed,
+  remaining timeout, idle duration, byte counts and event categories. A
+  heartbeat is not output activity; `last_activity_at` changes only on bytes.
+  The step heartbeat is stored separately in the manifest. A fast invocation
+  may finish before a second five-second pulse.
+- The execution reaches a terminal state and retains its diagnostic log.
+  A successful process exit alone does not satisfy the agent result contract.
+  A valid `NO_CHANGES` result needs no proposal; a valid patch remains subject
+  to independent audit and explicit review. Never publish just to pass a test.
+- In a separate run, request cancellation from the UI while it is running.
+  Verify a terminal `CANCELLED` manifest and released workspace lock; an
+  already completed run is not a cancellation test. Confirm a subsequent run
+  can start. Recovered manifests are diagnostics, not liveness guarantees.
+- Record the run ID, model, CLI version, result/manifest status and the outcome
+  of each check in local acceptance notes. Do not copy raw provider payloads,
+  credentials or session databases into the PR.
+
+Run `python3 scripts/tests/system/accept_harness.py` from the host for the
+full isolated offline gate. Its `PASSED_OFFLINE` result does not certify
+live inference or browser interaction. Keep live acceptance manual and
+separate from the provider-independent CI checks.
