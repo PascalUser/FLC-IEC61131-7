@@ -554,6 +554,14 @@ class ReviewManagerTests(unittest.TestCase):
         assert_http_error(400, '/api/reset', {'confirmation': 'wrong'})
         with patch.object(server, 'running', return_value=True):
             assert_http_error(400, '/api/reset', {'confirmation': 'RESET'})
+        from scripts.workspace_lock import workspace_lock
+        with workspace_lock(self.root):
+            self.assertTrue(json.loads(call('/api/run'))['workspace_busy'])
+            assert_http_error(409, '/api/run', {'module': 'parser', 'live': False})
+            assert_http_error(409, '/api/reset', {'confirmation': 'RESET'})
+            assert_http_error(409, '/api/publish', {'id': key, 'confirm': True})
+            self.assertEqual(self.doc.read_text(), '# Parser\nReviewed.\n')
+        self.assertFalse(json.loads(call('/api/run'))['workspace_busy'])
         file = self.put('doc/diagrams/existing.mmd', 'flowchart LR\nA --> B\n')
         row = self.open('diagram')
         row = self.rendered(rm.edit(self.root, row['id'], row['content'], 'Architecture', None))

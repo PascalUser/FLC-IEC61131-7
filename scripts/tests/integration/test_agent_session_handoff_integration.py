@@ -105,7 +105,7 @@ class AgentSessionHandoffTests(unittest.TestCase):
             validated = {"outcome": "NO_CHANGES", "reason": "verified",
                          "inspected_sources": ["README.md"], "evidence": [], "patch": None}
             with patch("run_all_agents.ROOT", root), \
-                 patch("run_all_agents.subprocess.run", side_effect=fake_run), \
+                 patch("run_all_agents.run_bounded", side_effect=fake_run), \
                  patch("run_all_agents.validate_agent_output", return_value=validated) as check, \
                  contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
                 def run(model):

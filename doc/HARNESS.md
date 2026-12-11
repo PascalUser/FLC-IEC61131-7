@@ -96,6 +96,77 @@ Open `http://127.0.0.1:8765/`. Select Parser, run offline, inspect the evidence 
 
 Diagram attestations retain the exact original source snapshot. For the two explicitly profiled Parser diagrams, schema 2 additionally binds approval to a versioned evidence scope and the exact Mermaid bytes. Java lexical tokens exclude whitespace and comments; literals and token boundaries are retained. Unsupported lexical inputs and grammar/lexer specifications use raw hashes. The Composite profile covers Parser initializations; the overview covers Parser, Lexer, AST and Repository. Unknown or edited diagrams retain strict global-snapshot approval. Execution snapshots, requests and pending review freshness are unchanged. This is conservative evidence equivalence, not automatic semantic approval.
 
+## Registered document pipelines
+
+The explicit registry in `scripts/document_targets.py` defines 35 Markdown targets,
+including README, Harness guides, module documents and thesis chapters. The
+`--documents` selector is independent of `--modules` and cannot be combined with
+`--source-first-docs`. It does not run the legacy module reconstruction or thesis build.
+
+```sh
+docker compose exec -T -u devuser docs python3 run_all_agents.py \
+  --documents readme,harness,thesis-09-harness,patch-protocol --list-steps
+docker compose exec -T -u devuser docs python3 run_all_agents.py \
+  --documents readme,harness,thesis-09-harness,patch-protocol --skip-opencode \
+  --state-file output/documents_offline.json
+```
+
+Each target receives an evidence stage. Targets with a configured agent also
+have an update stage, skipped offline. Protocols, thesis cover and bibliography
+are evidence-only; the document review UI treats them as read-only. The evidence
+profile selects tracked text inputs and hashes their current working-tree bytes;
+it is not semantic dependency analysis. A live run proposes a patch for exactly
+one registered Markdown file per agent turn. It must cite the target and sources
+within its evidence scope. Targeted evidence requests are not supported yet.
+
+| Generated path                                    | Meaning                                           |
+|---------------------------------------------------|---------------------------------------------------|
+| `output/document_evidence/`                       | Target/base/source hashes and structural findings |
+| `output/document_audits/targets/`                 | Independent audit of isolated candidate bytes     |
+| `output/proposed_patches/document_update_*.patch` | Compatibility copy of a proposed diff             |
+| `output/document_proposals/`                      | Authoritative current proposal record per target  |
+
+A new selected live attempt invalidates the previous proposal before running the
+agent; offline and dry-run do not. Failed, blocked, canceled-before-activation
+and `NO_CHANGES` attempts do not activate a proposal. A flat patch alone is not
+proof of eligibility. Review validates the record, mirrors, current evidence and
+candidate; source changes invalidate earlier approvals. Atomic writes are per
+file, not a multi-file transaction. The author must still review factual claims.
+
+Open `http://127.0.0.1:8765/documents` for the document-oriented Review Manager;
+the original module/diagram view remains at `/`. See [Review Manager](HARNESS_REVIEW.md).
+
+## Execution lifecycle
+
+Each run has a unique ID, an atomic selected manifest and a per-run archive
+under `harness_runs/<run-id>/manifest.json` next to the selected state file.
+Logs under `output/harness_logs/<run-id>/` include incremental activity summaries
+and final captured diagnostics. The workspace lock excludes competing Harness
+runs and review mutations, not manual source edits or arbitrary scripts.
+
+The default timeout is 1800 seconds per agent turn and 600 seconds per external
+non-agent step, with 10 seconds of termination grace. Override these using
+`--agent-timeout`, `--step-timeout` and `--terminate-grace` (positive seconds).
+The POSIX runner terminates the process group on timeout or cancellation and
+retains partial diagnostics; an incomplete agent response is never accepted as
+its result. These limits do not bound an entire run or all in-process operations.
+Silence in a live log does not establish that the provider is hung.
+
+To request cancellation from the CLI, use the exact RUNNING manifest and run ID
+(the example shell variables must refer to the current run):
+
+```sh
+docker compose exec -T -u devuser docs python3 -m scripts.run_cancellation \
+  --state-file "$STATE_FILE" --run-id "$RUN_ID"
+```
+
+Cancellation is cooperative and does not roll back published or already stored
+artifacts. `TIMED_OUT`, `CANCELLED` and `INTERRUPTED` are distinct failure states.
+A hard kill can leave a RUNNING manifest; a persisted manifest is not proof of
+liveness. Inspect the lock, run logs and terminal state before starting another
+run. Do not remove the lock file. The session continuation guide describes the
+separate recovery mechanism for OpenCode conversations.
+
 ## Other pipeline controls
 
 `run_all_agents.py --list-steps` lists the actual selected pipeline. The full pipeline includes statistics, diagram generation, documentation inventory, module proposals, synthesis, Harness/README/thesis proposals, Javadoc inventory and proposals, validation and thesis build. Source-first mode is opt-in; the full default pipeline is not the same as the scoped review workflow and includes a candidate-generation step, never automatic diagram publication.
@@ -157,15 +228,18 @@ The DOCX build uses explicit front matter in `doc/thesis/00-portada.md` and rege
 
 ## Validation
 
+Follow the [test protocol](TEST_PROTOCOL.md) for suite boundaries and naming.
+
 ```sh
 docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_container.sh
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
 docker compose exec -u devuser docs python3 scripts/generate_general_statistics.py
 docker compose exec -u devuser docs python3 scripts/validate_docs.py
 python3 scripts/audit_repository_baseline.py
 ```
 
-The environment smoke and unit tests do not need provider calls. The documentation validator checks supported Markdown rules and all existing Mermaid, local Mermaid links and author attestations. Missing optional generator targets are not violations. Unreviewed or divergent but renderable diagrams are reported separately as `REVIEW_REQUIRED`; orphaned or stale attestations, broken links and render failures block validation. Generator matches are not author approvals. The optional `audit_diagrams.py --check-generated` comparison is diagnostic, not the publication gate. The repository inventory reports candidates, not proof of safe deletion. Review findings independently. Real provider runs and browser review are separate acceptance checks.
+The environment smoke, unit tests and integration tests do not need provider calls. The documentation validator checks supported Markdown rules and all existing Mermaid, local Mermaid links and author attestations. Missing optional generator targets are not violations. Unreviewed or divergent but renderable diagrams are reported separately as `REVIEW_REQUIRED`; orphaned or stale attestations, broken links and render failures block validation. Generator matches are not author approvals. The optional `audit_diagrams.py --check-generated` comparison is diagnostic, not the publication gate. The repository inventory reports candidates, not proof of safe deletion. Review findings independently. Real provider runs and browser review are separate acceptance checks.
 
 ## Offline acceptance
 
@@ -182,11 +256,16 @@ private Git baseline there, not in the original repository. Local credentials,
 existing output, handoff files, Git history and the original review/session state
 are not copied. Stop concurrent editing and Harness runs before acceptance.
 
-The runner checks Compose, the real container smoke, unit tests, statistics,
-synthesis, diagram candidates, source-first Parser requests and audit, document
-validation, repository inventory, thesis compilation and the local review
-backend. Supported requests must be fulfilled and unsupported ones must remain
-deferred. It verifies the current Parser Composite and package flowchart approvals,
+The runner checks Compose, the real container smoke, unit and integration tests, statistics,
+synthesis, diagram candidates, source-first Parser requests and audit, registered
+document offline pipelines, document validation, repository inventory, thesis
+compilation and the local review backend. Supported requests must be fulfilled
+and unsupported ones must remain deferred. The document stage checks README,
+thesis chapter 09 and the read-only patch protocol; a separate verification
+checks current evidence, terminal and archived manifests, explicit agent skips
+and the absence of proposals for those targets. Lifecycle integration tests use
+real local subprocesses with a substituted agent executable, not a provider.
+It verifies the current Parser Composite and package flowchart approvals,
 artifact hashes, embedded thesis figures and unchanged original and copied sources.
 Each stage has its own log; `report.json` records the result. A successful offline
 run is not author approval of documentation or proof of a live provider workflow.

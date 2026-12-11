@@ -45,14 +45,27 @@ instructions, though the model can be switched within the same session.
 - Resumption is aborted if the command/task, commit, or diff of tracked files
   changes. Untracked files are not included in this fingerprint: the agent must
   always re-verify the evidence.
-- If the OpenCode session is lost, delete only the stage checkpoint (for example,
-  `rm output/agent_sessions/docs_update_parser.json`) and run again. Do not use
-  `--continue`, as it could select a different task.
+- If the OpenCode session is lost, stop the active run, then remove only its
+  stage checkpoint (for example, `rm output/agent_sessions/docs_update_parser.json`)
+  and run again. Do not use `--continue`, as it could select a different task.
 - If OpenCode fails before emitting a session ID, the HARNESS does not fabricate one.
-- The `PAUSED` state **does not certify progress**. Only `HARNESS_RESULT_JSON`
-  from the current turn, validated by `validate_agent_output` and
-  `git apply --check`, allows a result to be approved. Patches are still not
+  With session recovery enabled, a complete JSONL start event can persist a
+  provisional checkpoint before exit. Ambiguous or conflicting session IDs are
+  rejected; a malformed or incomplete stream may prevent recovery. A hard kill
+  can prevent reconciliation of later events.
+- A `PAUSED` state or provisional checkpoint **does not certify progress**.
+  The current turn must finish and pass the result contract, Git applicability
+  check and the applicable independent audit before review. Partial output on
+  timeout or cancellation is diagnostic only. JSONL provider errors can fail an
+  otherwise zero-exit turn. Provider classification is heuristic; retry or model
+  changes are explicit choices, not automatic quota recovery. Patches are not
   applied automatically.
+
+For registered targets, use `--documents readme --resume-agent-sessions` with a
+separate state file if desired. The checkpoint step token is
+`document_update_readme`; it is distinct from `readme_update` in the legacy
+pipeline. Reusing a session is not reusing a proposal: a selected live attempt
+invalidates the prior target proposal record and must recheck evidence.
 
 ## Gemini Intervals per Model
 

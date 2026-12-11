@@ -6,10 +6,13 @@ import argparse
 import base64
 import importlib
 import json
+import re
 import secrets
 import subprocess
+import sys
 import threading
 import time
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -20,6 +23,8 @@ if TYPE_CHECKING or not __package__:
     from document_proposal_audit import safe_file
     from diagram_reviews import digest
     from rebuild_module_documentation import _unified_patch
+    from workspace_lock import WorkspaceBusyError, workspace_busy, workspace_lock
+    from run_cancellation import cancellation_requested, request_cancellation
 else:
     manager = importlib.import_module(f"{__package__}.review_manager")
     _proposal_audit = importlib.import_module(f"{__package__}.document_proposal_audit")
@@ -29,10 +34,29 @@ else:
     safe_file = _proposal_audit.safe_file
     digest = _diagram_rev.digest
     _unified_patch = getattr(_rebuild, "_unified_patch")
+    _workspace_lock = importlib.import_module(f"{__package__}.workspace_lock")
+    WorkspaceBusyError = _workspace_lock.WorkspaceBusyError
+    workspace_busy = _workspace_lock.workspace_busy
+    workspace_lock = _workspace_lock.workspace_lock
+    _cancellation = importlib.import_module(f"{__package__}.run_cancellation")
+    cancellation_requested = _cancellation.cancellation_requested
+    request_cancellation = _cancellation.request_cancellation
 
 ROOT = Path(__file__).resolve().parents[1]
+# The new backend uses package imports in both supported launch modes.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts import document_review  # noqa: E402
+from scripts.document_targets import get_document_target  # noqa: E402
+from scripts.document_evidence import step_token  # noqa: E402
+
 PAGE = Path(__file__).with_name('review_ui.html')
-DOCKER = ['docker', 'compose', 'exec', '-T', '-u', 'devuser', 'docs']
+DOCUMENT_PAGE = Path(__file__).with_name('review_documents.html')
+DOCKER_EXEC = ['docker', 'compose', 'exec', '-T']
+DOCKER_DOCS = ['-u', 'devuser', 'docs']
+# Rendering intentionally reads Mermaid source from stdin. Harness runs do not.
+DOCKER = DOCKER_EXEC + DOCKER_DOCS
+DOCKER_HEADLESS = DOCKER_EXEC + ['--interactive=false'] + DOCKER_DOCS
 # Run inside the existing docs container, using its installed Mermaid and Chromium.
 # Use a PNG, never serve an untrusted SVG/HTML to the review browser.
 RENDER = r'''
@@ -73,45 +97,122 @@ class ReviewServer(ThreadingHTTPServer):
     def running(self):
         return self.process is not None and self.process.poll() is None
 
-    def start_run(self, module, live):
-        if module not in manager.MODULES or type(live) is not bool:
+    def start_run(self, module, live, *, document=False):
+        if type(live) is not bool or (not document and module not in manager.MODULES):
             raise ValueError('Invalid run scope')
+        target = get_document_target(module) if document else None
+        if target is not None and live and target.agent is None:
+            raise ValueError('This document does not permit agent proposals')
         if self.running():
             raise ValueError('Harness already running')
+        # Preflight for a clear HTTP conflict. The child still acquires the
+        # authoritative lock; another process may win after this check.
+        if workspace_busy(self.root):
+            raise WorkspaceBusyError('Harness workspace is busy')
         stamp = f'{int(time.time())}-{secrets.token_hex(4)}'
-        base = f'output/review_manager/runs/{stamp}'
+        # Keep launcher artifacts out of reset targets: a reset may win the
+        # lock before the Docker child starts, but cannot move its open log.
+        base = f'output/harness_launches/review_ui/{stamp}'
         log = safe_file(self.root, base + '.log')
         log.parent.mkdir(parents=True, exist_ok=True)
-        # Offline runs must not accidentally include an agent step.
-        steps = [f'module_evidence_{module}', f'docs_source_first_{module}']
-        if live:
-            steps.append(f'docs_update_{module}')
-        steps.append(f'docs_audit_{module}')
-        cmd = DOCKER + ['python3', '-u', 'run_all_agents.py', '--source-first-docs',
-                        '--modules', module, '--only', ','.join(steps), '--skip-thesis',
-                        '--state-file', base + '.json']
+        if target is not None:
+            cmd = DOCKER_HEADLESS + ['python3', '-u', 'run_all_agents.py', '--documents',
+                                     target.target_id, '--state-file', base + '.json']
+            session_scope = 'document_' + step_token(target)
+        else:
+            # Offline runs must not accidentally include an agent step.
+            steps = [f'module_evidence_{module}', f'docs_source_first_{module}']
+            if live:
+                steps.append(f'docs_update_{module}')
+            steps.append(f'docs_audit_{module}')
+            cmd = DOCKER_HEADLESS + ['python3', '-u', 'run_all_agents.py', '--source-first-docs',
+                                     '--modules', module, '--only', ','.join(steps), '--skip-thesis',
+                                     '--state-file', base + '.json']
+            session_scope = module
         if live:
             cmd += ['--resume-agent-sessions', '--agent-session-dir',
-                    f'output/agent_sessions/review_ui_{module}']
+                    f'output/agent_sessions/review_ui_{session_scope}']
             if self.model:
                 cmd += ['--opencode-model', self.model]
         else:
             cmd += ['--skip-opencode']
         with log.open('xb') as stream:
-            self.process = subprocess.Popen(cmd, cwd=self.root, stdout=stream, stderr=subprocess.STDOUT)
+            self.process = subprocess.Popen(cmd, cwd=self.root, stdin=subprocess.DEVNULL,
+                                            stdout=stream, stderr=subprocess.STDOUT)
         self.run_info = {'module': module, 'live': live, 'log': base + '.log',
                          'manifest': base + '.json', 'command': cmd}
+        if target is not None:
+            self.run_info['target_id'] = target.target_id
         return self.run_state()
 
+    def active_manifest(self):
+        if not self.running() or self.run_info is None:
+            return None
+        file = safe_file(self.root, self.run_info['manifest'])
+        try:
+            state = json.loads(file.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return None  # Child has not acquired the lock/persisted its ID yet.
+        if isinstance(state, dict) and state.get('run_status') == 'RUNNING':
+            return state
+        return None
+
+    def cancel_run(self, run_id):
+        state = self.active_manifest()
+        if state is None or state.get('run_id') != run_id:
+            raise ValueError('No matching active run in this Review Manager session')
+        request_cancellation(self.root, safe_file(self.root, self.run_info['manifest']), run_id)
+        return {'run_id': run_id, 'cancel_requested': True}
+
     def run_state(self):
+        local_running = self.running()
+        external_busy = not local_running and workspace_busy(self.root)
         if self.run_info is None:
-            return {'running': False, 'log_tail': ''}
+            return {'running': local_running, 'workspace_busy': external_busy, 'log_tail': ''}
         file = safe_file(self.root, self.run_info['log'])
         with file.open('rb') as stream:
             stream.seek(max(0, file.stat().st_size - 24_000))
             tail = stream.read().decode(errors='replace')
-        return {**self.run_info, 'running': self.running(),
-                'returncode': self.process.poll(), 'log_tail': tail}
+        state = self.active_manifest()
+        run_id = state.get('run_id') if state is not None else None
+        return {**self.run_info, 'running': local_running, 'workspace_busy': external_busy,
+                'returncode': self.process.poll(), 'log_tail': tail, 'run_id': run_id,
+                'cancel_requested': cancellation_requested(self.root, run_id) if run_id else False}
+
+    def document_run_state(self):
+        result = self.run_state()
+        if self.run_info is not None:
+            file = safe_file(self.root, self.run_info['manifest'])
+        else:
+            # Recover diagnostic history only. A persisted RUNNING manifest is
+            # not proof of ownership/liveness, and cannot authorize cancellation.
+            directory = safe_file(self.root, 'output/harness_launches/review_ui')
+            files = [p for p in directory.glob('*.json') if
+                     re.fullmatch(r'[0-9]+-[a-f0-9]{8}\.json', p.name) and not p.is_symlink()]
+            if not files:
+                return result
+            file = max(files, key=lambda p: (p.stat().st_mtime_ns, p.name))
+            log = safe_file(self.root, file.with_suffix('.log').relative_to(self.root).as_posix())
+            result['recovered'] = True
+            if log.is_file():
+                with log.open('rb') as stream:
+                    stream.seek(max(0, log.stat().st_size - 24_000))
+                    result['log_tail'] = stream.read().decode(errors='replace')
+        if not file.is_file():
+            return result
+        if file.stat().st_size > 16_000_000:
+            raise ValueError('Oversized run manifest')
+        state = json.loads(file.read_text(encoding='utf-8'))
+        if not isinstance(state, dict):
+            raise ValueError('Invalid run manifest')
+        current = next((row for row in state.get('steps', [])
+                        if isinstance(row, dict) and row.get('step_id') == state.get('current_step')
+                        and row.get('state') == 'RUNNING'), {})
+        return {**result, 'manifest_status': state.get('run_status'),
+                'step_heartbeat': current.get('heartbeat'),
+                'step_last_activity_at': current.get('last_activity_at'),
+                **{key: state.get(key) for key in ('current_step', 'started_at',
+                                                    'finished_at', 'updated_at', 'last_activity_at')}}
 
     def render(self, key):
         row = manager.load(self.root, key)
@@ -162,6 +263,18 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if parsed.path == '/':
                 return self.respond(PAGE.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', self.server.token), html=True)
+            if parsed.path == '/documents':
+                return self.respond(DOCUMENT_PAGE.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', self.server.token), html=True)
+            if parsed.path == '/api/document-targets':
+                return self.respond(document_review.targets())
+            if parsed.path == '/api/document-run-state':
+                with self.server.lock:
+                    return self.respond(self.server.document_run_state())
+            if parsed.path == '/api/document':
+                params = parse_qs(parsed.query)
+                with self.server.lock, workspace_lock(self.server.root):
+                    return self.respond(document_review.overview(
+                        self.server.root, params.get('target', [''])[0], params.get('id', [None])[0]))
             if parsed.path == '/api/run':
                 with self.server.lock:
                     return self.respond(self.server.run_state())
@@ -186,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
                 with self.server.lock:
                     return self.respond(manager.inventory(self.server.root, module))
             return self.respond({'error': 'Not found'}, 404)
+        except WorkspaceBusyError as exc:
+            return self.respond({'error': str(exc)}, 409)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             return self.respond({'error': str(exc)}, 400)
 
@@ -204,11 +319,25 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('Expected an object')
             action = urlsplit(self.path).path.removeprefix('/api/')
             root = self.server.root
-            with self.server.lock:
+            # Hold the workspace lock for the entire mutation, not only a
+            # liveness check. Run launch and cancellation are special: the
+            # executing child owns its lock and must observe the request.
+            guard = nullcontext() if action in {'run', 'document-run', 'cancel'} else workspace_lock(root)
+            with self.server.lock, guard:
+                if action == 'cancel':
+                    return self.respond(self.server.cancel_run(body['run_id']))
                 if self.server.running():
                     raise ValueError('Wait for the running Harness before reviewing or publishing')
                 if action == 'run':
                     value = self.server.start_run(body['module'], body['live'])
+                elif action == 'document-run':
+                    value = self.server.start_run(body['target'], body['live'], document=True)
+                elif action == 'document-open':
+                    return self.respond(document_review.open_review(
+                        root, body['target'], body['source'], body.get('proposal_id')))
+                elif action in {'document-edit', 'document-audit', 'document-decide', 'document-publish'}:
+                    return self.respond(document_review.mutate(root, body['target'], body['id'],
+                                                               action.removeprefix('document-'), body))
                 elif action == 'reset':
                     value = manager.reset_workspace(root, body.get('confirmation'),
                                                     body.get('include_published', False))
@@ -243,6 +372,8 @@ class Handler(BaseHTTPRequestHandler):
                 target = {**target, 'review_diff': _unified_patch(Path(target['path']), target['original'], target['content'])}
                 value = {**value, 'row': target} if 'row' in value else target
             return self.respond(value)
+        except WorkspaceBusyError as exc:
+            return self.respond({'error': str(exc)}, 409)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             return self.respond({'error': str(exc)}, 400)
 
@@ -254,7 +385,7 @@ def main():
     args = parser.parse_args()
     server = ReviewServer(ROOT, args.port, args.model)
     print(f'Harness Review: http://127.0.0.1:{server.server_port}', flush=True)
-    print('Local host only. Do not run another Harness concurrently. Ctrl+C stops the interface.', flush=True)
+    print('Local host only. Shared workspace locking is active. Ctrl+C stops the interface.', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

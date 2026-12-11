@@ -211,7 +211,8 @@ def main(argv=None) -> int:
         row = {"name": name, "log": log.name}
         try:
             with log.open("xb") as stream:
-                completed = subprocess.run(command, cwd=root, stdout=stream, stderr=subprocess.STDOUT,
+                completed = subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL,
+                                           stdout=stream, stderr=subprocess.STDOUT,
                                            timeout=timeout, check=False)
             row.update(returncode=completed.returncode, status="PASSED" if completed.returncode == 0 else "FAILED")
         except (OSError, subprocess.TimeoutExpired) as stage_exc:
@@ -228,19 +229,25 @@ def main(argv=None) -> int:
         report["snapshot_fingerprint"] = hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest()
         write_requests(workspace)
         docker = ["docker", "compose"]
-        prefix = docker + ["exec", "-T", "-u", "devuser"]
+        prefix = docker + ["exec", "-T", "--interactive=false", "-u", "devuser"]
         isolated = prefix + ["-w", "/workspace/" + workspace.relative_to(root).as_posix(), "docs",
                              "env", "-u", "GOOGLE_GENERATIVE_AI_API_KEY", "-u", "OPENROUTER_API_KEY"]
         require(stage("compose_config", docker + ["config", "--quiet"], 60), "Invalid Compose configuration")
         require(stage("container_smoke", prefix + ["docs", "bash", "scripts/tests/system/smoke_docs_container.sh"], 180),
                 "Container smoke failed")
+        require(stage("workspace_evidence_parity", ["python3", "-m",
+                                                     "scripts.tests.system.verify_workspace_evidence"], 180),
+                "Host and container document evidence differ")
         # Confirm the mounted snapshot is the one created on the host, not a stale image copy.
         marker = workspace / "output/acceptance-marker"
         marker.write_text(report["snapshot_fingerprint"], encoding="ascii")
         require(stage("snapshot_mount", isolated + ["python3", "-c",
                                                     "from pathlib import Path; import sys; sys.exit(Path('output/acceptance-marker').read_text() != sys.argv[1])",
                                                     report["snapshot_fingerprint"]], 60), "Snapshot not visible in the docs service")
-        stage("unit_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/unit", "-q"])
+        stage("unit_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/unit", "-p", "test_*_unit.py", "-q"])
+        stage("integration_tests", isolated + ["python3", "-m", "unittest", "discover", "-s", "scripts/tests/integration", "-p", "test_*_integration.py", "-q"])
+        stage("runtime_lifecycle_verification", isolated + ["python3", "-m",
+                                                             "scripts.tests.system.verify_runtime_lifecycle"], 60)
         if args.maven:
             stage("maven_verify", isolated + ["mvn", "verify"], 1800)
         stage("statistics", isolated + ["python3", "scripts/generate_general_statistics.py"])
@@ -250,6 +257,11 @@ def main(argv=None) -> int:
                                                "--input", "output/acceptance-requests.json"])
         stage("parser_offline", isolated + ["python3", "run_all_agents.py", "--source-first-docs", "--modules", "parser",
                                             "--only", ",".join(PARSER_STEPS), "--skip-opencode", "--skip-thesis", "--state-file", "output/acceptance-parser.json"])
+        stage("documents_offline", isolated + ["python3", "run_all_agents.py", "--documents",
+                                               "readme,thesis-09-harness,patch-protocol", "--skip-opencode",
+                                               "--state-file", "output/acceptance-documents.json"])
+        stage("document_lifecycle_verification", isolated + ["python3", "-m",
+                                                              "scripts.tests.system.verify_document_lifecycle"])
         stage("documentation_validation", isolated + ["python3", "scripts/validate_docs.py"])
         stage("repository_inventory", isolated + ["python3", "scripts/audit_repository_baseline.py"])
         stage("thesis_build", isolated + ["bash", "scripts/build_thesis.sh"])

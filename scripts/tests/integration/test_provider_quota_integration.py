@@ -40,7 +40,7 @@ class ProviderQuotaTests(unittest.TestCase):
             proc = subprocess.CompletedProcess(spec.command, 1, stdout='',
                 stderr='Quota exceeded: generate_content_free_tier_requests. Please retry in 33s')
             with patch('run_all_agents.ROOT', root), patch(
-                'run_all_agents.subprocess.run', return_value=proc
+                'run_all_agents.run_bounded', return_value=proc
             ), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 execute_step(spec, rec, logs_dir=root / 'output/logs',
                              patches_dir=root / 'output/patches', capture_logs=True)

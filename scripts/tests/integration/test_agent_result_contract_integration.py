@@ -80,7 +80,7 @@ class AgentOutputContractTests(unittest.TestCase):
         record = StepRecord("agent", "check", "opencode", True, spec.command)
         completed = subprocess.CompletedProcess(spec.command, 0, stdout="", stderr="")
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.subprocess.run", return_value=completed
+            "run_all_agents.run_bounded", return_value=completed
         ) as run:
             execute_step(spec, record, logs_dir=self.root / "logs",
                          patches_dir=self.root / "patches", capture_logs=False)
@@ -94,7 +94,7 @@ class AgentOutputContractTests(unittest.TestCase):
         record = StepRecord("agent", "check", "opencode", True, spec.command)
         completed = subprocess.CompletedProcess(spec.command, 0, stdout=self.report(), stderr="")
         with patch("run_all_agents.ROOT", self.root), patch(
-            "run_all_agents.subprocess.run", return_value=completed
+            "run_all_agents.run_bounded", return_value=completed
         ):
             execute_step(spec, record, logs_dir=self.root / "logs",
                          patches_dir=self.root / "patches", capture_logs=False)

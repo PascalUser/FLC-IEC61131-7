@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Build read-only, source-bound evidence for a registered Markdown target."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.audit_documentation_evidence import (  # noqa: E402
+    SOURCE_REF, _normalize_reference, _reference_issue,
+)
+from scripts.document_targets import DOCUMENT_TARGETS, DocumentTarget, get_document_target  # noqa: E402
+from scripts.documentation_style import style_findings  # noqa: E402
+from scripts.execution_state import atomic_write_json  # noqa: E402
+
+TEXT_SUFFIXES = frozenset({'.md', '.java', '.y', '.flex', '.fcl', '.xml', '.py',
+                           '.sh', '.json', '.yaml', '.yml', '.mmd', '.ts', '.mjs',
+                           '.properties', '.txt', '.cpp', '.h', '.hpp', '.csv'})
+BUILD_FILES = frozenset({'pom.xml', 'README.md'})
+HARNESS_FILES = frozenset({'run_all_agents.py', 'opencode.json', 'Dockerfile',
+                           'docker-compose.yml', 'requirements.txt', 'entrypoint.sh'})
+MAX_FILE_BYTES = 16_000_000
+
+
+def resolve_targets(selection: str) -> list[DocumentTarget]:
+    ids = [part.strip() for part in selection.split(',')]
+    if any(not item for item in ids) or len(set(ids)) != len(ids):
+        raise ValueError('Document selection requires distinct, nonempty target IDs')
+    return [get_document_target(item) for item in ids]
+
+
+def step_token(target: DocumentTarget) -> str:
+    """Session-store-compatible step token, distinct for every registered ID."""
+    return target.target_id.replace('-', '_').replace('.', '_')
+
+
+if len({step_token(t) for t in DOCUMENT_TARGETS.values()}) != len(DOCUMENT_TARGETS):
+    raise ValueError('Colliding document step tokens')
+
+
+def _safe_path(root: Path, relative: Path) -> Path:
+    if relative.is_absolute() or not relative.parts or '..' in relative.parts:
+        raise ValueError('Unsafe evidence path')
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f'Unsafe evidence symlink: {relative.as_posix()}')
+    return current
+
+
+def report_path(target: DocumentTarget) -> Path:
+    return Path('output/document_evidence') / f'{target.target_id}.json'
+
+
+def _selected(path: str, target: DocumentTarget) -> bool:
+    """Explicit profile scopes, not arbitrary recursive repository discovery."""
+    if path == target.path.as_posix() or path in BUILD_FILES:
+        return True
+    profile = target.evidence_profile
+    harness_doc = path in {t.path.as_posix() for t in DOCUMENT_TARGETS.values()
+                           if t.category in {'harness', 'policy'}}
+    module_doc = path in {t.path.as_posix() for t in DOCUMENT_TARGETS.values()
+                          if t.category == 'module'}
+    source = path.startswith(('src/main/', 'src/test/'))
+    harness = (path in HARNESS_FILES or path.startswith(('scripts/', 'config/',
+               '.opencode/agents/', '.opencode/plugins/flc-quota-guard/')) or harness_doc)
+    if profile == 'repository':
+        allowed = source or module_doc or harness or path.startswith('doc/diagrams/')
+    elif profile == 'harness':
+        allowed = harness
+    elif profile == 'thesis':
+        allowed = (source or harness or module_doc or path.startswith('doc/diagrams/')
+                   or path == 'doc/thesis/12-bibliografia.md')
+    elif profile == 'module':
+        # Cross-module Java dependencies and tests are valid supporting evidence.
+        allowed = source or module_doc or path.startswith('doc/diagrams/')
+    else:
+        raise ValueError('Unsupported evidence profile')
+    return allowed and (path in HARNESS_FILES or Path(path).suffix.lower() in TEXT_SUFFIXES)
+
+
+def _git(root: Path, *args: str, data: bytes | None = None) -> bytes:
+    result = subprocess.run(['git', *args], cwd=root, input=data,
+                            capture_output=True, timeout=30, check=False)
+    if result.returncode:
+        raise ValueError('Git evidence operation failed: ' + result.stderr.decode(errors='replace')[:400])
+    return result.stdout
+
+
+def _read(path: Path) -> bytes:
+    if not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
+        raise ValueError(f'Missing, nonregular or oversized evidence file: {path.name}')
+    return path.read_bytes()
+
+
+def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
+    """Hash selected tracked inputs from the current working tree, not just HEAD."""
+    root = root.resolve()
+    target_file = _safe_path(root, target.path)
+    base = _read(target_file)
+    content = base.decode('utf-8')
+    tracked = _git(root, 'ls-files', '-z').decode('utf-8').split('\0')
+    sources = []
+    for relative in sorted(set(tracked) - {''}):
+        if not _selected(relative, target) or relative == target.path.as_posix():
+            continue
+        path = _safe_path(root, Path(relative))
+        if not path.exists():
+            sources.append({'path': relative, 'sha256': None})
+        else:
+            sources.append({'path': relative, 'sha256': hashlib.sha256(_read(path)).hexdigest()})
+    findings = []
+    for number, line in enumerate(content.splitlines(), 1):
+        for match in SOURCE_REF.finditer(line):
+            ref = _normalize_reference(match.group(0))
+            if _reference_issue(root, ref):
+                findings.append({'line': number, 'category': 'missing-source-reference', 'detail': ref})
+    for number, category, message in style_findings(target_file, content):
+        findings.append({'line': number, 'category': category, 'detail': message})
+    report = {
+        'schema_version': 1,
+        'target_id': target.target_id,
+        'target_path': target.path.as_posix(),
+        'category': target.category,
+        'evidence_profile': target.evidence_profile,
+        'base_sha256': hashlib.sha256(base).hexdigest(),
+        'sources': sources,
+        'findings': sorted(findings, key=lambda item: (item['line'], item['category'], item['detail'])),
+        'limitations': ['Tracked, allowlisted text inputs only; untracked sources are not inventoried.',
+                        'Structural findings and source hashes are not semantic verification.',
+                        'Existing documents are reference material, not newly approved claims.'],
+    }
+    report['source_snapshot_sha256'] = hashlib.sha256(
+        json.dumps(report, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+    return report
+
+
+def describe_evidence_difference(previous: dict, current: dict) -> str:
+    """Explain a mismatch without exposing file contents or trusting it for approval."""
+    def inventory(report):
+        rows = report['sources']
+        if not isinstance(rows, list):
+            raise ValueError('Invalid source inventory')
+        result = {}
+        for row in rows:
+            source_path, digest = row['path'], row['sha256']
+            if (not isinstance(source_path, str) or source_path in result
+                    or (digest is not None and not isinstance(digest, str))):
+                raise ValueError('Invalid source inventory')
+            result[source_path] = digest
+        return result
+
+    try:
+        old, new = inventory(previous), inventory(current)
+        changes = []
+        if previous['base_sha256'] != current['base_sha256']:
+            changes.append('target content changed')
+        if previous['findings'] != current['findings']:
+            changes.append('structural findings changed')
+        for path in sorted(old.keys() | new.keys()):
+            if path not in old:
+                kind = 'source added'
+            elif path not in new:
+                kind = 'source removed'
+            elif old[path] == new[path]:
+                continue
+            elif new[path] is None:
+                kind = 'source now missing'
+            elif old[path] is None:
+                kind = 'source now present'
+            else:
+                kind = 'source modified'
+            # Escape control characters and bound untrusted stored path text.
+            changes.append(f'{kind}: {json.dumps(path[:160], ensure_ascii=True)}')
+        if not changes:
+            return 'report metadata or source snapshot differs'
+        return '; '.join(changes[:8]) + (
+            f'; {len(changes) - 8} more differences' if len(changes) > 8 else '')
+    except (KeyError, TypeError, ValueError):
+        return 'invalid evidence report structure'
+
+
+def require_current_evidence(root: Path, target: DocumentTarget) -> dict:
+    path = _safe_path(root, report_path(target))
+    current = build_document_evidence(root, target)
+    reason = f'Missing or stale document evidence: {target.target_id}'
+    if not path.is_file():
+        raise ValueError(reason + ' (report missing)')
+    previous = json.loads(_read(path))
+    if previous != current:
+        raise ValueError(reason + ' (' + describe_evidence_difference(previous, current) + ')')
+    return current
+
+
+def materialize_target_patch(root: Path, target: DocumentTarget, patch: str) -> str:
+    """Reject cross-target patches, renames, deletions and nonregular candidates.
+
+    Return the exact UTF-8 candidate for independent auditing. Apply exclusively
+    in an isolated temporary repo; never modify the source document.
+    """
+    if target != get_document_target(target.target_id):
+        raise ValueError('Unregistered document target')
+    original = _safe_path(root, target.path)
+    _read(original)
+    data = patch.encode('utf-8')
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError('Document proposal exceeds size limit')
+    with tempfile.TemporaryDirectory(prefix='harness-document-scope-') as tmp:
+        directory = Path(tmp)
+        _git(directory, 'init', '-q')
+        rows = _git(directory, 'apply', '--numstat', '-z', '-', data=data).split(b'\0')
+        if len(rows) != 2 or rows[-1] != b'' or rows[0].split(b'\t', 2)[-1] != target.path.as_posix().encode():
+            raise ValueError('Document proposal must affect exactly ' + target.path.as_posix())
+        if rows[0].split(b'\t', 2)[:2].count(b'-'):
+            raise ValueError('Binary document proposals are not supported')
+        candidate = directory / target.path
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(original, candidate)
+        mode = stat.S_IMODE(candidate.stat().st_mode)
+        _git(directory, 'apply', '--check', '--whitespace=error', '-', data=data)
+        _git(directory, 'apply', '--whitespace=error', '-', data=data)
+        if (candidate.is_symlink() or not candidate.is_file()
+                or stat.S_IMODE(candidate.stat().st_mode) != mode):
+            raise ValueError('Document proposal must preserve a regular Markdown file and its mode')
+        content = _read(candidate).decode('utf-8')
+        if '\0' in content:
+            raise ValueError('Document proposal contains NUL bytes')
+        return content
+
+
+def validate_target_patch(root: Path, target: DocumentTarget, patch: str) -> None:
+    """Compatibility scope guard; callers need not inspect the candidate."""
+    materialize_target_patch(root, target, patch)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--target', required=True, choices=tuple(DOCUMENT_TARGETS))
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args(argv)
+    target = get_document_target(args.target)
+    try:
+        if args.check:
+            report = require_current_evidence(ROOT, target)
+        else:
+            report = build_document_evidence(ROOT, target)
+            atomic_write_json(_safe_path(ROOT, report_path(target)), report)
+        print(f'Document evidence {target.target_id}: {len(report["sources"])} sources, '
+              f'{len(report["findings"])} candidate findings')
+        return 0
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f'Document evidence failed: {exc}', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

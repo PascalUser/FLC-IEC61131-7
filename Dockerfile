@@ -69,9 +69,18 @@ USER devuser
 ENV HOME=/home/devuser
 WORKDIR /workspace
 
-# Install OpenCode CLI
-RUN curl -fsSL https://opencode.ai/v2/install | bash
+# Keep the observed OpenCode 2 release reproducible. Upgrade deliberately
+# after checking the headless JSONL/session contract and the provider hooks.
+ARG OPENCODE_VERSION=2.5.0
 ENV PATH="/home/devuser/.opencode/bin:${PATH}"
+RUN set -eu; \
+    installer="$(mktemp)"; \
+    trap 'rm -f "$installer"' EXIT; \
+    curl -fsSL --connect-timeout 10 --max-time 120 https://opencode.ai/v2/install -o "$installer"; \
+    timeout -k 10s 300s bash "$installer" --version "$OPENCODE_VERSION" --no-modify-path; \
+    installed="$(timeout -k 5s 30s opencode --version)"; \
+    installed="${installed##* }"; \
+    test "${installed#v}" = "$OPENCODE_VERSION"
 
 # Install Puppeteer
 ENV PUPPETEER_CACHE_DIR=/opt/puppeteer/cache

@@ -12,7 +12,7 @@
         .status.neutral{color:var(--muted);background:transparent;border:1px solid var(--line)}button[hidden]{display:none!important}
     </style>
 </head><body>
-<header><div class="brand"><div class="mark">FLC</div><div><h1>Harness Review</h1><small>IEC 61131-7 · supervised review</small></div></div><div class="toolbar"><label for="module">Module</label><select id="module"><option>parser</option><option>lexer</option><option>ast</option><option>generator</option><option>repository</option></select><button id="refresh">Refresh</button><button id="reset">Reset workspace</button><button id="offline">Run offline</button><button class="primary" id="live">Run with AI</button></div></header>
+<header><div class="brand"><div class="mark">FLC</div><div><h1>Harness Review</h1><small>IEC 61131-7 · supervised review</small></div></div><div class="toolbar"><a href="/documents">Document review</a><label for="module">Module</label><select id="module"><option>parser</option><option>lexer</option><option>ast</option><option>generator</option><option>repository</option></select><button id="refresh">Refresh</button><button id="reset">Reset workspace</button><button id="offline">Run offline</button><button class="primary" id="live">Run with AI</button></div></header>
 <div id="notice" class="notice hidden" role="status"></div>
 <main class="layout"><aside class="sidebar panel"><div class="topline"><h2>Review inbox</h2></div><p class="muted">Proposals do not modify the repository until you publish an approved version. Decisions are module-specific and bound to exact file and source versions.</p><div class="summary" id="stats"></div><div class="filters" id="filters"><button data-filter="proposals" class="active">Proposals</button><button data-filter="diagrams">Diagrams</button><button data-filter="assets">Assets</button><button data-filter="approved">Approved</button><button data-filter="evidence">Evidence</button><button data-filter="history">History</button></div><input id="search" type="text" placeholder="Filter by name…" aria-label="Filter by name"><div id="items"></div><details><summary>Source snapshot</summary><p class="path" id="snapshot"></p></details><details id="runDetails"><summary>Latest run</summary><div id="runState" class="muted"></div><pre class="log" id="runLog"></pre></details></aside>
     <section class="panel work" id="workspace"><div class="empty"><h2>Select an item</h2><p>Review proposals, manage diagrams, or inspect source evidence.</p></div></section></main>
@@ -78,6 +78,9 @@
     /**
      * @typedef {object} RunState
      * @property {boolean} running
+     * @property {boolean} [workspace_busy]
+     * @property {string|null} [run_id]
+     * @property {boolean} [cancel_requested]
      * @property {number|null} [returncode]
      * @property {string} [log_tail]
      */
@@ -125,6 +128,9 @@
     byId('reset').onclick=()=>{if(!confirmDirty())return;byId('resetConfirm').value='';byId('resetPublished').checked=false;byId('resetDialog').showModal()};
     byId('resetCancel').onclick=()=>byId('resetDialog').close();
     byId('resetApply').onclick=()=>perform(async()=>{if(byId('resetConfirm').value!=='RESET')throw Error('Type RESET to confirm.');/** @type {ResetResponse} */ const result=await request('reset',{confirmation:'RESET',include_published:byId('resetPublished').checked});byId('resetDialog').close();row=null;dirty=false;preview=null;running=false;byId('search').value='';setFilter('proposals');show();await refresh();await poll();msg('Workspace reset. Archived at '+result.archive+'. Published files were preserved. Run offline or with AI to start again.')});
-    async function poll(){try{/** @type {RunState} */ const state=await request('run');const was=running;running=state.running;byId('runState').textContent=running?'Running…':state.returncode==null?'No run in this session':'Finished · exit code '+state.returncode;byId('runLog').textContent=state.log_tail||'';if(was&&!running){await refresh();msg('Run finished. Review the statuses and reports; a blocked proposal is an audit outcome.')}disable()}catch(e){msg(e.message,true)}}
+    /** @type {string|null} */ let cancelRunId=null;
+    const cancelButton=button('Cancel run',()=>{const runId=cancelRunId;if(!runId||!confirm('Cancel this Harness run?'))return;perform(async()=>{await request('cancel',{run_id:runId});cancelButton.dataset.locked='true';msg('Cancellation requested. Waiting for the Harness to finish.');await poll()})},'reject');
+    cancelButton.dataset.locked='true';cancelButton.disabled=true;byId('runDetails').insertBefore(cancelButton,byId('runLog'));
+    async function poll(){try{/** @type {RunState} */ const state=await request('run');const was=running;running=state.running||!!state.workspace_busy;cancelRunId=state.running&&state.run_id&&!state.cancel_requested?state.run_id:null;cancelButton.dataset.locked=String(!cancelRunId);byId('runState').textContent=state.running?(state.cancel_requested?'Cancellation requested…':'Running…'):state.workspace_busy?'Workspace busy · another operation':state.returncode==null?'No run in this session':'Finished · exit code '+state.returncode;byId('runLog').textContent=state.log_tail||'';if(was&&!running){await refresh();msg('Workspace available. Review the statuses and reports; a blocked proposal is an audit outcome.')}disable()}catch(e){msg(e.message,true)}}
     window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault()}});perform(refresh);setInterval(poll,3000);
 </script></body></html>

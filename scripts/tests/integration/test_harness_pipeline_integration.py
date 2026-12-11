@@ -34,8 +34,9 @@ class HarnessEndToEndTests(unittest.TestCase):
             "doc/modules", "doc/thesis", "scripts", "src/main/java/compiler/parser"
         ):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
-        # Exercise the real auditor from patch 0031 in the disposable workspace.
-        for name in ('audit_documentation_evidence.py', 'documentation_style.py'):
+        # Exercise the real auditor and its registry in the disposable workspace.
+        for name in ('audit_documentation_evidence.py', 'documentation_style.py',
+                     'document_targets.py'):
             shutil.copyfile(ROOT / 'scripts' / name, self.root / 'scripts' / name)
         # OpenCode v2 resolves agent templates from the project configuration.
         # The disposable repository must include that same configuration.
@@ -88,9 +89,10 @@ class HarnessEndToEndTests(unittest.TestCase):
 
     def run_harness(self, doc_response):
         seen = []
+        # Patch only the orchestrator's reference, not the real implementation.
+        from scripts.process_runner import run_bounded
+
         def fake_run(command, **kwargs):
-            if command[0] == "git":
-                return self.real_run(command, **kwargs)
             if command[0] == "opencode":
                 seen.append(tuple(command))
                 output = doc_response if (
@@ -101,8 +103,11 @@ class HarnessEndToEndTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
             if "scripts/audit_documentation_evidence.py" in command:
                 # The documentation scanner really executes against the fixture.
-                return self.real_run([sys.executable, "scripts/audit_documentation_evidence.py"],
+                result = run_bounded([sys.executable, "scripts/audit_documentation_evidence.py"],
                                      **kwargs)
+                self.assertIsInstance(result.stdout, str)
+                self.assertIsInstance(result.stderr, str)
+                return result
             # Heavier generators/validators are synthetic; their plumbing is tested.
             return subprocess.CompletedProcess(command, 0, stdout="fixture script\n", stderr="")
 
@@ -110,7 +115,7 @@ class HarnessEndToEndTests(unittest.TestCase):
              patch("run_all_agents.DEFAULT_LOGS_DIR", self.root / "output/logs"), \
              patch("run_all_agents.DEFAULT_PATCHES_DIR", self.patches), \
              patch("run_all_agents.shutil.which", return_value="/usr/bin/opencode"), \
-             patch("run_all_agents.subprocess.run", side_effect=fake_run), \
+             patch("run_all_agents.run_bounded", side_effect=fake_run), \
              contextlib.redirect_stdout(io.StringIO()), \
              contextlib.redirect_stderr(io.StringIO()):
             code = main(["--modules", "parser", "--state-file", str(self.state)])

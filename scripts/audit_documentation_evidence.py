@@ -8,21 +8,23 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
-from documentation_style import style_findings
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.documentation_style import style_findings  # noqa: E402
+from scripts.document_targets import registered_document_paths  # noqa: E402
+
 OUTPUT = Path('output/documentation_evidence.json')
-DOCUMENTS = (Path('README.md'), Path('doc/HARNESS.md'))
 SOURCE_REF = re.compile(r'(?<![\w/])src/(?:main|test)/java/[\w./*{}-]+')
 
 
 def documentation_files(root: Path) -> list[Path]:
-    """Discover README, HARNESS, module docs and thesis chapters explicitly."""
-    paths = [root / path for path in DOCUMENTS]
-    paths += sorted((root / 'doc/modules').glob('*.md'))
-    paths += sorted((root / 'doc/thesis').glob('*.md'))
-    return sorted(p for p in paths if p.is_file())
+    """Inventory existing registered Markdown targets, including policy docs."""
+    return registered_document_paths(root)
 
 
 def _normalize_reference(token: str) -> str:
