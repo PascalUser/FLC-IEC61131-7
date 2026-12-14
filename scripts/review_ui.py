@@ -49,6 +49,7 @@ if str(ROOT) not in sys.path:
 from scripts import document_review  # noqa: E402
 from scripts.document_targets import get_document_target  # noqa: E402
 from scripts.document_evidence import step_token  # noqa: E402
+from scripts.review_presentation import render_review_page  # noqa: E402
 
 PAGE = Path(__file__).with_name('review_ui.html')
 DOCUMENT_PAGE = Path(__file__).with_name('review_documents.html')
@@ -262,9 +263,9 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         try:
             if parsed.path == '/':
-                return self.respond(PAGE.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', self.server.token), html=True)
+                return self.respond(render_review_page(PAGE, self.server.token), html=True)
             if parsed.path == '/documents':
-                return self.respond(DOCUMENT_PAGE.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', self.server.token), html=True)
+                return self.respond(render_review_page(DOCUMENT_PAGE, self.server.token), html=True)
             if parsed.path == '/api/document-targets':
                 return self.respond(document_review.targets())
             if parsed.path == '/api/document-run-state':

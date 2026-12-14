@@ -28,7 +28,9 @@ TEXT_SUFFIXES = frozenset({'.md', '.java', '.y', '.flex', '.fcl', '.xml', '.py',
                            '.properties', '.txt', '.cpp', '.h', '.hpp', '.csv'})
 BUILD_FILES = frozenset({'pom.xml', 'README.md'})
 HARNESS_FILES = frozenset({'run_all_agents.py', 'opencode.json', 'Dockerfile',
-                           'docker-compose.yml', 'requirements.txt', 'entrypoint.sh'})
+                           'docker-compose.yml', 'requirements.txt', 'entrypoint.sh',
+                           'scripts/review_ui.html', 'scripts/review_documents.html',
+                           'scripts/review_presentation.css', 'scripts/review_presentation.js'})
 MAX_FILE_BYTES = 16_000_000
 
 
@@ -190,8 +192,8 @@ def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
     return report
 
 
-def describe_evidence_difference(previous: dict, current: dict) -> str:
-    """Explain a mismatch without exposing file contents or trusting it for approval."""
+def evidence_difference_items(previous: dict, current: dict) -> list[dict]:
+    """Bounded diagnostic records only; never use them to authorize a proposal."""
     def inventory(report):
         rows = report['sources']
         if not isinstance(rows, list):
@@ -209,9 +211,9 @@ def describe_evidence_difference(previous: dict, current: dict) -> str:
         old, new = inventory(previous), inventory(current)
         changes = []
         if previous['base_sha256'] != current['base_sha256']:
-            changes.append('target content changed')
+            changes.append({'kind': 'target content changed'})
         if previous['findings'] != current['findings']:
-            changes.append('structural findings changed')
+            changes.append({'kind': 'structural findings changed'})
         for path in sorted(old.keys() | new.keys()):
             if path not in old:
                 kind = 'source added'
@@ -225,14 +227,32 @@ def describe_evidence_difference(previous: dict, current: dict) -> str:
                 kind = 'source now present'
             else:
                 kind = 'source modified'
-            # Escape control characters and bound untrusted stored path text.
-            changes.append(f'{kind}: {json.dumps(path[:160], ensure_ascii=True)}')
+            # Keep JSON-escaped, bounded paths even in the display records.
+            changes.append({'kind': kind, 'path': json.dumps(path[:160], ensure_ascii=True)})
         if not changes:
-            return 'report metadata or source snapshot differs'
-        return '; '.join(changes[:8]) + (
-            f'; {len(changes) - 8} more differences' if len(changes) > 8 else '')
+            return [{'kind': 'report metadata or source snapshot differs'}]
+        return changes[:8] + ([{'kind': f'{len(changes) - 8} more differences'}]
+                              if len(changes) > 8 else [])
     except (KeyError, TypeError, ValueError):
-        return 'invalid evidence report structure'
+        return [{'kind': 'invalid evidence report structure'}]
+
+
+def _describe_evidence_items(items: list[dict]) -> str:
+    return '; '.join(item['kind'] + (': ' + item['path'] if 'path' in item else '')
+                     for item in items)
+
+
+def describe_evidence_difference(previous: dict, current: dict) -> str:
+    """Preserve the concise CLI and manifest diagnostic format."""
+    return _describe_evidence_items(evidence_difference_items(previous, current))
+
+
+class EvidenceMismatch(ValueError):
+    """The same freshness failure, with display-only structured diagnostics."""
+    def __init__(self, summary: str, items: list[dict]):
+        self.summary = summary
+        self.items = items
+        super().__init__(summary + ' (' + _describe_evidence_items(items) + ')')
 
 
 def require_current_evidence(root: Path, target: DocumentTarget) -> dict:
@@ -240,10 +260,10 @@ def require_current_evidence(root: Path, target: DocumentTarget) -> dict:
     current = build_document_evidence(root, target)
     reason = f'Missing or stale document evidence: {target.target_id}'
     if not path.is_file():
-        raise ValueError(reason + ' (report missing)')
+        raise EvidenceMismatch(reason, [{'kind': 'report missing'}])
     previous = json.loads(_read(path))
     if previous != current:
-        raise ValueError(reason + ' (' + describe_evidence_difference(previous, current) + ')')
+        raise EvidenceMismatch(reason, evidence_difference_items(previous, current))
     return current
 
 

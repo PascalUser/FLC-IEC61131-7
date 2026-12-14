@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.document_evidence import (
-    _git, _read, _safe_path, document_source_bindings, require_current_evidence,
+    EvidenceMismatch, _git, _read, _safe_path, document_source_bindings, require_current_evidence,
 )
 from scripts.document_proposals import load_current_proposal
 from scripts.document_target_audit import audit_target_proposal, inspect_target_document
@@ -164,6 +164,9 @@ def overview(root, target_id, key=None):
         result['evidence'] = require_current_evidence(root, target)
     except (OSError, ValueError) as exc:
         result['evidence_error'] = str(exc)
+        if isinstance(exc, EvidenceMismatch):
+            result['evidence_summary'] = exc.summary
+            result['evidence_diagnostics'] = exc.items
     if target.agent is not None:
         try:
             record = load_current_proposal(root, target)
