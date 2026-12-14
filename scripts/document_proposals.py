@@ -13,7 +13,9 @@ from pathlib import Path
 import re
 import tempfile
 
-from scripts.document_evidence import _read, _safe_path, report_path, require_current_evidence, step_token
+from scripts.document_evidence import (
+    _read, _safe_path, require_current_evidence, step_token, validate_inspected_sources,
+)
 from scripts.document_target_audit import audit_path, audit_target_proposal, proposal_path
 from scripts.document_targets import DocumentTarget, get_document_target
 from scripts.execution_state import atomic_write_json
@@ -82,12 +84,7 @@ def _agent_claims(target: DocumentTarget, result: dict, evidence: dict) -> dict:
     metadata = {key: _bounded_text(metadata.get(key), key) for key in METADATA_FIELDS}
     paths = result.get('inspected_sources')
     items = result.get('evidence')
-    allowed = {target.path.as_posix(), report_path(target).as_posix()}
-    allowed.update(item['path'] for item in evidence['sources'] if item['sha256'] is not None)
-    if (not isinstance(paths, list) or not 0 < len(paths) <= 1024
-            or not all(isinstance(p, str) and p in allowed for p in paths)
-            or target.path.as_posix() not in paths):
-        raise ValueError('Invalid proposal inspected sources')
+    validate_inspected_sources(target, evidence, paths)
     if not isinstance(items, list) or not 0 < len(items) <= 1024:
         raise ValueError('Invalid proposal evidence claims')
     claims = []

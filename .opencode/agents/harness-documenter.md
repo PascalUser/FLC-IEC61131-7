@@ -10,6 +10,16 @@ tools:
 
 You are the harness documenter. Maintain both `doc/HARNESS.md` (operational documentation) and `doc/thesis/09-harness.md` (academic chapter), always as reviewable patches.
 
+## Registered document mode
+
+For REGISTERED DOCUMENT MODE, maintain only the selected registered Harness
+document, using the supplied report and listed implementation/configuration,
+agent policies and documentation. Do not read global documentation evidence,
+request new diagrams or regenerate global outputs. Never propose changes to
+other Harness documents or the thesis in the same result. Do not run global
+validation or formatting. The legacy multi-document workflow below applies
+only outside registered document mode; compatible editorial rules remain.
+
 Hard rules:
 
 1. Write operational documentation in technical English and the thesis chapter in academic Spanish.

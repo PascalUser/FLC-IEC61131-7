@@ -12,8 +12,11 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-from scripts.document_evidence import _git, _read, _safe_path, require_current_evidence
+from scripts.document_evidence import (
+    _git, _read, _safe_path, document_source_bindings, require_current_evidence,
+)
 from scripts.document_proposals import load_current_proposal
 from scripts.document_target_audit import audit_target_proposal, inspect_target_document
 from scripts.document_targets import DOCUMENT_TARGETS, get_document_target
@@ -152,9 +155,11 @@ def _view(root, target, row):
 def overview(root, target_id, key=None):
     target = get_document_target(target_id)
     original = _base(root, target)
-    result = dict(target_id=target_id, path=target.path.as_posix(), original=original,
-                  agent=target.agent, evidence=None, evidence_error=None, proposal=None,
-                  proposal_error=None, history=[], review=None)
+    result: dict[str, Any] = dict(
+        target_id=target_id, path=target.path.as_posix(), original=original,
+        agent=target.agent, evidence=None, evidence_error=None, proposal=None,
+        proposal_error=None, history=[], review=None,
+    )
     try:
         result['evidence'] = require_current_evidence(root, target)
     except (OSError, ValueError) as exc:
@@ -162,7 +167,21 @@ def overview(root, target_id, key=None):
     if target.agent is not None:
         try:
             record = load_current_proposal(root, target)
+            # Expose only references from the independently revalidated bundle.
+            # No file contents, arbitrary filesystem paths or claimed tool traces.
+            evidence = result['evidence']
+            if (evidence is None or
+                    evidence['source_snapshot_sha256'] != record['source_snapshot_sha256']):
+                raise ValueError('Evidence changed while preparing proposal source list')
+            bindings = document_source_bindings(target, evidence)
+            claims = record['agent_claims']
+            details = {}
+            for claim in claims['evidence']:
+                details.setdefault(claim['path'], []).append(claim['detail'])
+            consulted = [dict(path=path, **bindings[path], claims=details.get(path, []))
+                         for path in dict.fromkeys(claims['inspected_sources'])]
             result['proposal'] = {k: record[k] for k in ('proposal_id', 'run_id', 'audit', 'agent_claims')}
+            result['proposal']['consulted_sources'] = consulted
         except (OSError, ValueError) as exc:
             result['proposal_error'] = str(exc)
     directory = _safe_path(root, STORE / target_id)

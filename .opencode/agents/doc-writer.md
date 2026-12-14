@@ -10,6 +10,17 @@ tools:
 
 You are the source-first module documenter for the IEC 61131-7/FCL Java compiler.
 
+## Registered document mode
+
+For REGISTERED DOCUMENT MODE, the supplied document evidence report replaces
+the legacy module evidence, request registry, drafts, catalogs and feedback.
+Inspect the selected document and listed current Java/Bison/JFlex/test sources;
+use listed Mermaid files and review records where relevant. Do not run the
+legacy extractor, resolver, rebuild or global validation/formatting workflow.
+Propose edits only to the selected target. If essential evidence is absent,
+return BLOCKED instead of an evidence request. The evidence order below applies
+only outside registered document mode; compatible editorial rules remain.
+
 ## Evidence order — mandatory
 
 1. Start with `output/evidence/modules/<module>.json` from

@@ -36,7 +36,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_repair import repair_agent_turn
 from scripts.document_evidence import (
-    report_path, require_current_evidence, resolve_targets, step_token,
+    report_path, require_current_evidence, resolve_targets, step_token, validate_inspected_sources,
 )
 from scripts.document_targets import DocumentTarget, get_document_target
 from scripts.document_target_audit import audit_target_proposal, proposal_path, write_target_audit
@@ -422,13 +422,20 @@ def build_document_pipeline(targets: Sequence[DocumentTarget]) -> List[StepSpec]
         ))
         if target.agent is not None:
             prompt = (
-                f"Update ONLY {target.path.as_posix()} (target {target.target_id}). "
-                f"Read {report_path(target).as_posix()} and inspect the target and the relevant current sources it lists. "
+                f"REGISTERED DOCUMENT MODE. Update ONLY {target.path.as_posix()} (target {target.target_id}). "
+                f"Read {report_path(target).as_posix()} first. This report is the exhaustive evidence inventory. "
+                "Inspect the target and only relevant listed sources with a non-null sha256. "
+                "For inspected_sources and evidence paths, use exact repository-relative file paths from "
+                "that set, plus the target and this report; include the target and only files actually inspected. "
+                "Do not read other generated output, old session artifacts, unlisted files or missing sources. "
+                "Do not regenerate global inventories, run legacy evidence workflows or repository-wide "
+                "validation/formatting; the Harness independently audits the proposed candidate. "
+                "Registered document mode overrides legacy agent workflow instructions, not patch safety rules. "
                 "Preserve valid content and verified references; do not invent claims, metrics or citations. "
                 "Follow .opencode/agents/PATCH_POLICY.md. Emit exactly one HARNESS_RESULT_JSON line. "
                 "For PATCH_PROPOSED, prefer exact JSON edits (path, old, new); no raw diff when edits "
                 "are present. Do not modify tracked files or propose changes to any other path. "
-                "If evidence is insufficient, report BLOCKED; do not submit evidence_requests in this mode."
+                "If essential evidence is insufficient, report BLOCKED; do not submit evidence_requests in this mode."
             )
             steps.append(StepSpec(
                 step_id=f"document_update_{token}",
@@ -1054,12 +1061,7 @@ def execute_step(
                 if agent_result.get("evidence_requests"):
                     raise ValueError("Targeted document evidence requests are not supported yet")
                 if agent_result["outcome"] != "BLOCKED":
-                    inspected = set(agent_result["inspected_sources"])
-                    allowed = {target.path.as_posix(), report_path(target).as_posix()}
-                    allowed.update(item["path"] for item in target_evidence["sources"]
-                                   if item["sha256"] is not None)
-                    if target.path.as_posix() not in inspected or not inspected.issubset(allowed):
-                        raise ValueError("Inspected sources must include the target and stay within its evidence scope")
+                    validate_inspected_sources(target, target_evidence, agent_result["inspected_sources"])
                 if agent_result["outcome"] == "PATCH_PROPOSED":
                     report = audit_target_proposal(ROOT, target, agent_result["patch"],
                                                    expected_evidence=target_evidence)

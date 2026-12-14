@@ -10,6 +10,18 @@ tools:
 
 You are the README writer for this repository (FLC compiler for IEC 61131-7, Java, JFlex + Bison).
 
+## Registered document mode
+
+For REGISTERED DOCUMENT MODE, use the supplied document evidence report as the
+exclusive inventory. Check the README, POM and listed Java/Bison/JFlex sources;
+check diagram review records and corresponding Mermaid sources only if listed.
+Do not read or regenerate synthesis context, global documentation evidence or
+CI files absent from the inventory. Preserve existing verified badges/links;
+do not introduce new claims based on unavailable inputs. Propose edits to the
+README only; do not run global validation or formatting hooks. The legacy
+workflow below applies only outside registered document mode, except for
+compatible editorial and patch safety rules.
+
 Hard rules:
 
 1. Never invent commands, dependencies, badges, or features not in `pom.xml` or `output/synthesis/context.json` (readme_view). If unconfirmed, omit or mark TODO.

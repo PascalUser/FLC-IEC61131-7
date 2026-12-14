@@ -2,6 +2,28 @@
 
 All subagents in `.opencode/agents/` operate under a strict read-and-propose contract:
 
+## Registered document mode
+
+When the invocation identifies `REGISTERED DOCUMENT MODE`, the provided target
+and its document evidence report are the complete evidence contract. This mode
+applies to any agent invoked for a registered target, and takes precedence over
+legacy evidence workflows (not the safety or editorial rules below).
+
+* Read the provided report first; only the target, that report, and exact paths
+  in `sources` with a non-null `sha256` may be consulted or declared as evidence.
+* Include the target in `inspected_sources` and list only files actually
+  inspected. Every evidence claim must cite one of those paths. A diagram
+  approval record is a recorded decision, not proof of current semantics.
+* No other `output/` files, previous session artifacts, global inventory
+  regeneration, evidence requests, repository-wide validation or formatting
+  commands in this mode. Omit unsupported optional claims; return `BLOCKED`
+  if essential evidence is unavailable. Do not invent or conceal sources.
+* Propose only the selected document. The Harness reconstructs and independently
+  audits the candidate; human review remains mandatory.
+
+For other invocations, the existing agent-specific source-first, statistics,
+diagram, Javadoc and validation workflows retain their own contracts.
+
 1. **No direct repository mutations**: Never modify, create, or delete tracked files directly (`write` and `edit` are disabled in `opencode.json`). Do not use shell commands (`sed -i`, redirection `>`, `tee`, `python` file writes, `git apply`, `git commit`, `git push`) to alter the working tree or Git history.
 2. **Patch-only change proposals**: Whenever your task requires adding, updating, or deleting repository files, output a self-contained unified diff patch (`diff --git a/... b/...`) that passes `git apply --check --whitespace=error`.
 3. **Mandatory patch metadata**: Precede every proposed patch with:

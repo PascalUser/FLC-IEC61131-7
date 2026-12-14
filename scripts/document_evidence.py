@@ -72,22 +72,66 @@ def _selected(path: str, target: DocumentTarget) -> bool:
                            if t.category in {'harness', 'policy'}}
     module_doc = path in {t.path.as_posix() for t in DOCUMENT_TARGETS.values()
                           if t.category == 'module'}
+    thesis_doc = path in {t.path.as_posix() for t in DOCUMENT_TARGETS.values()
+                           if t.category == 'thesis'}
     source = path.startswith(('src/main/', 'src/test/'))
+    # Policies apply to every agent, including module writers. Diagram approval
+    # records are evidence of a recorded decision, not proof of its freshness.
+    policy = (path.startswith('.opencode/agents/') and Path(path).suffix == '.md') or path in {
+        'doc/PATCH_PROTOCOL.md', 'doc/TEST_PROTOCOL.md'}
+    diagram = (path.startswith('doc/diagrams/') and Path(path).suffix == '.mmd'
+               or path.startswith('doc/diagram_reviews/') and path.endswith('.mmd.json'))
+    validation = path in {'scripts/validate_docs.py', 'scripts/documentation_style.py',
+                          'scripts/format_markdown.py', 'scripts/diagram_reviews.py',
+                          'scripts/audit_diagrams.py'}
     harness = (path in HARNESS_FILES or path.startswith(('scripts/', 'config/',
                '.opencode/agents/', '.opencode/plugins/flc-quota-guard/')) or harness_doc)
     if profile == 'repository':
         allowed = source or module_doc or harness or path.startswith('doc/diagrams/')
     elif profile == 'harness':
-        allowed = harness
+        allowed = harness or path == 'doc/thesis/09-harness.md'
     elif profile == 'thesis':
-        allowed = (source or harness or module_doc or path.startswith('doc/diagrams/')
-                   or path == 'doc/thesis/12-bibliografia.md')
+        allowed = source or harness or module_doc or thesis_doc or path.startswith('doc/diagrams/')
     elif profile == 'module':
         # Cross-module Java dependencies and tests are valid supporting evidence.
         allowed = source or module_doc or path.startswith('doc/diagrams/')
     else:
         raise ValueError('Unsupported evidence profile')
-    return allowed and (path in HARNESS_FILES or Path(path).suffix.lower() in TEXT_SUFFIXES)
+    return (allowed or policy or diagram or validation) and (
+        path in HARNESS_FILES or Path(path).suffix.lower() in TEXT_SUFFIXES)
+
+
+def document_source_bindings(target: DocumentTarget, evidence: dict) -> dict[str, dict]:
+    """Single admissible source set for a current, independently built report.
+
+    The report itself is identified by its canonical snapshot digest, not a
+    claimed file hash. Missing tracked entries are never admissible citations.
+    """
+    bindings = {row['path']: {'sha256': row['sha256'], 'kind': 'source'}
+                for row in evidence['sources'] if row['sha256'] is not None}
+    bindings[target.path.as_posix()] = {'sha256': evidence['base_sha256'], 'kind': 'target'}
+    bindings[report_path(target).as_posix()] = {
+        'kind': 'evidence-report', 'source_snapshot_sha256': evidence['source_snapshot_sha256']}
+    return bindings
+
+
+def validate_inspected_sources(target: DocumentTarget, evidence: dict, paths: object) -> None:
+    """Fail closed with bounded path-level diagnostics; never silently drop claims."""
+    if (not isinstance(paths, list) or not 0 < len(paths) <= 1024
+            or any(not isinstance(path, str) for path in paths)):
+        raise ValueError('Invalid document inspected_sources list')
+    allowed = document_source_bindings(target, evidence)
+    rejected = sorted(set(paths) - allowed.keys())
+    details = []
+    if target.path.as_posix() not in paths:
+        details.append('missing target: ' + target.path.as_posix())
+    if rejected:
+        details.append('outside evidence scope: ' + ', '.join(
+            json.dumps(path[:160], ensure_ascii=True) for path in rejected[:8]))
+        if len(rejected) > 8:
+            details.append(f'{len(rejected) - 8} more rejected paths')
+    if details:
+        raise ValueError('Invalid document inspected_sources: ' + '; '.join(details))
 
 
 def _git(root: Path, *args: str, data: bytes | None = None) -> bytes:
