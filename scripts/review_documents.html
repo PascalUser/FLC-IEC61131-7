@@ -16,6 +16,17 @@
     <p id="message" role="status"></p>
     <p id="snapshotNotice" class="snapshot-note" role="status" hidden></p>
     <section class="panel"><h2 id="path">Document</h2><div id="availability" class="availability"></div><div class="toolbar"><button id="openCurrent">Review current document</button><button id="openProposal">Open current proposal</button><label for="history">Review history</label><select id="history"><option value="">Select review</option></select></div><details open><summary id="consultedTitle">Agent-declared sources</summary><p><small>Paths and hashes bound to the current proposal; declarations are not an independent tool-use trace.</small></p><div class="record-region" id="consultedSources"></div></details><details><summary>Source evidence inventory</summary><div class="record-region" id="evidence"></div></details><details><summary>Agent claims and independent audit</summary><div class="record-region" id="proposal"></div></details></section>
+    <section class="panel" id="proposalArchive" hidden>
+        <h2>Proposal history and revalidation</h2>
+        <p class="muted">Stored bundles are diagnostic only. Historical patches never authorize editing or publication.</p>
+        <div class="toolbar"><label for="archivedProposal">Stored proposal</label><select id="archivedProposal"><option value="">Select proposal</option></select><button id="inspectArchived" disabled>Inspect read-only</button></div>
+        <p id="archiveCount" class="muted"></p>
+        <details id="archivedDetails" hidden><summary>Stored patch and provenance (read-only)</summary><pre class="short" id="archivedPatch" tabindex="0"></pre><div id="archivedMetadata" class="record-region"></div><details><summary>Original evidence snapshot</summary><div id="archivedEvidence" class="record-region"></div></details></details>
+        <div id="revalidationPanel" hidden><h3>Revalidate latest proposal without AI</h3><p id="revalidationStatus" class="muted"></p><ul id="revalidationChanges"></ul>
+            <p class="muted">Only eligible secondary document changes are permitted. This requires a new human review; previous approvals do not transfer.</p>
+            <div class="toolbar"><button id="revalidateProposal" disabled>Revalidate with author attestation</button></div>
+        </div>
+    </section>
     <section class="panel"><h2 id="reviewStatus">Current document (read-only)</h2><div class="columns"><div><label id="originalLabel">Original</label><pre id="original" aria-labelledby="originalLabel" tabindex="0"></pre></div><div><label for="editor">Review candidate</label><textarea id="editor" spellcheck="false" readonly></textarea></div></div>
         <div class="toolbar"><button id="save">Save edit</button><button id="audit">Audit</button></div><details open><summary>Structural findings</summary><div class="record-region" id="findings"></div></details><details><summary>Review diff</summary><pre class="short" id="diff" tabindex="0"></pre></details>
         <div class="toolbar"><label for="reason">Reason</label><input id="reason" type="text" maxlength="1000"><label class="check"><input id="attest" type="checkbox"><span>I reviewed the exact content and its sources</span></label></div><div class="toolbar"><button id="approve">Approve</button><button id="reject">Reject</button><button id="publish" class="primary">Publish to working tree</button></div><details><summary>Decision history (content hashes)</summary><div class="record-region" id="events"></div></details></section>
@@ -29,9 +40,15 @@
      * @property {string|null} [agent]
      */
     /**
+     * @typedef {object} ProposalRevalidation
+     * @property {string} parent_id
+     * @property {string} reason
+     */
+    /**
      * @typedef {object} DocumentProposal
      * @property {string} proposal_id
      * @property {Array<ConsultedSource>} [consulted_sources]
+     * @property {ProposalRevalidation|null} [revalidation]
      */
     /**
      * @typedef {object} ConsultedSource
@@ -40,6 +57,24 @@
      * @property {string} [sha256]
      * @property {string} [source_snapshot_sha256]
      * @property {Array<string>} claims
+     */
+    /**
+     * @typedef {object} ProposalHistory
+     * @property {number} total
+     * @property {string[]} ids
+     * @property {string|null} [latest_id]
+     */
+    /**
+     * @typedef {object} RevalidationPreview
+     * @property {boolean} eligible
+     * @property {string} [reason]
+     * @property {string[]} [changed_paths]
+     * @property {string} [source_snapshot_sha256]
+     */
+    /**
+     * @typedef {object} ArchivedProposalResponse
+     * @property {{patch: string, [key: string]: unknown}} record
+     * @property {object|null} [evidence]
      */
     /**
      * @typedef {object} DocumentReview
@@ -61,6 +96,8 @@
      * @property {string|null} [evidence_error]
      * @property {DocumentProposal|null} [proposal]
      * @property {string|null} [proposal_error]
+     * @property {ProposalHistory|null} [proposal_history]
+     * @property {RevalidationPreview|null} [revalidation]
      * @property {string} [original]
      * @property {Array<{id: string, status: string}>} history
      * @property {DocumentReview|null} review
@@ -120,6 +157,11 @@
         el('live').disabled=reviewLocked||!selected?.agent;
         el('openCurrent').disabled=reviewLocked||!view?.agent||!view?.evidence;
         el('openProposal').disabled=reviewLocked||!view?.proposal;
+        const archiveLocked=reviewLocked||!view||scope!==target.value;
+        if(!view||scope!==target.value)el('proposalArchive').hidden=true;
+        el('archivedProposal').disabled=archiveLocked;
+        el('inspectArchived').disabled=archiveLocked||!el('archivedProposal').value;
+        el('revalidateProposal').disabled=archiveLocked||dirty||!view?.revalidation?.eligible;
         el('editor').readOnly=reviewLocked||!edit;
         el('save').disabled=reviewLocked||!edit||!dirty;
         for(const id of ['audit','approve','reject'])el(id).disabled=reviewLocked||!edit||dirty;
@@ -157,10 +199,55 @@
         ReviewPresentation.availability(el('availability'),view);
         ReviewPresentation.inventory(el('evidence'),view.evidence);
         ReviewPresentation.proposal(el('proposal'),view.proposal);
+        showProposalHistory();
+        if(view.proposal?.revalidation){
+            const note=document.createElement('p');note.className='muted';
+            note.textContent='Revalidated without AI from '+view.proposal.revalidation.parent_id+'; the agent-declared report digest remains the original one. Reason: '+view.proposal.revalidation.reason;
+            el('proposal').prepend(note);
+        }
         el('history').replaceChildren(option('','Select review'),...view.history.map(h=>option(h.id,h.status+' · '+h.id.slice(0,12))));
         el('history').value=key||'';
         if(!running)snapshotPending=false;
         showRow(view.review);
+    }
+    function showProposalHistory(){
+        const history=view?.proposal_history;
+        const select=el('archivedProposal'), preview=view?.revalidation;
+        el('proposalArchive').hidden=!history?.total;
+        el('archivedDetails').hidden=true;
+        el('archivedPatch').textContent='';
+        el('archivedMetadata').replaceChildren();
+        el('archivedEvidence').replaceChildren();
+        select.replaceChildren(option('','Select proposal'),...(history?.ids??[]).map(id=>option(id,
+            (id===view?.proposal?.proposal_id?'Active':id===history.latest_id?'Latest / unavailable':'Historical')+' · '+id.slice(0,16))));
+        el('archiveCount').textContent=history?`Showing ${history.ids.length} of ${history.total} stored proposals. Older bundles remain on disk.`:'';
+        el('revalidationPanel').hidden=!preview;
+        el('revalidationStatus').textContent=preview?(preview.eligible?'Eligible changes require your explicit review of their relevance.':preview.reason):'';
+        el('revalidationChanges').replaceChildren(...(preview?.changed_paths??[]).map(path=>{
+            const li=document.createElement('li');li.textContent=path;return li;
+        }));
+        select.onchange=()=>{el('archivedDetails').hidden=true;disable()};
+        el('inspectArchived').onclick=()=>perform(async()=>{
+            /** @type {ArchivedProposalResponse} */
+            const value=await request('document-proposal-history?target='+encodeURIComponent(target.value)+'&id='+encodeURIComponent(select.value));
+            const {patch,...metadata}=value.record;
+            el('archivedPatch').textContent=patch;
+            const pre=document.createElement('pre');pre.className='short';pre.textContent=JSON.stringify(metadata,null,2);
+            el('archivedMetadata').replaceChildren(pre);
+            ReviewPresentation.inventory(el('archivedEvidence'),value.evidence);
+            el('archivedDetails').hidden=false;el('archivedDetails').open=true;
+        });
+        el('revalidateProposal').onclick=()=>{
+            if(!preview?.eligible||dirty)return;
+            const reason=prompt('Explain why the listed changes do not affect the proposal (1–1000 characters).');
+            if(!reason?.trim())return;
+            if(!confirm('I reviewed the changed sources and attest that they do not affect this proposal. Create a new unapproved proposal without AI?'))return;
+            perform(async()=>{
+                await request('document-revalidate',{target:target.value,proposal_id:history.latest_id,
+                    source_snapshot_sha256:preview.source_snapshot_sha256,reason,confirm:true});
+                await refresh();message('Proposal revalidated without AI. Open the new proposal and review it before publication.');
+            });
+        };
     }
     async function perform(fn){if(busy)return;busy=true;disable();try{await fn()}catch(e){message(e.message,true)}finally{busy=false;disable()}}
     async function poll(){

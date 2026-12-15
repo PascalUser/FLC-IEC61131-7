@@ -17,7 +17,10 @@ from typing import Any
 from scripts.document_evidence import (
     EvidenceMismatch, _git, _read, _safe_path, document_source_bindings, require_current_evidence,
 )
-from scripts.document_proposals import load_current_proposal
+from scripts.document_proposals import (
+    historical_proposal, load_current_proposal, proposal_history,
+    revalidate_document_proposal, revalidation_preview,
+)
 from scripts.document_target_audit import audit_target_proposal, inspect_target_document
 from scripts.document_targets import DOCUMENT_TARGETS, get_document_target
 from scripts.execution_state import atomic_write_json
@@ -184,9 +187,19 @@ def overview(root, target_id, key=None):
             consulted = [dict(path=path, **bindings[path], claims=details.get(path, []))
                          for path in dict.fromkeys(claims['inspected_sources'])]
             result['proposal'] = {k: record[k] for k in ('proposal_id', 'run_id', 'audit', 'agent_claims')}
+            if record.get('revalidation'):
+                result['proposal']['revalidation'] = record['revalidation']
+                for source in consulted:
+                    if source['kind'] == 'evidence-report':
+                        source['source_snapshot_sha256'] = record['revalidation']['agent_source_snapshot_sha256']
             result['proposal']['consulted_sources'] = consulted
         except (OSError, ValueError) as exc:
             result['proposal_error'] = str(exc)
+    if target.agent is not None:
+        result['proposal_history'] = proposal_history(root, target)
+        latest = result['proposal_history']['latest_id']
+        if latest and result['proposal'] is None:
+            result['revalidation'] = revalidation_preview(root, target, latest)
     directory = _safe_path(root, STORE / target_id)
     for path in sorted(directory.glob('*.json')):
         row = _load(root, target, path.stem)
@@ -194,6 +207,17 @@ def overview(root, target_id, key=None):
     if key is not None:
         result['review'] = _view(root, target, _load(root, target, key))
     return result
+
+
+def inspect_proposal(root, target_id, key):
+    return historical_proposal(root, _eligible(target_id), key)
+
+
+def revalidate_proposal(root, target_id, body):
+    record = revalidate_document_proposal(root, _eligible(target_id), body.get('proposal_id'),
+                                          reason=body.get('reason'), confirm=body.get('confirm'),
+                                          expected_snapshot=body.get('source_snapshot_sha256'))
+    return {'proposal_id': record['proposal_id'], 'status': record['status']}
 
 
 def open_review(root, target_id, source, proposal_id=None):

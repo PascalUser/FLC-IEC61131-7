@@ -283,6 +283,11 @@ class Handler(BaseHTTPRequestHandler):
                 with self.server.lock, workspace_lock(self.server.root):
                     return self.respond(document_review.overview(
                         self.server.root, params.get('target', [''])[0], params.get('id', [None])[0]))
+            if parsed.path == '/api/document-proposal-history':
+                params = parse_qs(parsed.query)
+                with self.server.lock, workspace_lock(self.server.root):
+                    return self.respond(document_review.inspect_proposal(
+                        self.server.root, params.get('target', [''])[0], params.get('id', [''])[0]))
             if parsed.path == '/api/run':
                 with self.server.lock:
                     return self.respond(self.server.run_state())
@@ -340,6 +345,8 @@ class Handler(BaseHTTPRequestHandler):
                     value = self.server.start_run(body['module'], body['live'])
                 elif action == 'document-run':
                     value = self.server.start_run(body['target'], body['live'], document=True)
+                elif action == 'document-revalidate':
+                    return self.respond(document_review.revalidate_proposal(root, body['target'], body))
                 elif action == 'document-open':
                     return self.respond(document_review.open_review(
                         root, body['target'], body['source'], body.get('proposal_id')))
