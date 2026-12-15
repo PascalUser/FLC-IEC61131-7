@@ -64,6 +64,44 @@ through read-only file mounts in `/workspace`: `Dockerfile`,
 service after changing its volume configuration; an image rebuild is not
 required for mount-only changes.
 
+### Atomic saves and workspace launch preflight
+
+An editor or host publication can replace a root file atomically. An existing
+single-file bind mount may then retain its previous inode even though directory
+mounts see the replacement. The selective mount layout remains deliberate: do
+not bind the repository root or the actual `.env` into the service.
+
+Before starting a Review Manager run (offline or live), the host now compares
+all registered document inventories and all eleven individual root mounts.
+Differences stop the launch before any agent call. From the host, diagnose with:
+
+```sh
+python3 -m scripts.tests.system.verify_workspace_evidence
+```
+
+If no other container tasks are active, opt in to one guarded service refresh:
+
+```sh
+python3 -m scripts.tests.system.verify_workspace_evidence --refresh-stale-workspace
+```
+
+Or start the Review Manager with the same explicit opt-in:
+
+```sh
+python3 -m scripts.review_ui --refresh-stale-workspace
+```
+
+The refresh uses `docker compose up -d --no-deps --no-build --force-recreate docs`
+only for a detected individual-mount mismatch, under the cooperative workspace
+lock. It verifies parity again and refuses to launch on any remaining difference.
+It preserves the named session volume, and does not rebuild or reset the
+workspace. Without opt-in, no automatic restart is performed. Noncooperating
+container tasks are not protected by the Harness lock: stop them before enabling
+refresh. Direct `docker compose exec` invocations bypass the host launch gate;
+run the parity check explicitly before them. Concurrent manual edits after the
+preflight are not excluded by the lock; normal freshness checks still apply.
+Old proposals remain subject to their original source snapshot.
+
 `.dockerignore` intentionally allows only the current Dockerfile COPY inputs;
 update it together with any new COPY input. It is independent of the runtime
 bind mounts. Git ignores local environment variants and Python caches. Existing

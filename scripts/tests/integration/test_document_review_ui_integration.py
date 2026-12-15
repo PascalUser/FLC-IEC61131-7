@@ -87,13 +87,32 @@ class DocumentReviewUIIntegrationTests(unittest.TestCase):
             self.assertEqual(self.request('/api/document-open', {'target': 'readme', 'source': 'current'})[0], 409)
             self.assertEqual(self.request('/api/document-run', {'target': 'readme', 'live': False})[0], 409)
 
+    def test_workspace_parity_failure_blocks_live_and_offline_launches(self):
+        with patch.object(review_ui, 'ensure_workspace',
+                          side_effect=ValueError('Workspace evidence parity failed')), \
+                patch.object(review_ui.subprocess, 'Popen') as popen:
+            for path, body in (
+                ('/api/document-run', {'target': 'readme', 'live': True}),
+                ('/api/document-run', {'target': 'readme', 'live': False}),
+                ('/api/run', {'module': 'parser', 'live': True}),
+                ('/api/run', {'module': 'parser', 'live': False}),
+            ):
+                with self.subTest(path=path, body=body):
+                    status, error = self.request(path, body)
+                    self.assertEqual(status, 400)
+                    self.assertIn('Workspace evidence parity failed', error['error'])
+            popen.assert_not_called()
+            self.assertIsNone(self.server.run_info)
+
     def test_targeted_launch_and_cancellation(self):
         process = Mock()
         process.poll.return_value = None
-        with patch.object(review_ui.subprocess, 'Popen', return_value=process) as popen:
+        with patch.object(review_ui, 'ensure_workspace', return_value=False) as preflight, \
+                patch.object(review_ui.subprocess, 'Popen', return_value=process) as popen:
             self.assertEqual(self.request('/api/document-run', {'target': 'patch-protocol', 'live': True})[0], 400)
             status, state = self.request('/api/document-run', {'target': 'readme', 'live': False})
             self.assertEqual(status, 200)
+            preflight.assert_called_once_with(self.root, refresh=False)
             command = popen.call_args.args[0]
             self.assertEqual(command[:8], ['docker', 'compose', 'exec', '-T',
                                            '--interactive=false', '-u', 'devuser', 'docs'])

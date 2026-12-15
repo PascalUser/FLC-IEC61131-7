@@ -50,6 +50,7 @@ from scripts import document_review  # noqa: E402
 from scripts.document_targets import get_document_target  # noqa: E402
 from scripts.document_evidence import step_token  # noqa: E402
 from scripts.review_presentation import render_review_page  # noqa: E402
+from scripts.tests.system.verify_workspace_evidence import ensure_workspace  # noqa: E402
 
 PAGE = Path(__file__).with_name('review_ui.html')
 DOCUMENT_PAGE = Path(__file__).with_name('review_documents.html')
@@ -86,9 +87,10 @@ with tempfile.TemporaryDirectory(prefix='harness-review-render-') as tmp:
 class ReviewServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, root, port, model):
+    def __init__(self, root, port, model, *, refresh_stale_workspace=False):
         self.root = root.resolve()
         self.model = model
+        self.refresh_stale_workspace = refresh_stale_workspace
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.RLock()
         self.process = None
@@ -110,6 +112,11 @@ class ReviewServer(ThreadingHTTPServer):
         # authoritative lock; another process may win after this check.
         if workspace_busy(self.root):
             raise WorkspaceBusyError('Harness workspace is busy')
+        # Check all registered inventories and individual mounts before creating
+        # launcher artifacts or invoking a provider. Refresh is explicit opt-in.
+        refreshed = ensure_workspace(self.root, refresh=self.refresh_stale_workspace)
+        if refreshed:
+            print('Refreshed stale docs mounts; workspace parity verified.', flush=True)
         stamp = f'{int(time.time())}-{secrets.token_hex(4)}'
         # Keep launcher artifacts out of reset targets: a reset may win the
         # lock before the Docker child starts, but cannot move its open log.
@@ -383,8 +390,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--model', default=None, help='Optional OpenCode model for live runs')
+    parser.add_argument('--refresh-stale-workspace', action='store_true',
+                        help='Opt in to recreating docs once if individual mounts differ; no rebuild')
     args = parser.parse_args()
-    server = ReviewServer(ROOT, args.port, args.model)
+    server = ReviewServer(ROOT, args.port, args.model,
+                          refresh_stale_workspace=args.refresh_stale_workspace)
     print(f'Harness Review: http://127.0.0.1:{server.server_port}', flush=True)
     print('Local host only. Shared workspace locking is active. Ctrl+C stops the interface.', flush=True)
     try:
