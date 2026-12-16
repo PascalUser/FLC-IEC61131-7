@@ -1,7 +1,38 @@
+// noinspection DuplicatedCode
 /* Trusted local presentation helpers. All report/agent strings are text, never HTML. */
 const ReviewPresentation = (() => {
     'use strict';
 
+    /**
+     * @typedef {object} StepHeartbeat
+     * @property {string} [phase]
+     * @property {number} elapsed_sec
+     * @property {number} remaining_sec
+     * @property {number} idle_sec
+     * @property {number} stdout_bytes
+     * @property {number} stderr_bytes
+     * @property {string} [at]
+     * @property {Record<string, number>} [events]
+     */
+    /**
+     * @typedef {object} RunState
+     * @property {boolean} [running]
+     * @property {boolean} [cancel_requested]
+     * @property {boolean} [workspace_busy]
+     * @property {number|null} [returncode]
+     * @property {boolean} [recovered]
+     * @property {string|null} [resource_scope]
+     * @property {string|null} [resource_kind]
+     * @property {string|null} [recorded_run_id]
+     * @property {string|null} [manifest_status]
+     * @property {string|null} [current_step]
+     * @property {string|null} [started_at]
+     * @property {string|null} [finished_at]
+     * @property {string|null} [updated_at]
+     * @property {string|null} [last_activity_at]
+     * @property {StepHeartbeat|null} [step_heartbeat]
+     * @property {string|null} [step_last_activity_at]
+     */
     /**
      * @typedef {object} EvidenceDiagnostic
      * @property {string} kind
@@ -67,6 +98,18 @@ const ReviewPresentation = (() => {
      * @property {ProposalAgentClaims} [agent_claims]
      * @property {ProposalAudit} [audit]
      */
+    /**
+     * @typedef {object} AgentAttemptRecord
+     * @property {string|null} [outcome]
+     * @property {string|null} [state]
+     * @property {string|null} [run_id]
+     * @property {string|null} [finished_at]
+     * @property {string|null} [reason]
+     * @property {string|null} [agent_reason]
+     * @property {string[]} [inspected_sources]
+     * @property {Array<{path: string, detail: string}>} [evidence]
+     * @property {boolean} [can_iterate]
+     */
 
     function node(tag, text, cls) {
         const element = document.createElement(tag);
@@ -112,12 +155,17 @@ const ReviewPresentation = (() => {
         if (!Number.isFinite(value)) return 'Unavailable';
         return value < 1000 ? value + ' B' : value < 1000000 ? (value / 1000).toFixed(1) + ' kB' : (value / 1000000).toFixed(2) + ' MB';
     }
+    /**
+     * @param {HTMLElement} element
+     * @param {RunState} state
+     */
     function runStatus(element, state) {
         const status = state.running ? (state.cancel_requested ? 'Cancellation requested' : 'Running') :
             state.workspace_busy ? 'Workspace busy (execution ownership unknown)' :
                 state.returncode != null ? 'Finished (exit ' + state.returncode + ')' :
                     state.recovered ? 'Recovered manifest' : 'No run in this session';
-        const rows = [['Manifest', state.manifest_status], ['Step', state.current_step]];
+        const rows = [['Resource', state.resource_scope ? state.resource_kind + ': ' + state.resource_scope : null],
+            ['Recorded run', state.recorded_run_id], ['Manifest', state.manifest_status], ['Step', state.current_step]];
         if (state.started_at) {
             // A recovered or terminal record must not acquire elapsed time on every poll.
             const end = Date.parse(state.finished_at || (state.running && !state.recovered ? new Date().toISOString() : state.updated_at));
@@ -127,6 +175,9 @@ const ReviewPresentation = (() => {
         if (state.last_activity_at) rows.push(['Last observed output', state.last_activity_at]);
         const fragment = [node('p', status, 'run-status'), definition(rows)];
         if (state.recovered) fragment.push(empty('Recovered diagnostic record; not proof of a live process.'));
+        if (state.resource_scope && state.workspace_busy && !state.running) {
+            fragment.push(empty('Workspace busy. The log below belongs to the selected resource, not necessarily the active execution.'));
+        }
         // Avoid rebuilding identical live regions on every polling tick.
         const key = JSON.stringify([status, rows, !!state.recovered]);
         if (element.dataset.renderKey !== key) {
@@ -134,6 +185,10 @@ const ReviewPresentation = (() => {
             element.dataset.renderKey = key;
         }
     }
+    /**
+     * @param {HTMLElement} element
+     * @param {RunState} state
+     */
     function heartbeat(element, state) {
         element.replaceChildren();
         if (!state.current_step || state.manifest_status !== 'RUNNING') return;
@@ -255,5 +310,31 @@ const ReviewPresentation = (() => {
         if (audit.limitations?.length) element.append(node('h3', 'Audit limitations'), list(audit.limitations, (li, item) => li.textContent = item));
         element.append(rawJson(record));
     }
-    return {runStatus, heartbeat, updateLog, availability, sources, findings, events, inventory, proposal};
+    /**
+     * @param {HTMLElement} element
+     * @param {AgentAttemptRecord|null} attempt
+     */
+    function agentAttempt(element, attempt) {
+        element.replaceChildren();
+        if (!attempt) { element.append(empty('No recorded agent attempt in recent Review Manager manifests.')); return; }
+        const status = attempt.outcome || attempt.state;
+        element.append(definition([['Outcome', status], ['Execution', attempt.state],
+            ['Run', attempt.run_id], ['Finished', attempt.finished_at]]));
+        if (attempt.reason) element.append(node('p', attempt.reason, 'record-text'));
+        if (attempt.outcome === 'NO_CHANGES' && attempt.state === 'SUCCEEDED') {
+            element.append(empty('The agent reported that no changes were needed. No new patch was generated.'));
+        }
+        if (attempt.agent_reason) element.append(node('h3', 'Agent-declared reason'), node('p', attempt.agent_reason, 'record-text'));
+        if (attempt.inspected_sources?.length) {
+            const details = node('details');
+            details.append(node('summary', `Declared inspected sources (${attempt.inspected_sources.length})`),
+                list(attempt.inspected_sources, (li, path) => li.textContent = path));
+            if (attempt.evidence?.length) details.append(list(attempt.evidence, (li, claim) => {
+                li.append(node('code', claim.path, 'source-path'), node('div', claim.detail, 'record-text'));
+            }, true));
+            element.append(details);
+        }
+        if (attempt.can_iterate) element.append(empty('Iteration sends the rejection diagnostic to one new model turn. A compatible checkpoint is reused when available; otherwise a fresh session is used.'));
+    }
+    return {runStatus, heartbeat, updateLog, availability, sources, findings, events, inventory, proposal, agentAttempt};
 })();

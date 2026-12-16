@@ -149,5 +149,37 @@ class DocumentReviewUIIntegrationTests(unittest.TestCase):
         self.assertEqual(self.request('/api/cancel', {'run_id': run_id})[0], 400)
 
 
+    def test_iterate_rejected_agent_requires_matching_run_and_confirmation(self):
+        run_id = 'run-20261216T210625Z-' + 'c' * 32
+        manifest = self.root / 'output/harness_launches/review_ui/1234-aabbccdd.json'
+        atomic_write_json(manifest, {'run_id': run_id, 'run_status': 'FAILED', 'steps': [{
+            'step_id': 'document_update_readme', 'kind': 'opencode', 'state': 'FAILED',
+            'reason': 'invalid-agent-result: expected exactly one HARNESS_RESULT_JSON line',
+            'opencode_session_id': 'ses_feedback123'}]})
+        status, view = self.request('/api/document?target=readme')
+        self.assertEqual(status, 200)
+        self.assertTrue(view['agent_attempt']['can_iterate'])
+        self.assertIn('Iterate solution', self.request('/documents')[1])
+        request = {'target': 'readme', 'run_id': run_id, 'confirm': True}
+        process = Mock()
+        process.poll.return_value = None
+        with patch.object(review_ui, 'ensure_workspace', return_value=False) as preflight, \
+                patch.object(review_ui.subprocess, 'Popen', return_value=process) as popen:
+            self.assertEqual(self.request('/api/document-iterate', request, False)[0], 403)
+            self.assertEqual(self.request('/api/document-iterate', {**request, 'confirm': False})[0], 400)
+            self.assertEqual(self.request('/api/document-iterate', {**request, 'run_id': 'run-wrong'})[0], 400)
+            self.assertEqual(self.request('/api/document-iterate', {**request, 'target': 'harness'})[0], 400)
+            popen.assert_not_called()
+            preflight.assert_not_called()
+            self.assertEqual(self.request('/api/document-iterate', request)[0], 200)
+            command = popen.call_args.args[0]
+            i = command.index('--iterate-agent-result')
+            self.assertEqual(command[i+1:i+3], ['document_update_readme', run_id])
+            self.assertIn('--resume-agent-sessions', command)
+            self.assertNotIn('--repair-invalid-agent-result', command)
+            preflight.assert_called_once()
+            popen.assert_called_once()
+
+
 if __name__ == '__main__':
     unittest.main()

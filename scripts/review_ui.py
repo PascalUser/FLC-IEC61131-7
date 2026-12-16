@@ -47,9 +47,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts import document_review  # noqa: E402
+from scripts.agent_feedback import latest_agent_attempt, require_iteration_feedback  # noqa: E402
 from scripts.document_targets import get_document_target  # noqa: E402
 from scripts.document_evidence import step_token  # noqa: E402
 from scripts.review_presentation import render_review_page  # noqa: E402
+from scripts.review_run_history import resource_run_state  # noqa: E402
 from scripts.tests.system.verify_workspace_evidence import ensure_workspace  # noqa: E402
 
 PAGE = Path(__file__).with_name('review_ui.html')
@@ -100,7 +102,7 @@ class ReviewServer(ThreadingHTTPServer):
     def running(self):
         return self.process is not None and self.process.poll() is None
 
-    def start_run(self, module, live, *, document=False):
+    def start_run(self, module, live, *, document=False, iteration_run_id=None):
         if type(live) is not bool or (not document and module not in manager.MODULES):
             raise ValueError('Invalid run scope')
         target = get_document_target(module) if document else None
@@ -112,6 +114,13 @@ class ReviewServer(ThreadingHTTPServer):
         # authoritative lock; another process may win after this check.
         if workspace_busy(self.root):
             raise WorkspaceBusyError('Harness workspace is busy')
+        iteration_step = None
+        if iteration_run_id is not None:
+            if not live:
+                raise ValueError('Iteration requires a live agent')
+            iteration_step = ('document_update_' + step_token(target) if target is not None
+                              else 'docs_update_' + module)
+            require_iteration_feedback(self.root, iteration_step, iteration_run_id)
         # Check all registered inventories and individual mounts before creating
         # launcher artifacts or invoking a provider. Refresh is explicit opt-in.
         refreshed = ensure_workspace(self.root, refresh=self.refresh_stale_workspace)
@@ -140,6 +149,8 @@ class ReviewServer(ThreadingHTTPServer):
         if live:
             cmd += ['--resume-agent-sessions', '--agent-session-dir',
                     f'output/agent_sessions/review_ui_{session_scope}']
+            if iteration_step is not None:
+                cmd += ['--iterate-agent-result', iteration_step, iteration_run_id]
             if self.model:
                 cmd += ['--opencode-model', self.model]
         else:
@@ -222,6 +233,21 @@ class ReviewServer(ThreadingHTTPServer):
                 **{key: state.get(key) for key in ('current_step', 'started_at',
                                                     'finished_at', 'updated_at', 'last_activity_at')}}
 
+    def scoped_run_state(self, scope, *, document):
+        if document:
+            target = get_document_target(scope)
+            evidence_step = 'document_evidence_' + step_token(target)
+        else:
+            if scope not in manager.MODULES:
+                raise ValueError('Invalid run scope')
+            evidence_step = 'module_evidence_' + scope
+        local_running = self.running()
+        return resource_run_state(
+            self.root, scope, document=document, evidence_step=evidence_step,
+            run_info=self.run_info, local_running=local_running,
+            external_busy=not local_running and workspace_busy(self.root),
+            current_state=self.document_run_state)
+
     def render(self, key):
         row = manager.load(self.root, key)
         manager.fresh(self.root, row)
@@ -276,20 +302,30 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/api/document-targets':
                 return self.respond(document_review.targets())
             if parsed.path == '/api/document-run-state':
+                params = parse_qs(parsed.query, keep_blank_values=True)
                 with self.server.lock:
+                    if 'target' in params:
+                        return self.respond(self.server.scoped_run_state(params['target'][0], document=True))
                     return self.respond(self.server.document_run_state())
             if parsed.path == '/api/document':
                 params = parse_qs(parsed.query)
                 with self.server.lock, workspace_lock(self.server.root):
-                    return self.respond(document_review.overview(
-                        self.server.root, params.get('target', [''])[0], params.get('id', [None])[0]))
+                    target = get_document_target(params.get('target', [''])[0])
+                    value = document_review.overview(self.server.root, target.target_id,
+                                                     params.get('id', [None])[0])
+                    value['agent_attempt'] = (latest_agent_attempt(self.server.root,
+                                              'document_update_' + step_token(target)) if target.agent else None)
+                    return self.respond(value)
             if parsed.path == '/api/document-proposal-history':
                 params = parse_qs(parsed.query)
                 with self.server.lock, workspace_lock(self.server.root):
                     return self.respond(document_review.inspect_proposal(
                         self.server.root, params.get('target', [''])[0], params.get('id', [''])[0]))
             if parsed.path == '/api/run':
+                params = parse_qs(parsed.query, keep_blank_values=True)
                 with self.server.lock:
+                    if 'module' in params:
+                        return self.respond(self.server.scoped_run_state(params['module'][0], document=False))
                     return self.respond(self.server.run_state())
             if parsed.path == '/api/asset':
                 params = parse_qs(parsed.query)
@@ -310,7 +346,9 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == '/api/items':
                 module = parse_qs(parsed.query).get('module', ['parser'])[0]
                 with self.server.lock:
-                    return self.respond(manager.inventory(self.server.root, module))
+                    value = manager.inventory(self.server.root, module)
+                    value['agent_attempt'] = latest_agent_attempt(self.server.root, 'docs_update_' + module)
+                    return self.respond(value)
             return self.respond({'error': 'Not found'}, 404)
         except WorkspaceBusyError as exc:
             return self.respond({'error': str(exc)}, 409)
@@ -335,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
             # Hold the workspace lock for the entire mutation, not only a
             # liveness check. Run launch and cancellation are special: the
             # executing child owns its lock and must observe the request.
-            guard = nullcontext() if action in {'run', 'document-run', 'cancel'} else workspace_lock(root)
+            guard = nullcontext() if action in {'run', 'document-run', 'iterate', 'document-iterate', 'cancel'} else workspace_lock(root)
             with self.server.lock, guard:
                 if action == 'cancel':
                     return self.respond(self.server.cancel_run(body['run_id']))
@@ -345,6 +383,12 @@ class Handler(BaseHTTPRequestHandler):
                     value = self.server.start_run(body['module'], body['live'])
                 elif action == 'document-run':
                     value = self.server.start_run(body['target'], body['live'], document=True)
+                elif action in {'iterate', 'document-iterate'}:
+                    if body.get('confirm') is not True or not isinstance(body.get('run_id'), str) or not body['run_id']:
+                        raise ValueError('Explicit iteration confirmation and rejected run ID required')
+                    document = action == 'document-iterate'
+                    value = self.server.start_run(body['target' if document else 'module'], True,
+                                                  document=document, iteration_run_id=body['run_id'])
                 elif action == 'document-revalidate':
                     return self.respond(document_review.revalidate_proposal(root, body['target'], body))
                 elif action == 'document-open':

@@ -13,6 +13,10 @@
         <div id="heartbeatState"></div>
         <details open><summary>Execution log</summary><p class="muted">Follows new output when scrolled to the end.</p><pre class="short" id="runLog" tabindex="0"></pre></details>
     </section>
+    <section class="panel" id="agentAttemptPanel" hidden>
+        <div class="panel-heading"><h2>Latest agent result for selected document</h2><button id="iterateSolution" disabled>Iterate solution</button></div>
+        <div id="agentAttempt" class="record-region"></div>
+    </section>
     <p id="message" role="status"></p>
     <p id="snapshotNotice" class="snapshot-note" role="status" hidden></p>
     <section class="panel"><h2 id="path">Document</h2><div id="availability" class="availability"></div><div class="toolbar"><button id="openCurrent">Review current document</button><button id="openProposal">Open current proposal</button><label for="history">Review history</label><select id="history"><option value="">Select review</option></select></div><details open><summary id="consultedTitle">Agent-declared sources</summary><p><small>Paths and hashes bound to the current proposal; declarations are not an independent tool-use trace.</small></p><div class="record-region" id="consultedSources"></div></details><details><summary>Source evidence inventory</summary><div class="record-region" id="evidence"></div></details><details><summary>Agent claims and independent audit</summary><div class="record-region" id="proposal"></div></details></section>
@@ -72,6 +76,11 @@
      * @property {string} [source_snapshot_sha256]
      */
     /**
+     * @typedef {object} AgentAttempt
+     * @property {boolean} [can_iterate]
+     * @property {string} [run_id]
+     */
+    /**
      * @typedef {object} ArchivedProposalResponse
      * @property {{patch: string, [key: string]: unknown}} record
      * @property {object|null} [evidence]
@@ -98,6 +107,7 @@
      * @property {string|null} [proposal_error]
      * @property {ProposalHistory|null} [proposal_history]
      * @property {RevalidationPreview|null} [revalidation]
+     * @property {AgentAttempt|null} [agent_attempt]
      * @property {string} [original]
      * @property {Array<{id: string, status: string}>} history
      * @property {DocumentReview|null} review
@@ -155,6 +165,8 @@
         for(const id of ['category','target','refresh','history'])el(id).disabled=locked;
         el('offline').disabled=reviewLocked||!selected;
         el('live').disabled=reviewLocked||!selected?.agent;
+        el('agentAttemptPanel').hidden=!selected?.agent||!view||scope!==target.value;
+        el('iterateSolution').disabled=reviewLocked||dirty||scope!==target.value||!view?.agent_attempt?.can_iterate;
         el('openCurrent').disabled=reviewLocked||!view?.agent||!view?.evidence;
         el('openProposal').disabled=reviewLocked||!view?.proposal;
         const archiveLocked=reviewLocked||!view||scope!==target.value;
@@ -197,6 +209,7 @@
         view=next;scope=id;
         el('path').textContent=view.path;
         ReviewPresentation.availability(el('availability'),view);
+        ReviewPresentation.agentAttempt(el('agentAttempt'),view.agent_attempt);
         ReviewPresentation.inventory(el('evidence'),view.evidence);
         ReviewPresentation.proposal(el('proposal'),view.proposal);
         showProposalHistory();
@@ -250,12 +263,25 @@
         };
     }
     async function perform(fn){if(busy)return;busy=true;disable();try{await fn()}catch(e){message(e.message,true)}finally{busy=false;disable()}}
+    function clearRunDisplay(){
+        runId=null;
+        el('runState').textContent='Loading execution for selected document…';
+        delete el('runState').dataset.renderKey;
+        el('heartbeatState').replaceChildren();
+        el('runLog').textContent='';
+    }
+    async function changeScope(){
+        clearRunDisplay();
+        await perform(async()=>{await poll();if(!running)await refresh()});
+    }
     async function poll(){
-        if(polling)return;
+        const selected=target.value;
+        if(polling||!selected)return;
         polling=true;
         try{
             /** @type {DocumentRunState} */
-            const s=await request('document-run-state');
+            const s=await request('document-run-state?target='+encodeURIComponent(selected));
+            if(target.value!==selected)return;
             const was=running;
             running=!!(s.running||s.workspace_busy);
             if(running||was)snapshotPending=true;
@@ -270,10 +296,22 @@
                     if(!snapshotPending&&s.returncode!=null)message('Execution finished. Check the manifest status and review availability.',s.returncode!==0);
                 });
             }
-        }catch(e){message(e.message,true)}finally{polling=false;disable()}
+        }catch(e){if(target.value===selected)message(e.message,true)}finally{
+            polling=false;disable();
+            if(target.value!==selected)void poll();
+        }
     }
     async function action(name,extra={}){const key=row?.id;/** @type {DocumentReview} */ const result=await request('document-'+name,{target:target.value,id:key,revision:row?.revision,...extra});showRow(result);await refresh(result.id);message(result.status==='APPLIED'?'Published locally. Review git diff and commit manually.':result.status)}
-    category.onchange=()=>{if(!discard()){category.value=registry.find(t=>t.target_id===scope)?.category||category.value;return}fillTargets();view=null;showRow(null);perform(()=>refresh())};target.onchange=()=>{if(!discard()){target.value=scope;return}view=null;showRow(null);perform(()=>refresh())};el('refresh').onclick=()=>{if(discard())perform(()=>refresh(row?.id))};el('history').onchange=()=>{if(discard())perform(()=>refresh(el('history').value||null));else el('history').value=row?.id||''};
+    category.onchange=()=>{if(!discard()){category.value=registry.find(t=>t.target_id===scope)?.category||category.value;return}fillTargets();view=null;showRow(null);void changeScope()};target.onchange=()=>{if(!discard()){target.value=scope;return}view=null;showRow(null);void changeScope()};el('refresh').onclick=()=>{if(discard())perform(()=>refresh(row?.id))};el('history').onchange=()=>{if(discard())perform(()=>refresh(el('history').value||null));else el('history').value=row?.id||''};
+    el('iterateSolution').onclick=()=>{
+        const attempt=view?.agent_attempt;
+        if(dirty||scope!==target.value||!attempt?.can_iterate||!confirm('Iterate the rejected result with its validation feedback? One new model turn may consume quota.'))return;
+        perform(async()=>{
+            await request('document-iterate',{target:target.value,run_id:attempt.run_id,confirm:true});
+            snapshotPending=true;running=true;disable();message('Iteration launched with validation feedback.');
+            await poll();if(!running)await refresh(row?.id);
+        });
+    };
     function launch(live){if(!discard()||(live&&!confirm('Run OpenCode? This may consume quota or tokens.')))return;perform(async()=>{await request('document-run',{target:target.value,live});dirty=false;snapshotPending=true;running=true;disable();message('Execution launched.');await poll();if(!running)await refresh(row?.id)})}
     el('offline').onclick=()=>launch(false);el('live').onclick=()=>launch(true);el('cancel').onclick=()=>{const id=runId;if(id&&confirm('Cancel this run?'))perform(async()=>{await request('cancel',{run_id:id});await poll()})};el('openCurrent').onclick=()=>{if(discard())perform(()=>action('open',{source:'current'}))};el('openProposal').onclick=()=>{if(discard())perform(()=>action('open',{source:'proposal',proposal_id:view.proposal.proposal_id}))};el('editor').oninput=()=>{dirty=el('editor').value!==row?.content;disable()};el('save').onclick=()=>perform(()=>action('edit',{content:el('editor').value}));el('audit').onclick=()=>perform(()=>action('audit'));el('approve').onclick=()=>perform(()=>action('decide',{decision:'APPROVED',reason:el('reason').value,attest:el('attest').checked}));el('reject').onclick=()=>perform(()=>action('decide',{decision:'REJECTED',reason:el('reason').value}));el('publish').onclick=()=>{if(confirm('Publish exactly the approved version to the working tree? No commit will be created.'))perform(()=>action('publish',{confirm:true}))};window.addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
     perform(async()=>{registry=await request('document-targets');category.replaceChildren(...[...new Set(registry.map(t=>t.category))].map(c=>option(c,c)));fillTargets('readme');await poll();if(!running)await refresh()});setInterval(poll,3000);

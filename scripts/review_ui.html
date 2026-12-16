@@ -14,6 +14,7 @@
 </head><body class="legacy">
 <header><div class="brand"><div class="mark">FLC</div><div><h1>Harness Review</h1><small>IEC 61131-7 · supervised review</small></div></div><div class="toolbar"><a href="/documents">Document review</a><label for="module">Module</label><select id="module"><option>parser</option><option>lexer</option><option>ast</option><option>generator</option><option>repository</option></select><button id="refresh">Refresh</button><button id="reset">Reset workspace</button><button id="offline">Run offline</button><button class="primary" id="live">Run with AI</button></div></header>
 <div id="notice" class="notice hidden" role="status"></div>
+<section class="notice" id="agentAttemptPanel" hidden><div class="topline"><h2>Latest agent result for selected module</h2><button id="iterateSolution" data-locked="true" disabled>Iterate solution</button></div><div id="agentAttempt" class="record-region"></div></section>
 <main class="layout"><aside class="sidebar panel"><div class="topline"><h2>Review inbox</h2></div><p class="muted">Proposals do not modify the repository until you publish an approved version. Decisions are module-specific and bound to exact file and source versions.</p><div class="summary" id="stats"></div><div class="filters" id="filters"><button data-filter="proposals" class="active">Proposals</button><button data-filter="diagrams">Diagrams</button><button data-filter="assets">Assets</button><button data-filter="approved">Approved</button><button data-filter="evidence">Evidence</button><button data-filter="history">History</button></div><input id="search" type="text" placeholder="Filter by name…" aria-label="Filter by name"><div id="items"></div><details><summary>Source snapshot</summary><p class="path" id="snapshot"></p></details><details id="runDetails"><summary>Latest run</summary><div id="runState" class="muted"></div><pre class="log" id="runLog"></pre></details></aside>
     <section class="panel work" id="workspace"><div class="empty"><h2>Select an item</h2><p>Review proposals, manage diagrams, or inspect source evidence.</p></div></section></main>
 <dialog id="resetDialog"><h2>Reset workspace</h2><p>Archive generated review records, decisions, feedback, proposals, evidence, requests and local agent checkpoints for all modules. Start a fresh run afterward. Nothing is deleted from the archive.</p><p>Source files, Markdown documents and Mermaid files stay in the working tree. Published author approvals are kept by default.</p><label class="check"><input type="checkbox" id="resetPublished"><span>Also archive published diagram approval records in doc/diagram_reviews/. This changes the Git working tree and removes the corresponding generator overwrite protection. Keep the Mermaid files.</span></label><div class="field"><label for="resetConfirm">Type RESET to confirm</label><input id="resetConfirm" type="text" autocomplete="off"></div><div class="toolbar"><button id="resetCancel">Cancel</button><button id="resetApply" class="reject">Archive and reset</button></div></dialog>
@@ -102,7 +103,13 @@
     function badge(s,historical=false){return el('span','status '+(['BLOCKED','REJECTED'].includes(s)?'bad':['APPROVED','APPLIED','PUBLISHED_REVIEWED','APPROVAL_REGISTERED'].includes(s)?'good':['EXISTING_NOT_REVIEWED','DERIVED_IMAGE','EXISTING_IMAGE','REFERENCE'].includes(s)?'neutral':'wait'),historical&&s==='APPLIED'?'Approved · published':labels[s]||s)}
     async function request(action,payload){const options=payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':token},body:JSON.stringify(payload)};const response=await fetch('/api/'+action,options);const result=await response.json();if(!response.ok)throw Error(result.error||'Error');return result}
     async function perform(fn){if(busy)return;busy=true;disable();try{await fn()}catch(e){msg(e.message,true)}finally{busy=false;disable()}}
-    function disable(){for(const b of document.querySelectorAll('button')){b.disabled=busy||(running&&['offline','live','reset','resetApply'].includes(b.id))||(running&&b.closest('#workspace')!==null)||b.dataset.locked==='true'}byId('module').disabled=busy||running}
+    let displayedAttempt=null;
+    function disable(){
+        const attempt=data?.module===byId('module').value?(data?.agent_attempt??null):null;
+        if(attempt!==displayedAttempt){ReviewPresentation.agentAttempt(byId('agentAttempt'),attempt);displayedAttempt=attempt;}
+        byId('agentAttemptPanel').hidden=!attempt;
+        byId('iterateSolution').dataset.locked=String(!attempt?.can_iterate||dirty||running);
+        for(const b of document.querySelectorAll('button')){b.disabled=busy||(running&&['offline','live','reset','resetApply'].includes(b.id))||(running&&b.closest('#workspace')!==null)||b.dataset.locked==='true'}byId('module').disabled=busy||running}
     function confirmDirty(){return !dirty||confirm('There are unsaved changes. Discard them?')}
     /** @param {ReviewItem} item */
     function itemTitle(item){return ({rebuild:'Deterministic rebuild',agent:'OpenCode proposal',document:'Current document'})[item.kind]||item.title}
@@ -122,9 +129,19 @@
         const approve=button('Approve',()=>decide('APPROVED'),'approve');actions.append(button('Reject',()=>decide('REJECTED'),'reject'),approve);const publish=button('Publish to doc/',()=>{if(dirty){msg('Save and approve the new version first.',true);return}if(confirm('Apply the exact approved version to doc/? No commit will be created.'))perform(async()=>{row=await request('publish',{id:row.id,confirm:true});setFilter(diagram?'diagrams':'history');row=null;preview=null;show();await refresh();msg('Published to the working tree. Check git status and commit manually.')})},'primary');actions.append(publish);
         function updateActions(){const same=unchanged();approve.textContent=same?'Register approval':diagram&&row.original!==null?'Approve changes':'Approve';publish.textContent=diagram&&row.original!==null?'Publish changes':'Publish to doc/';publish.hidden=same||row.status!=='APPROVED'||dirty;publish.dataset.locked=String(row.status!=='APPROVED'||dirty||same);if(row.status==='APPLIED'){approve.hidden=true;for(const b of actions.querySelectorAll('button'))b.hidden=true}}updateActions();final.append(actions);w.append(final);if(row.events?.length){const history=el('details');history.append(el('summary','','Decision history'));for(const event of row.events.slice().reverse())history.append(el('p','history',event.time+' · '+(labels[event.status]||event.status)+' · '+event.reason));w.append(history)}if(row.status==='APPLIED'){editor.readOnly=true;if(purpose)purpose.disabled=true;if(subject)subject.disabled=true;reason.readOnly=true;attest.disabled=true;for(const b of w.querySelectorAll('button'))b.dataset.locked='true';if(['diagram','document'].includes(row.kind)&&row.original===row.content){w.append(button('Start another review',()=>perform(async()=>{row=await request('reopen',{id:row.id});preview=null;show();await refresh();msg('New review started; history is preserved.')})))}}disable()}
     function setFilter(value){filter=value;for(const b of byId('filters').children)b.classList.toggle('active',b.dataset.filter===filter);list()}
-    byId('filters').onclick=e=>{if(e.target.dataset.filter&&confirmDirty()){row=null;dirty=false;preview=null;show();setFilter(e.target.dataset.filter)}};byId('search').oninput=list;byId('refresh').onclick=()=>perform(refresh);byId('module').onchange=()=>{if(!confirmDirty()){byId('module').value=data?.module||'parser';return}row=null;dirty=false;preview=null;show();perform(refresh)};
+    byId('filters').onclick=e=>{if(e.target.dataset.filter&&confirmDirty()){row=null;dirty=false;preview=null;show();setFilter(e.target.dataset.filter)}};byId('search').oninput=list;byId('refresh').onclick=()=>perform(refresh);byId('module').onchange=()=>{if(!confirmDirty()){byId('module').value=data?.module||'parser';return}row=null;dirty=false;preview=null;show();clearRunDisplay();perform(async()=>{await poll();if(!running)await refresh()})};
     function run(live){if(!confirmDirty())return;if(live&&!confirm('This run uses OpenCode and may consume quota or tokens. Continue?'))return;perform(async()=>{row=null;dirty=false;preview=null;show();/** @type {RunState} */ const result=await request('run',{module:byId('module').value,live});running=result.running;byId('runDetails').open=true;msg('Run started. See the log.');await poll()})}
     byId('offline').onclick=()=>run(false);byId('live').onclick=()=>run(true);
+    byId('iterateSolution').onclick=()=>{
+        const attempt=data?.agent_attempt;
+        if(dirty||data?.module!==byId('module').value||!attempt?.can_iterate||!confirm('Iterate the rejected result with its validation feedback? One new model turn may consume quota.'))return;
+        perform(async()=>{
+            const result=await request('iterate',{module:data.module,run_id:attempt.run_id,confirm:true});
+            row=null;dirty=false;preview=null;show();running=result.running;
+            byId('runDetails').open=true;msg('Iteration launched with validation feedback.');await poll();
+            if(!running)await refresh();
+        });
+    };
     byId('reset').onclick=()=>{if(!confirmDirty())return;byId('resetConfirm').value='';byId('resetPublished').checked=false;byId('resetDialog').showModal()};
     byId('resetCancel').onclick=()=>byId('resetDialog').close();
     byId('resetApply').onclick=()=>perform(async()=>{if(byId('resetConfirm').value!=='RESET')throw Error('Type RESET to confirm.');/** @type {ResetResponse} */ const result=await request('reset',{confirmation:'RESET',include_published:byId('resetPublished').checked});byId('resetDialog').close();row=null;dirty=false;preview=null;running=false;byId('search').value='';setFilter('proposals');show();await refresh();await poll();msg('Workspace reset. Archived at '+result.archive+'. Published files were preserved. Run offline or with AI to start again.')});
@@ -132,12 +149,21 @@
     const cancelButton=button('Cancel run',()=>{const runId=cancelRunId;if(!runId||!confirm('Cancel this Harness run?'))return;perform(async()=>{await request('cancel',{run_id:runId});cancelButton.dataset.locked='true';msg('Cancellation requested. Waiting for the Harness to finish.');await poll()})},'reject');
     cancelButton.dataset.locked='true';cancelButton.disabled=true;byId('runDetails').insertBefore(cancelButton,byId('runLog'));
     let pollingLegacy=false;
+    function clearRunDisplay(){
+        cancelRunId=null;cancelButton.dataset.locked='true';
+        byId('runState').textContent='Loading execution for selected module…';
+        delete byId('runState').dataset.renderKey;
+        byId('runLog').textContent='';
+        disable();
+    }
     async function poll(){
+        const selected=byId('module').value;
         if(pollingLegacy)return;
         pollingLegacy=true;
         try{
             /** @type {RunState} */
-            const state=await request('run');
+            const state=await request('run?module='+encodeURIComponent(selected));
+            if(byId('module').value!==selected)return;
             const was=running;
             running=state.running||!!state.workspace_busy;
             cancelRunId=state.running&&state.run_id&&!state.cancel_requested?state.run_id:null;
@@ -146,7 +172,10 @@
             ReviewPresentation.updateLog(byId('runLog'),state.log_tail||'');
             if(was&&!running){await refresh();msg('Workspace available. Review the statuses and reports; a blocked proposal is an audit outcome.')}
             disable();
-        }catch(e){msg(e.message,true)}finally{pollingLegacy=false}
+        }catch(e){if(byId('module').value===selected)msg(e.message,true)}finally{
+            pollingLegacy=false;
+            if(byId('module').value!==selected)void poll();
+        }
     }
     window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault()}});perform(refresh);setInterval(poll,3000);
 </script></body></html>

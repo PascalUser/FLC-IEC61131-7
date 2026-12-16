@@ -236,7 +236,7 @@ class SessionStore:
 
     def save(self, step_id: str, command: Sequence[str], repo_digest: str,
              session_id: str, state: str, model: Optional[str], *,
-             provisional: bool = False) -> None:
+             provisional: bool = False, validation_failure: Optional[str] = None) -> None:
         if not SESSION_ID.fullmatch(session_id) or state not in {"PAUSED", "COMPLETED"}:
             raise ValueError("Invalid OpenCode checkpoint")
         path = self._path(step_id)
@@ -252,4 +252,6 @@ class SessionStore:
             "repository_sha256": repo_digest,
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
+        if state == "PAUSED" and isinstance(validation_failure, str) and validation_failure:
+            payload["validation_failure"] = validation_failure[:1200]
         atomic_write_json(path, payload)

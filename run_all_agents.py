@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 
 from scripts.agent_edits import build_patch_from_edits
+from scripts.agent_feedback import feedback_prompt, require_iteration_feedback, result_markers
 from scripts.agent_repair import repair_agent_turn
 from scripts.document_evidence import (
     report_path, require_current_evidence, resolve_targets, step_token, validate_inspected_sources,
@@ -143,6 +144,7 @@ class StepRecord:
     log_file: Optional[str] = None
     proposed_patch_file: Optional[str] = None
     agent_outcome: Optional[str] = None
+    agent_reason: Optional[str] = None
     inspected_sources: List[str] = field(default_factory=list)
     evidence: List[dict] = field(default_factory=list)
     evidence_request_ids: List[str] = field(default_factory=list)
@@ -516,11 +518,7 @@ def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
     This checks structural evidence, not the truth of natural-language claims.
     A Git dry-run never applies or commits an agent's proposed changes.
     """
-    markers = [line[len(AGENT_RESULT_PREFIX):].strip()
-               for line in output_text.splitlines()
-               if line.startswith(AGENT_RESULT_PREFIX)]
-    if len(markers) != 1:
-        raise ValueError("expected exactly one HARNESS_RESULT_JSON line")
+    markers = result_markers(output_text, AGENT_RESULT_PREFIX)
     try:
         report = json.loads(markers[0])
     except json.JSONDecodeError as exc:
@@ -597,10 +595,7 @@ def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
 def validate_agent_output(output_text: str, repo_root: Path) -> dict:
     """Check the legacy contract and validate all requests before writing a registry."""
     validated = _validate_agent_output_legacy(output_text, repo_root)
-    lines = [line[len(AGENT_RESULT_PREFIX):].strip() for line in output_text.splitlines()
-             if line.startswith(AGENT_RESULT_PREFIX)]
-    if len(lines) != 1:
-        raise ValueError("expected exactly one HARNESS_RESULT_JSON line")
+    lines = result_markers(output_text, AGENT_RESULT_PREFIX)
     report = json.loads(lines[0])
     requests = report.get("evidence_requests", [])
     if not isinstance(requests, list) or len(requests) > 100:
@@ -647,6 +642,7 @@ def load_previous_succeeded(state_file: Path) -> Dict[str, StepRecord]:
                 log_file=item.get("log_file"),
                 proposed_patch_file=item.get("proposed_patch_file"),
                 agent_outcome=item.get("agent_outcome"),
+                agent_reason=item.get("agent_reason"),
                 inspected_sources=list(item.get("inspected_sources") or []),
                 evidence=list(item.get("evidence") or []),
                 evidence_request_ids=list(item.get("evidence_request_ids") or []),
@@ -802,6 +798,7 @@ def execute_step(
         session_store: Optional[SessionStore] = None,
         model_override: Optional[str] = None,
         repair_invalid_result: bool = False,
+        iteration_feedback: Optional[dict] = None,
         jsonl_output: bool = False,
         agent_record: Optional[StepRecord] = None,
         agent_timeout: int = DEFAULT_AGENT_TIMEOUT,
@@ -837,20 +834,33 @@ def execute_step(
                 print("WARNING: Git snapshot unavailable; session checkpoint disabled", file=sys.stderr)
             else:
                 previous = session_store.load(spec.step_id, spec.command, snapshot)
-                if previous is not None:
+                # An explicit retry belongs to the rejected attempt, not to
+                # another checkpoint that happens to use the same task.
+                if isinstance(previous, dict) and (
+                        iteration_feedback is None
+                        or previous["session_id"] == iteration_feedback.get("session_id")):
                     rec.resumed_session = True
                     if previous.get("provisional") is True:
                         print("WARNING: Resuming an early session checkpoint; "
                               "the previous turn did not finish identity reconciliation", file=sys.stderr)
-                    rec.opencode_session_id = previous["session_id"]
+                    rec.opencode_session_id = str(previous["session_id"])
                     continuation = CONTINUE_PROMPT
                     if target is not None:
                         continuation += "\n" + spec.command[-1]
+                    if iteration_feedback is None:
+                        continuation += feedback_prompt(previous.get("validation_failure"))
                     command = command[:-1] + ["--session", rec.opencode_session_id, continuation]
             if not rec.resumed_session:
                 # A newer attempt supersedes any obsolete checkpoint, even if
                 # the new process never produces a session ID.
                 session_store.invalidate(spec.step_id)
+        if iteration_feedback is not None:
+            # New session if the previous source/task identity no longer matches.
+            # In either case the new turn receives the rejected result diagnostic.
+            command[-1] += feedback_prompt(iteration_feedback["reason"])
+            print(f"[ITERATE] {spec.step_id}: " +
+                  ("compatible session resumed" if rec.resumed_session else "new session with feedback"),
+                  flush=True)
     expected_session = rec.opencode_session_id
     session_observer = None
     if session_store is not None and snapshot and use_jsonl:
@@ -1048,8 +1058,13 @@ def execute_step(
                 else:
                     exc = None
             if exc is not None:
+                failure = f"invalid-agent-result: {exc}"
+                if session_store is not None and snapshot and rec.opencode_session_id:
+                    session_store.save(spec.step_id, spec.command, snapshot,
+                                       rec.opencode_session_id, "PAUSED", model_override,
+                                       validation_failure=failure)
                 rec.transition_to(StepState.FAILED,
-                                  reason=f"invalid-agent-result: {exc}",
+                                  reason=failure,
                                   returncode=1, duration_sec=time.monotonic() - t0)
                 print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
                 return
@@ -1080,6 +1095,7 @@ def execute_step(
             check_cancel(cancel_requested)
         elapsed = time.monotonic() - t0
         rec.agent_outcome = agent_result["outcome"]
+        rec.agent_reason = agent_result.get("reason")
         rec.inspected_sources = agent_result["inspected_sources"]
         rec.evidence = agent_result["evidence"]
         if rec.agent_outcome == "BLOCKED":
@@ -1247,6 +1263,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Spend at most one extra model call to repair an invalid response; requires --resume-agent-sessions.",
     )
     parser.add_argument(
+        "--iterate-agent-result", nargs=2, metavar=("STEP", "RUN_ID"),
+        help="Explicitly retry the latest rejected Review Manager agent result with its diagnostic.",
+    )
+    parser.add_argument(
         "--source-first-docs",
         action="store_true",
         help="Opt in to module evidence, request resolution, reconstruction and independent audit (0042–0047).",
@@ -1323,6 +1343,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"ERROR: Unknown step ID in --from-step: {args.from_step}", file=sys.stderr)
         return 2
 
+    if args.iterate_agent_result:
+        step_id, _ = args.iterate_agent_result
+        order = [s.step_id for s in specs]
+        if (not args.resume_agent_sessions or args.skip_opencode or args.dry_run or args.resume
+                or not any(s.step_id == step_id and s.kind == "opencode" for s in specs)
+                or (only_ids is not None and step_id not in only_ids)
+                or (args.from_step and order.index(step_id) < order.index(args.from_step))):
+            print("ERROR: Iteration requires a selected live agent step and session checkpoints", file=sys.stderr)
+            return 2
+
     # Acquire before reading previous state or touching any shared artifacts.
     # The lock belongs to this process in the actual execution environment,
     # not to a Docker CLI wrapper or an in-memory review server.
@@ -1339,6 +1369,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
                       only_ids: Optional[Set[str]]) -> int:
+    iteration = None
+    if args.iterate_agent_result:
+        try:
+            # Recheck inside the authoritative workspace lock, before the new
+            # run writes its manifest or invalidates any proposal.
+            iteration = require_iteration_feedback(ROOT, *args.iterate_agent_result)
+        except (OSError, ValueError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
     state_file = args.state_file if args.state_file.is_absolute() else (ROOT / args.state_file)
     resumed_map = load_previous_succeeded(state_file) if args.resume else {}
 
@@ -1498,6 +1537,8 @@ def _execute_pipeline(args: argparse.Namespace, specs: Sequence[StepSpec],
                 model_override=args.opencode_model,
                 repair_invalid_result=args.repair_invalid_agent_result,
                 jsonl_output=args.source_first_docs,
+                **({"iteration_feedback": iteration} if iteration and
+                   iteration["step_id"] == spec.step_id else {}),
                 **({"run_id": run_id} if spec.document_target_id else {}),
                 agent_record=(next((item for item in records if item.step_id ==
                                     "docs_update_" + spec.step_id.removeprefix("docs_audit_")), None)

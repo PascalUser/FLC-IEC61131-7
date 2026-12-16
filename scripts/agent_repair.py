@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
+from scripts.agent_feedback import feedback_prompt
 from scripts.live_process_log import LiveProcessLog
 from scripts.opencode_sessions import (
     SessionIdentityError, extract_json_event_errors, parse_json_events, session_ids,
@@ -52,6 +53,9 @@ def repair_agent_turn(
         "using edits; do NOT repeat your prior diff or earlier result markers. "
         "Follow .opencode/agents/PATCH_POLICY.md; do not edit tracked files."
     )
+    # Preserve the registered-document inventory and target restrictions in
+    # every repair, not just in the initial turn.
+    prompt += "\nOriginal task:\n" + original_command[-1] + feedback_prompt(failure)
     cmd = list(original_command[:-1])
     if model:
         cmd += ["--model", model]
