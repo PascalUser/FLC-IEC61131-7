@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
 """
-Counts are descriptive inventory metrics, not quality scores. JaCoCo coverage
-is included only when its XML report is present. No estimated complexity,
-hard-coded distributions, or synthetic one-category charts are generated.
+Counts are descriptive inventory metrics, not quality scores. A missing JaCoCo
+XML report is generated with Maven unless automatic Maven execution is disabled.
+No estimated complexity, hard-coded distributions, or synthetic one-category
+charts are generated.
 """
 import argparse
-import xml.etree.ElementTree as ET
+import os
+import subprocess
+import sys
+import xml.etree.ElementTree as etree
 from pathlib import Path
 
-if __package__:
-    from .metrics_evidence import provenance, validate_statistics
-    from .evidence_requests import _safe_output_dir, _write_json
-else:
-    from metrics_evidence import provenance, validate_statistics
-    from evidence_requests import _safe_output_dir, _write_json
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.evidence_requests import _safe_output_dir, _write_json  # noqa: E402
+from scripts.metrics_evidence import COVERAGE_PATH, provenance, validate_statistics  # noqa: E402
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-ROOT = Path(__file__).resolve().parent.parent
 PRODUCTION = ROOT / "src/main/java/compiler"
 TESTS = ROOT / "src/test/java"
 OUTPUT = ROOT / "output/charts/general_statistics.png"
@@ -75,11 +78,22 @@ def test_inventory():
     }
 
 
+def ensure_jacoco_report():
+    """Generate missing coverage before collecting or fingerprinting sources."""
+    report = ROOT / COVERAGE_PATH
+    if report.is_file() or os.environ.get("FLC_HARNESS_SKIP_MAVEN") == "1":
+        return
+    print("JaCoCo report missing; running mvn test...", flush=True)
+    subprocess.run(["mvn", "test"], cwd=ROOT, stdin=subprocess.DEVNULL, check=True)
+    if not report.is_file():
+        raise RuntimeError(f"mvn test completed without generating {COVERAGE_PATH}")
+
+
 def jacoco_coverage():
-    report = ROOT / "target/site/jacoco/jacoco.xml"
-    if not report.exists():
+    report = ROOT / COVERAGE_PATH
+    if not report.is_file():
         return None
-    root = ET.parse(report).getroot()
+    root = etree.parse(report).getroot()
     totals = {m: [0, 0] for m in MODULES}  # covered, missed
     for package in root.findall(".//package"):
         parts = package.get("name", "").split("/")
@@ -110,6 +124,7 @@ def main():
                         help="Write JSON without rendering the PNG.")
     args = parser.parse_args()
 
+    ensure_jacoco_report()
     modules = module_inventory()
     tests = test_inventory()
     coverage = jacoco_coverage()

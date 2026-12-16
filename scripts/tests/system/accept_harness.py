@@ -231,7 +231,8 @@ def main(argv=None) -> int:
         docker = ["docker", "compose"]
         prefix = docker + ["exec", "-T", "--interactive=false", "-u", "devuser"]
         isolated = prefix + ["-w", "/workspace/" + workspace.relative_to(root).as_posix(), "docs",
-                             "env", "-u", "GOOGLE_GENERATIVE_AI_API_KEY", "-u", "OPENROUTER_API_KEY"]
+                             "env", "-u", "GOOGLE_GENERATIVE_AI_API_KEY", "-u", "OPENROUTER_API_KEY",
+                             "FLC_HARNESS_SKIP_MAVEN=1"]
         require(stage("compose_config", docker + ["config", "--quiet"], 60), "Invalid Compose configuration")
         require(stage("container_smoke", prefix + ["docs", "bash", "scripts/tests/system/smoke_docs_container.sh"], 180),
                 "Container smoke failed")
@@ -272,6 +273,8 @@ def main(argv=None) -> int:
                                               "paths=[x['path'] for x in r['items'] if x['status']=='PUBLISHED_REVIEWED']; "
                                               "assert all('doc/diagrams/'+x in paths for x in " + repr(APPROVED) + "); print(paths)"])
         report["evidence"] = verify_results(workspace)
+        require(report["evidence"]["jacoco_line_coverage_available"] == args.maven,
+                "JaCoCo coverage availability disagrees with --maven")
         require(all(row["status"] == "PASSED" for row in report["stages"]), "One or more acceptance stages failed")
         report["status"] = "PASSED_OFFLINE"
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:

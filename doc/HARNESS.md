@@ -216,7 +216,7 @@ docker compose exec -u devuser docs python3 scripts/synthesize_thesis_context.py
 docker compose exec -u devuser docs bash scripts/build_thesis.sh
 ```
 
-The statistics generator counts Java files, non-comment source lines and test classes; line coverage is included only if a JaCoCo XML report exists. The report alone does not prove a fresh test run. Run `mvn verify` in the same environment when current coverage is required. Counts are descriptive, not quality scores. Unsupported measurements must be requested or omitted. `--json-only` skips rendering the chart.
+The statistics generator counts Java files, non-comment source lines and test classes. If `target/site/jacoco/jacoco.xml` is missing, it runs `mvn test` from the repository root before collecting or fingerprinting source metrics. Maven failures or a missing report after Maven completes fail the statistics step. An existing report is reused and does not prove a fresh test run. Set `FLC_HARNESS_SKIP_MAVEN=1` in the execution environment to disable automatic Maven execution; missing coverage then remains unavailable. This also applies to thesis builds and pipeline runs. Maven may regenerate the lexer in the source tree as configured in the POM. Run `mvn verify` in the same environment when current coverage is required. The report is bound to the `test` phase and is not combined integration/system coverage. Counts are descriptive, not quality scores. Unsupported measurements must be requested or omitted. `--json-only` skips rendering the chart.
 
 The synthesis extracts existing module text and Mermaid content plus validated statistics into `output/synthesis/context.json`. It is an inventory for agents, not an independent factual audit. The existing chapter mapping and architecture summary require verification against sources.
 
@@ -270,8 +270,10 @@ artifact hashes, embedded thesis figures and unchanged original and copied sourc
 Each stage has its own log; `report.json` records the result. A successful offline
 run is not author approval of documentation or proof of a live provider workflow.
 Use `--maven` to also run Maven verify in the isolated copy, which may download
-build dependencies. Without it no existing coverage report is copied and missing
-JaCoCo coverage must remain unavailable. Delete the isolated run directory after
+build dependencies. Acceptance disables automatic Maven execution in all nested
+statistics and thesis stages using `FLC_HARNESS_SKIP_MAVEN=1`. Without `--maven`,
+no existing coverage report is copied and JaCoCo coverage must remain unavailable.
+Delete the isolated run directory after
 review if its logs and generated files are no longer needed. Never delete the
 active review workspace or OpenCode named volume as part of acceptance.
 
