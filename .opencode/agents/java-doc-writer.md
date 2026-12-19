@@ -32,7 +32,7 @@ Hard rules:
 14. **Spell checking**: All Javadoc comments and Parser.y semantic action comments MUST be free of spelling errors (run `codespell` or `cspell`)
 
 Validation workflow:
-1. Run `python3 scripts/audit_javadocs.py` and consult `output/javadoc_audit.json`; inspect each flagged handwritten Java/test declaration and private helper, excluding generated Parser.java and Lexer.java.
+1. Run `python3 scripts/src/audit_javadocs.py` and consult `output/javadoc_audit.json`; inspect each flagged handwritten Java/test declaration and private helper, excluding generated Parser.java and Lexer.java.
 2. **Scan Parser.y for undocumented semantic actions** - comments must be `/** ... */` INSIDE `{ ... }`, not before the grammar production; manually inspect action forms omitted by the heuristic scanner.
 3. **Scan all Javadoc comments and Parser.y comments for spelling errors** - run spell checker on comments
 4. Run `mvn javadoc:javadoc` - capture all warnings

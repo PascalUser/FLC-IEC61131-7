@@ -1,44 +1,51 @@
-# Resultados: cobertura del estándar
+# Resultados y alcance de la validación
 
-## Subconjunto soportado
+## Del programa fuente al controlador
 
-A partir de la gramática (`Parser.y`) y el lexer (`Lexer.flex`), el compilador reconoce:
+Los programas de péndulo invertido, estacionamiento de un camión y autoenfoque recorrieron la cadena de compilación y produjeron los archivos esperados en las pruebas de referencia. Estos casos combinan entradas enteras, términos de pertenencia, inferencia por mínimos y máximos y salidas discretas con CoGS. La ejecución verifica esas combinaciones concretas. Una evaluación de conformidad con IEC 61131-7 exigiría una matriz independiente de requisitos normativos y casos de prueba.
 
-* Los cuatro tipos derivados de IEC 61131-3 Anexo B: enumerado, subrango, arreglo y estructura, incluyendo estructuras anidadas y arreglos multidimensionales de estructuras con inicializadores parciales y factores de repetición (`N(valor)`).
-* Entre los subtipos elementales listados en `Subtype.java` se encuentran booleano, enteros con/sin signo (8/16/32/64 bits), reales (32/64 bits), temporales (`TIME`, `DATE`, `TIME_OF_DAY`, `DATE_AND_TIME`), cadenas de bits (`BYTE`/`WORD`/`DWORD`/`LWORD`) y cadenas de caracteres (`STRING`/`WSTRING`).
-* Bloques `FUZZIFY`/`DEFUZZIFY` (términos lingüísticos como *singleton* o lista de puntos, métodos de defuzzificación `COG`/`COGS`/`COA`/`LM`/`RM`) y `RULEBLOCK` (operadores `AND`/`OR`/`ACT`/`ACCU`, condiciones con `IS`/`NOT`, conclusiones múltiples con peso opcional `WITH`), a nivel sintáctico.
-* Bloques `OPTION` con pragmas.
+El límite de la traducción se hizo explícito en las pruebas negativas. Por ejemplo, una disyunción se puede representar durante el análisis y se rechaza al adaptar las reglas. Análogamente, una salida definida mediante una forma extendida se rechaza donde se requieren valores aislados. La distinción permite explicar por qué una construcción reconocida no llega al C++.
 
-## Resultados cuantitativos
+El máximo error del péndulo se observó con velocidad 226. La figura recorre los 256 códigos del ángulo a esa velocidad para mostrar cómo varía la pérdida en torno al máximo.
 
-El gráfico permite comparar la cantidad de código de producción con el de pruebas. La cobertura responde a otra pregunta: qué líneas se ejecutaron durante la medición. Por eso su lectura depende de la disponibilidad del informe de JaCoCo.
+[Error de la fuerza para velocidad 226 en el péndulo invertido](../../output/charts/pendulum_error.png){#fig-experiment width=100%}
 
-[Inventario de fuentes Java y cobertura de líneas cuando está disponible](../../output/charts/general_statistics.png)
+Para el ángulo 129, el cálculo real entrega 74,665 y el cuantizado devuelve 70. Apenas tres posiciones después, en 132, ambos devuelven 51. La diferencia depende de los términos activos y de cómo las pendientes enteras modifican sus pesos.
 
-El gráfico se genera a partir de las fuentes de producción y de pruebas. Las líneas no vacías y no exclusivamente de comentario son un indicador descriptivo, no una medida de calidad. La cobertura de líneas requiere el XML de JaCoCo; su existencia no demuestra que las pruebas se hayan ejecutado recientemente. La complejidad, el acoplamiento y otras métricas requieren extractores validados antes de publicar valores. No se presentan estimaciones anteriores como resultados vigentes.
+## Error numérico en la grilla completa
 
-## Extensibilidad hacia IEC 61131-3
+Se utilizó `SimulationComparison` con paso uno sobre los controladores de ocho bits almacenados en `src/test/resources/golden/luca`. Para el péndulo y el camión se recorrieron 65 536 pares de entradas por programa. Para el autoenfoque se recorrieron 16 777 216 ternas y se evaluaron las tres salidas en cada punto. Se informan errores absolutos en la escala 0 a 255, redondeados a tres decimales. Las dos últimas columnas cuentan las salidas indefinidas en el cálculo cuantizado y en la referencia.
 
-La siguiente tabla plantea posibles extensiones y las partes del compilador que sería necesario revisar. Su viabilidad debe evaluarse con implementaciones y pruebas específicas.
+| Controlador y salida   | Media |  Máx. | Indef. cuant. | Indef. ref. |
+|:-----------------------|------:|------:|--------------:|------------:|
+| Péndulo, fuerza        | 0,837 | 4,665 |             0 |           0 |
+| Camión, dirección      | 0,226 | 4,389 |           512 |         512 |
+| Autoenfoque, izquierda | 0,204 | 3,876 |             0 |           0 |
+| Autoenfoque, centro    | 0,370 | 4,456 |             0 |           0 |
+| Autoenfoque, derecha   | 0,204 | 3,876 |             0 |           0 |
 
-| Extensión                        | Cómo se logra                                                                                              |
-|----------------------------------|------------------------------------------------------------------------------------------------------------|
-| **ST (Structured Text)**         | Extender gramática `Parser.y` con expresiones ST; reutilizar `SymbolTable`, `LexemeInfo`, `Initialization` |
-| **LD/FBD/SFC/IL**                | Nuevos parsers generados (Bison/Flex) compartiendo `SymbolTable`, `LexemeInfo`, `DiagnosticsHandler`       |
-| **Nuevo tipo IEC**               | Añadir `Subtype` + caso en `Factory` + reglas gramaticales                                                 |
-| **Nueva familia numérica**       | Subclase `NumbersAnalyzer`/`BaseNumbersAnalyzer` + registrar en `LexicalAnalyzers`                         |
-| **Nuevo tipo de inicialización** | Subclase `Initialization` + registrar en `Factory`                                                         |
-| **Nueva categoría léxica**       | Cadena `Transformer` en `LexicalPreprocessors` + `SemanticAnalyzer` en `LexicalAnalyzers`                  |
-| **Nueva regla gramatical**       | Reglas en `Parser.y` + acciones semánticas usando `Publisher`/`LexemeInfoBuilder`                          |
-| **Nuevo diagnóstico**            | Subclase `Error`/`Warning` + registrar en `DiagnosticsHandler`                                             |
+En el péndulo, el máximo se observó en (129, 226). Equivale aproximadamente al 1,83 % del fondo de escala y queda por debajo del límite de cinco unidades establecido en la prueba de regresión. La comparación cubre todos los pares discretos de ese programa. Un controlador con otros términos de pertenencia puede presentar una desviación diferente.
 
-## Trabajo pendiente — marcado explícitamente en el código
+En el autoenfoque, los dos canales laterales presentan los mismos valores de media y máximo al nivel de precisión informado. Los vectores que alcanzan el máximo son (23, 10, 61) para la izquierda y (61, 10, 23) para la derecha. El canal central alcanza su máximo en (11, 79, 23). Informar únicamente el promedio del controlador ocultaría que la salida central tiene un error medio mayor que cada lateral.
 
-El propio código fuente documenta, vía comentarios `// TODO:`, las verificaciones semánticas que quedan fuera del alcance de esta versión:
+## El caso del camión
 
-* Control de errores sobre enumerados literales inexistentes (`initialized_custom_with_identifier`, `initialized_enumerated`)
-* Chequeo semántico de rangos de subrango (`range`)
-* Conversión de constantes con prefijo de tipo (`numeric_constant`)
-* Verificación de compatibilidad de tipo entre un prefijo temporal y su literal (`time_constant`)
+El error medio del camión es menor que el del péndulo. Sin embargo, en 512 de 65 536 entradas, un 0,78125 % de la grilla, la versión cuantizada carece de salida. La referencia registra también 512 casos. El máximo entre los pares comparables se alcanza en (173, 154).
 
-Estas quedan propuestas como trabajo futuro en el Capítulo 11.
+Los términos del ángulo del camión tienen grado cero en los extremos 0 y 255. Para cada extremo hay 256 posiciones posibles de la otra entrada. En esas dos franjas ninguna regla aporta peso al centroide. Las 512 combinaciones explican la totalidad de las ausencias en cada modelo. El promedio de 0,226 se calcula sobre las 65 024 combinaciones restantes. Este resultado muestra por qué es necesario informar la ausencia de respuesta además del error.
+
+La política `DEFAULT` del programa no se implementa en el código emitido. El compilador advierte al respecto, pero la expresión del centroide sigue dividiendo por la suma de los grados. Aumentar el ancho de representación no resolvería por sí solo el problema, ya que la referencia real también queda indefinida en esos puntos.
+
+## Reproducción y límites
+
+La medición se puede repetir desde la raíz del proyecto tras compilar las clases de prueba. El programa auxiliar utiliza las mismas clases de análisis y simulación del repositorio. Enumera la salida, el tamaño de la grilla, los dos conteos de indefinición, los errores y un vector que alcanza el máximo. Con un JDK que admite la ejecución directa de archivos fuente, se utiliza el siguiente comando.
+
+```bash
+mvn test-compile
+java -Xmx512m -cp target/classes:target/test-classes \
+    scripts/src/MeasureControllers.java
+```
+
+El archivo `controllers-e032fad.csv` conserva la salida completa de la medición. Al agregar `--slice` al comando se reproduce la serie `pendulum-e032fad.csv` utilizada para la figura. Ambas series están en `doc/thesis/evidence/` y corresponden a la revisión indicada en sus nombres.
+
+La grilla es exhaustiva para estos dominios, de modo que el promedio no procede de una muestra aleatoria. La principal limitación es la selección de programas y el uso compartido del modelo. Los resultados no cuantifican la diferencia entre el controlador simulado y un circuito sintetizado ni el comportamiento de una planta en el tiempo.

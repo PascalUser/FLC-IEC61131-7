@@ -43,9 +43,9 @@ Total: 7 Java source files in this scope, excluding package and module descripto
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [simulation_class_diagram.mmd](../diagrams/simulation_class_diagram.mmd)
-- [simulation_comparison_sequence.mmd](../diagrams/simulation_comparison_sequence.mmd)
-- [simulation_package_flowchart.mmd](../diagrams/simulation_package_flowchart.mmd)
+- [simulation_class_diagram.mmd](../diagram/simulation_class_diagram.mmd)
+- [simulation_comparison_sequence.mmd](../diagram/simulation_comparison_sequence.mmd)
+- [simulation_package_flowchart.mmd](../diagram/simulation_package_flowchart.mmd)
 
 ## Charts
 

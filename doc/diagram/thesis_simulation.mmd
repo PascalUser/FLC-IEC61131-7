@@ -1,0 +1,7 @@
+flowchart TD
+    M["Mismo modelo y vector de entrada"] --> R["Referencia real"]
+    M --> Q["Simulación cuantizada"]
+    R --> C{"¿Ambas salidas definidas?"}
+    Q --> C
+    C -->|Sí| E["Acumular error absoluto y máximo"]
+    C -->|No| U["Contar ausencias por simulador"]

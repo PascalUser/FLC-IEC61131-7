@@ -1,31 +1,25 @@
 # Marco teórico
 
-## IEC 61131-7 y Fuzzy Control Language
+## Del término lingüístico al valor de control
 
-FCL organiza un programa en un `FUNCTION_BLOCK` con tres tipos de secciones: variables (`VAR_INPUT`, `VAR_OUTPUT`, `VAR`), bloques de lógica difusa (`FUZZIFY`, `DEFUZZIFY`, `RULEBLOCK`) y bloques de opciones de compilación (`OPTION`). Sobre esta base, el estándar reutiliza el sistema de tipos de IEC 61131-3 Anexo B: tipos elementales (`BOOL`, enteros con/sin signo de 8 a 64 bits, `REAL`/`LREAL`, cadenas de bits, temporales, `STRING`/`WSTRING`) y tipos derivados (`STRUCT`, arreglos, subrangos y enumerados anónimos o nombrados).
+En un conjunto difuso, la pertenencia de un elemento se expresa mediante un grado entre cero y uno (Zadeh, 1965). En el ejemplo del péndulo, el término `ns` del ángulo tiene vértices en 103, 117 y 127. Su pertenencia crece linealmente de cero a uno y luego vuelve a cero. Para el valor 120, el punto se encuentra sobre la rama descendente. La proporción que queda hasta el extremo es (127 − 120) / (127 − 117) = 0,7. Ese grado describe la compatibilidad del valor con el término.
 
-## Análisis léxico basado en autómatas finitos
+El bloque `FUZZIFY` reúne las funciones de pertenencia de una entrada. En `RULEBLOCK` se combinan proposiciones sobre esas funciones y se asigna la activación resultante a términos de salida. El bloque `DEFUZZIFY` define cómo obtener un valor concreto. La distinción entre estos tres pasos permite ubicar dónde se introduce una diferencia numérica.
 
-El analizador léxico se generó con **JFlex**, que compila un conjunto de expresiones regulares a un autómata finito determinista (DFA) tabulado. Cada regla léxica dispara una acción semántica que produce un token para el analizador sintáctico. En este proyecto, esa acción semántica se separó explícitamente en dos etapas (ver Capítulo 4):
+En la variante estudiada, la conjunción toma el menor grado de las condiciones presentes. Cuando varias reglas tienen la misma conclusión, se conserva el mayor grado. Cada término de salida es un *singleton*, es decir, un único valor $v_j$. Si su grado acumulado es $g_j$, el método de centro de gravedad de los valores discretos (CoGS) calcula
 
-1. **Preprocesamiento** del lexema crudo mediante una cadena de objetos `Transformer` (patrón *Chain of Responsibility*), que normaliza el texto antes de interpretarlo (remoción de guiones bajos separadores, normalización de mayúsculas, eliminación de ceros no significativos).
-2. **Análisis semántico** del lexema ya normalizado mediante un `SemanticAnalyzer`, que determina su subtipo concreto, valida rangos y lo registra en la tabla de símbolos.
+$$
+y = \frac{\sum_j g_j v_j}{\sum_j g_j}, \qquad \sum_j g_j > 0.
+$$
 
-## Análisis sintáctico LALR1
+Si únicamente se activa el valor 149, cualquier peso positivo produce 149. Con varios valores activos importa la proporción entre sus pesos. Si todos los grados son cero, la expresión carece de resultado. Estas tres situaciones orientan la selección de casos de prueba.
 
-El analizador sintáctico se generó con **GNU Bison** (`esqueleto lalr1.java`), a partir de una gramática libre de contexto anotada con acciones semánticas en Java. Bison construye una tabla de estados LALR(1) que resuelve la gramática con una pila de estados y una pila de valores semánticos, sin necesidad de retroceso (*backtracking*).
+## Representaciones de un compilador
 
-## Patrones de diseño aplicados
+El análisis léxico reconoce unidades del texto mediante reglas regulares. JFlex genera el autómata que recorre la entrada. El analizador sintáctico recibe la categoría de cada unidad y su valor semántico. A partir de la gramática, GNU Bison genera un analizador LALR(1) que decide cuándo desplazar un símbolo o reducir una secuencia a una construcción de la gramática. Las acciones asociadas a las reducciones permiten conservar información para etapas posteriores (Aho et al., 2006).
 
-| Patrón                  | Dónde se usa                                          | Motivo                                                                                       |
-|-------------------------|-------------------------------------------------------|----------------------------------------------------------------------------------------------|
-| Chain of Responsibility | `lexer.transformers.Transformer`                      | Componer normalizaciones léxicas independientes y reordenables                               |
-| Builder                 | `utils.builders.LexemeInfoBuilder`                    | Construir `LexemeInfo` de forma incremental durante la reducción de reglas gramaticales      |
-| Repository              | `utils.SymbolTable`                                   | Punto único de verdad para toda la información semántica resuelta                            |
-| Strategy                | `lexer.semantics.numbers.NumbersAnalyzer` y subclases | Un algoritmo de parseo/rango distinto por familia numérica (natural, entero, real, con base) |
-| Template Method         | `lexer.semantics.numbers.NumbersAnalyzer` y subclases | Estructura común de parseo/validación con pasos especializados por subclase                  |
-| Publisher               | `parser.facades.Publisher`                            | Separar construcción incremental de metadatos de su publicación atómica                      |
-| Composite               | `parser.initializations.Initialization` y subclases   | Tratar inicializaciones simples y compuestas uniformemente                                   |
-| Name Mangling           | `parser.utils.NameMangler`                            | Resolver nombres compuestos en tabla plana sin colisiones                                    |
+El árbol sintáctico abstracto (AST) retiene relaciones como la dependencia de una conclusión respecto de una condición. La tabla de símbolos permite averiguar qué declara el nombre citado en esa condición. La adaptación, también llamada *lowering*, transforma ambas representaciones en otra más próxima a las operaciones del destino. El número de bits, las posiciones de las variables y los índices de los términos adquieren allí un significado operativo.
 
-Estos patrones se retoman con más detalle, y con las clases concretas involucradas, en los Capítulos 4 y 5.
+## Mantenibilidad como criterio de diseño
+
+Una forma de examinar la mantenibilidad es elegir una modificación concreta e identificar las partes que deben cambiar y las pruebas que permiten verificarla. Por ejemplo, admitir una entrada omitida en una regla exige mantener coherentes la representación intermedia, el evaluador y los simuladores. La cantidad de clases, la complejidad y las dependencias complementan ese análisis. Para medir el esfuerzo real de mantenimiento se necesitarían, además, registros comparables de tiempo y defectos.

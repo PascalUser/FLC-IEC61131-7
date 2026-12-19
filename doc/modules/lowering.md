@@ -69,9 +69,9 @@ The following test files explicitly import a type or package in this scope. Asso
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [lowering_class_diagram.mmd](../diagrams/lowering_class_diagram.mmd)
-- [lowering_controller_sequence.mmd](../diagrams/lowering_controller_sequence.mmd)
-- [lowering_package_flowchart.mmd](../diagrams/lowering_package_flowchart.mmd)
+- [lowering_class_diagram.mmd](../diagram/lowering_class_diagram.mmd)
+- [lowering_controller_sequence.mmd](../diagram/lowering_controller_sequence.mmd)
+- [lowering_package_flowchart.mmd](../diagram/lowering_package_flowchart.mmd)
 
 ## Charts
 

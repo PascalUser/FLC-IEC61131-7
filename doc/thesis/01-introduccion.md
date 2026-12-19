@@ -1,31 +1,19 @@
 # Introducción
 
-## Motivación
+En un péndulo invertido, la fuerza que aplica el controlador depende del ángulo y de la velocidad. Una de las reglas del ejemplo que acompaña este trabajo indica que, si el ángulo es ligeramente negativo y la velocidad es cercana a cero, corresponde aplicar una fuerza ligeramente positiva. Para ejecutar esa regla se necesita precisar qué significa «ligeramente», cómo se combinan las condiciones y qué valor entrega el controlador cuando varias reglas se activan a la vez.
 
-El estándar **IEC 61131-7** define los *Function Blocks* de Lógica Difusa (Fuzzy Logic Control — FCL) como una extensión del marco de lenguajes para controladores programables establecido en IEC 61131-3. Este estándar permite modelar sistemas de control basados en reglas difusas directamente en el entorno de programación del PLC, integrando bloques de fuzzificación, inferencia y defuzzificación junto con declaraciones de variables y tipos de datos del Anexo B de IEC 61131-3.
+El lenguaje Fuzzy Control Language (FCL) permite describir esas decisiones con variables, términos lingüísticos y reglas. El problema de compilación consiste en conservar sus relaciones al traducirlas a operaciones concretas. En particular, cuando el destino utiliza aritmética entera, la cantidad de bits y el redondeo pueden modificar la respuesta incluso si la traducción conserva la estructura de todas las reglas.
 
-Un compilador de FCL debe distinguir dos preguntas. La primera es si el texto respeta la gramática y permite resolver las declaraciones. La segunda es si el controlador resultante se puede representar mediante las operaciones que admite el generador. Esta tesis examina ambas a partir de las especificaciones JFlex y Bison, del árbol sintáctico y del modelo que recibe el generador de C++.
+## Objetivo y preguntas de trabajo
 
-## Objetivos
+El objetivo general es diseñar, implementar y evaluar un compilador de FCL que produzca código C++ orientado a Vivado HLS para un subconjunto explícito de controladores. La norma IEC 61131-7 proporciona el marco del lenguaje. El sistema de declaraciones y tipos se apoya en construcciones de IEC 61131-3.
 
-**Objetivo general:** Desarrollar un compilador para el lenguaje FCL definido en IEC 61131-7 que procese programas completos, realice análisis léxico y sintáctico, construya una tabla de símbolos semánticamente rica y reporte diagnósticos precisos.
+El trabajo aborda tres preguntas. ¿Qué información debe sobrevivir al análisis para que el generador pueda interpretar cada regla? ¿Dónde conviene distinguir un error del programa de una limitación del destino? ¿Qué diferencia introduce la aritmética cuantizada respecto de un cálculo de referencia? La primera pregunta guía el diseño de la tabla de símbolos y del árbol sintáctico. La segunda determina el contrato de adaptación. La tercera da lugar a una evaluación numérica sobre programas completos.
 
-**Objetivos específicos:**
+## Alcance y método
 
-1. Implementar un analizador léxico basado en JFlex que cubra todos los literales del Anexo B (numéricos, temporales, cadenas, identificadores, palabras reservadas) mediante cadenas de transformadores (Chain of Responsibility) y analizadores semánticos por categoría (Template Method, Strategy).
-2. Implementar un analizador sintáctico LALR(1) basado en GNU Bison que cubra la gramática completa de IEC 61131-7 (bloques FUZZIFY, DEFUZZIFY, RULEBLOCK, OPTION) y declaraciones de variables/tipos del Anexo B.
-3. Diseñar una tabla de símbolos (`SymbolTable`) con almacenamiento diferenciado por tipo de símbolo (SIMPLE, ARRAY, STRUCT, ENUMERATE, SUBRANGE) usando el patrón Repository y DTO inmutable (`LexemeInfo`).
-4. Implementar resolución de nombres jerárquica mediante *name mangling* (`FB#TYPE#FIELD`) para ámbitos anidados (function_block, type, struct, array, enum).
-5. Construir una jerarquía polimórfica de inicializaciones (`Initialization` y subclases) que modele valores por defecto, literales, estructuras anidadas, arrays con repetición y enumerados.
-6. Establecer una estrategia de testing que garantice cobertura léxica, sintáctica y de tabla de símbolos, con métricas de calidad (CYCLO, LOC, coverage, acoplamiento).
-7. Documentar la evolución arquitectónica desde el diseño inicial hasta la implementación final, justificando decisiones en función de la mantenibilidad.
+El desarrollo siguió un ciclo iterativo con una entrega integrada. Se construyeron y probaron por etapas el reconocimiento de lexemas, la gramática, la resolución de nombres, la representación de reglas y la generación. Para estudiar la evolución del diseño se contrastan revisiones de código que resolvieron de formas distintas un mismo problema. Se identifican las consecuencias observables en las pruebas y los costos que permanecen.
 
-## Alcance
+La validación emplea tres controladores del repositorio. Se compara el código producido con archivos de referencia y se recorren las combinaciones de entrada en dos modelos de simulación. Este método permite estudiar la traducción y el error numérico. La síntesis, la frecuencia de reloj, la utilización de recursos de una FPGA y la estabilidad de un lazo físico requieren experimentos adicionales.
 
-La entrada es un programa FCL. En `compiler.FlcCompiler.compile()`, el lexer y el parser comparten la tabla de símbolos y el recolector de diagnósticos. Un error de análisis interrumpe el proceso antes de la generación. Si el análisis termina correctamente, el compilador obtiene el árbol sintáctico e intenta adaptarlo a un modelo de controlador. Esta segunda operación puede rechazar un programa que el parser haya reconocido.
-
-Cuando obtiene el modelo, el generador produce la implementación C++, la cabecera y el banco de pruebas. El capítulo sobre generación estudia esos archivos. La simulación del modelo aporta evidencia sobre casos de prueba concretos. La ejecución física en un PLC o en una FPGA requiere otra clase de verificación.
-
-## Ciclo de vida iterativo con única entrega
-
-La tesis organiza la exposición por responsabilidades del sistema. El historial de cambios y las pruebas permiten examinar la evolución de una implementación concreta. Para atribuir a una iteración una decisión, una motivación o un resultado medido, se requiere la revisión correspondiente del autor.
+El péndulo sirve como ejemplo conductor. Su regla 24 se sigue desde el texto hasta la fila de índices que utiliza el generador. El caso del camión muestra qué ocurre cuando ninguna regla aporta peso y el autoenfoque permite examinar varias salidas para una misma entrada.

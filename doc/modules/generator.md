@@ -100,12 +100,12 @@ The following test files explicitly import a type or package in this scope. Asso
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [codegen_class_diagram.mmd](../diagrams/codegen_class_diagram.mmd)
-- [codegen_controller_sequence.mmd](../diagrams/codegen_controller_sequence.mmd)
-- [codegen_package_flowchart.mmd](../diagrams/codegen_package_flowchart.mmd)
-- [lowering_class_diagram.mmd](../diagrams/lowering_class_diagram.mmd)
-- [lowering_controller_sequence.mmd](../diagrams/lowering_controller_sequence.mmd)
-- [lowering_package_flowchart.mmd](../diagrams/lowering_package_flowchart.mmd)
+- [codegen_class_diagram.mmd](../diagram/codegen_class_diagram.mmd)
+- [codegen_controller_sequence.mmd](../diagram/codegen_controller_sequence.mmd)
+- [codegen_package_flowchart.mmd](../diagram/codegen_package_flowchart.mmd)
+- [lowering_class_diagram.mmd](../diagram/lowering_class_diagram.mmd)
+- [lowering_controller_sequence.mmd](../diagram/lowering_controller_sequence.mmd)
+- [lowering_package_flowchart.mmd](../diagram/lowering_package_flowchart.mmd)
 
 ## Charts
 

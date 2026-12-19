@@ -1,0 +1,6 @@
+example,output,points,undefined_quantized,undefined_reference,mae,max_error,worst_input
+pendulo_invertido,FUERZA,65536,0,0,0.83741097,4.66468843,"[129, 226]"
+EstacionamientoCamion,ANGULODIRECCION,65536,512,512,0.22645533,4.38888889,"[173, 154]"
+Autoenfoque,PROB_IZQ,16777216,0,0,0.20432671,3.87582484,"[23, 10, 61]"
+Autoenfoque,PROB_CEN,16777216,0,0,0.37028459,4.45555556,"[11, 79, 23]"
+Autoenfoque,PROB_DER,16777216,0,0,0.20432671,3.87582484,"[61, 10, 23]"

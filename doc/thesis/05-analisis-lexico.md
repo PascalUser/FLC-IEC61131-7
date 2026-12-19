@@ -1,89 +1,25 @@
 # Análisis léxico
 
-## Pipeline por lexema
+Al leer el programa, el analizador sintáctico necesita saber si el siguiente elemento representa un número, una palabra reservada o un nombre. También necesita su contenido para construir las declaraciones y las reglas. La especificación `Lexer.flex` separa el reconocimiento por expresiones regulares de las operaciones que preparan el valor.
 
-`Lexer.processAndSaveYylval(Transformer, SemanticAnalyzer)` es el punto único por el que pasa todo lexema no trivial (números, cadenas, identificadores, literales temporales). Primero lo transforma, después lo analiza semánticamente:
+Para un literal natural, la regla generada por JFlex llama a `processAndSaveYylval`. El método recibe un transformador y un analizador semántico. El primero prepara el texto y el segundo decide qué información guardar. La siguiente secuencia corresponde a un literal numérico válido.
 
+[Intercambio de categoría y valor durante la lectura de un número](../diagram/thesis_lexer.mmd){#fig-lexer width=81%}
 
-## Cadena de transformadores por familia de lexema
+`yylex()` entrega la categoría y `getLVal()` permite consultar el valor que quedó en `yylval`. La tabla conserva los metadatos del literal. Si vuelve a aparecer la misma clave, `putIfAbsent` permite reutilizar su primera entrada. El esquema muestra la ruta numérica, ya que los separadores y las palabras reservadas pueden resolverse directamente en las reglas léxicas.
 
-Cada categoría de literal tiene su propia cadena de `Transformer` (`lexer.internals.LexicalPreprocessors`), con largo variable según cuántas normalizaciones necesita:
+## Normalización según la familia
 
-| Categoría                             | Transformadores (en orden)                                                                                                                                                 |
-|---------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `INTERVALS`                           | `UnderscoreRemover` → `UpperCaseConverter` → `OmitLeadingZeroMagnitudes` → `OmitTrailingZeroMagnitudes` → `OmitLeadingZerosInMagnitudes` → `OmitTrailingZerosInMagnitudes` |
-| `REALS`                               | `UnderscoreRemover` → `StripTrailingZeros` → `StripLeadingZeros`                                                                                                           |
-| `NATURALS`, `INTEGERS`                | `UnderscoreRemover` → `StripLeadingZeros`                                                                                                                                  |
-| `BINARY`, `OCTAL`, `HEXADECIMAL`      | `UnderscoreRemover` → `StripBaseNumberLeadingZeros`                                                                                                                        |
-| `STRINGS`                             | `StringHexResolver` → `StringEscapeResolver`                                                                                                                               |
-| `WSTRINGS`                            | `WStringHexResolver` (4 dígitos) → `StringEscapeResolver`                                                                                                                  |
-| `IDENTIFIERS`                         | `UpperCaseConverter`                                                                                                                                                       |
-| `DATES`, `DAYTIMES`, `DATE_AND_TIMES` | *(ninguno — `Nothing`)*                                                                                                                                                    |
+El orden de las transformaciones es significativo. En un natural con separadores y ceros iniciales, `UnderscoreRemover` elimina primero los guiones bajos. Luego `StripLeadingZeros` conserva la parte significativa y deja al menos un dígito si el valor es cero. Así, las grafías que expresan el mismo número pueden compartir una clave. En los literales con base, la transformación específica protege el prefijo que indica cómo interpretar los dígitos.
 
-El patrón **Chain of Responsibility** permite componer transformaciones atómicas y reutilizables. Cada `Transformer` decide si modifica el lexema y si delega al siguiente eslabón vía `giveToNext()`.
+Los identificadores se convierten a mayúsculas. Esta operación explica por qué el nombre `angulo` del ejemplo se consulta como `ANGULO`. En las cadenas de caracteres se resuelven secuencias hexadecimales y de escape. Aplicar la normalización de identificadores a las cadenas alteraría su contenido. `LexicalPreprocessors` reúne las cadenas de operaciones de cada familia y permite compartir transformaciones sin imponer una secuencia universal.
 
+Los intervalos temporales requieren además reconocer las magnitudes que componen el valor. Se tratan por separado los ceros de una magnitud y las magnitudes completas que pueden omitirse. Para fechas y horas, la configuración puede conservar el texto antes de delegar la validación en el analizador correspondiente.
 
-<!-- Pending figure review: **Figura 5.1** — Jerarquía de transformadores (Chain of Responsibility). -->
+## Rangos, recuperación y diagnósticos
 
-## Analizadores semánticos numéricos
+`NumbersAnalyzer` fija una secuencia común. Primero interpreta el lexema. Si obtiene un subtipo desconocido, agrega el diagnóstico específico y solicita un valor de recuperación. Finalmente construye la información del literal y devuelve el token. Cada familia define cómo interpretar la entrada y qué recuperación admite.
 
-`lexer.semantics.numbers.NumbersAnalyzer` es la clase base abstracta (patrón *Template Method* + *Strategy*) para `Naturals`, `Integers` y `Reals`, y para los literales con base (`Binary`, `Octal`, `Hexadecimal`, vía `BaseNumbersAnalyzer`). Cada subclase implementa:
+`Naturals` permite observar el límite entre representación y escritura. El número 255 cabe en `USINT`, mientras que 256 necesita `UINT`. Ambos producen la misma categoría sintáctica. La información que los distingue queda en el subtipo de la tabla. Si se excede incluso el máximo de `ULINT`, se registra `NaturalOutOfRange` y se utiliza el máximo representable para continuar el reconocimiento. El valor recuperado debe interpretarse junto con su diagnóstico.
 
-* `parse(lexeme)`: intenta interpretar el lexema y determinar el subtipo más chico que lo puede representar (por ejemplo, `255` es `USINT`, pero `256` ya es `UINT`).
-* `fallback(lexeme)`: valor de reemplazo cuando el lexema excede el rango representable (por ejemplo, un literal más grande que `ULINT_MAX` se trunca a `18446744073709551615` con un `NaturalOutOfRange`).
-* `createDiagnostic(line, lexeme)`: el diagnóstico concreto a reportar.
-
-Los analizadores se registran en `lexer.internals.LexicalAnalyzers` y cubren 14 categorías léxicas: 3 de fecha/hora, 1 de intervalos, 7 numéricas (3 decimales + 4 con base), 2 de cadenas, y 1 de identificadores.
-
-
-## Diagnósticos: error vs. warning
-
-El compilador distingue diagnósticos fatales (`Error`, detienen la compilación) de no fatales (`Warning`, se reporta y se sigue con un valor de reemplazo):
-
-| Severidad       | Diagnósticos                                                                                                                                      |
-|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Error** (6)   | `DateOutOfRange`, `IntervalConstructionError`, `IntervalOutOfRange`, `TimeOfDayOutOfRange`, `DateAndTimeOutOfRange`, `SyntaxError`                |
-| **Warning** (7) | `StringLengthWarning`, `HexadecimalOutOfRange`, `RealOutOfRange`, `NaturalOutOfRange`, `BinaryOutOfRange`, `OctalOutOfRange`, `IntegerOutOfRange` |
-
-* **Error (fatal)**: detiene la compilación. No hay valor de reemplazo semánticamente razonable (literales temporales mal formados).
-* **Warning (no fatal)**: se reporta y se sigue con valor de reemplazo bien definido (desbordamientos numéricos).
-
-
-## Punto de integración único
-
-`Lexer.processAndSaveYylval(Transformer, SemanticAnalyzer)` es el punto único por el que pasa todo lexema no trivial:
-
-```java
-public int processAndSaveYylval(@NonNull Transformer transformer, @NonNull SemanticAnalyzer analyzer) {
-    String preprocessedLexeme = transformer.transform(yytext());
-    SemanticAnalyzer.LexicalContext lexicalContext = new SemanticAnalyzer.LexicalContext(
-            preprocessedLexeme, yyline + 1, this.symbolTable, this.diagnosticsHandler);
-    SemanticAnalyzer.Result result = analyzer.analyze(lexicalContext);
-    this.yylval = result.lexeme;
-    return result.token;
-}
-```
-
-1. **Transforma** el lexema crudo (`yytext()`) con la cadena de `Transformer` correspondiente
-2. **Analiza semánticamente** con el `SemanticAnalyzer` registrado
-3. **Registra** `LexemeInfo` en `SymbolTable` (vía `putIfAbsent`)
-4. **Retorna** token al parser; guarda lexema normalizado en `yylval`
-
-## Tokens y palabras clave
-
-El analizador léxico reconoce 22 palabras clave FCL, 25 palabras clave Anexo B, 20 tipos elementales, 4 literales, y 8 operadores/símbolos (116 no-terminales en la gramática).
-
-## Cómo probarlo
-
-```bash
-# Tests unitarios del lexer — ejemplos FCL en src/test/resources/examples
-mvn test -Dtest=LexerTokenizationTest,LexerSymbolTableTest,LexerDiagnosticHandlerTest
-
-# Tests de transformadores
-mvn test -Dtest='unit.lexer.transformers.*'
-
-# Tests de analizadores semánticos
-# Las pruebas léxicas de diagnóstico se ejecutan con LexerDiagnosticHandlerTest.
-```
-
-Clase de soporte: `utils.supports.ParserTestSupport` (configura lexer + parser + symbol table + diagnostics handler).
+El lexer se verifica por separado en `LexerTokenizationTest` (categorías), `LexerSymbolTableTest` (metadatos) y `LexerDiagnosticHandlerTest` (diagnósticos).

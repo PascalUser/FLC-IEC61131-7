@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Harness · Documents</title>
+    <!--suppress CssUnusedSymbol -->
+    <style>
+        :root{color-scheme:light dark;--line:#8885;--accent:#2563eb}*{box-sizing:border-box}body{font:14px/1.5 system-ui,sans-serif;margin:0}header,main{max-width:1450px;margin:auto;padding:20px}header{border-bottom:1px solid var(--line)}h1,h2,p{margin:0 0 10px}h1{font-size:22px}h2{font-size:17px}a{color:inherit}button,select,input,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--accent);color:white;border-color:var(--accent)}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.panel{border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;min-width:0}.columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}.columns>div{min-width:0}textarea,pre{width:100%;min-height:260px;max-height:600px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace;border:1px solid var(--line);border-radius:6px;padding:10px;margin:5px 0}textarea{resize:vertical;min-height:420px}pre.short{min-height:0;max-height:260px}label{font-weight:600}small{opacity:.8}details{margin-top:10px}summary{cursor:pointer;font-weight:600}#message{white-space:pre-wrap}#message.error{color:#e05252}#reason{width:min(100%,560px)}[hidden]{display:none!important}@media(max-width:800px){.columns{grid-template-columns:1fr}header,main{padding:12px}}
+    </style></head><body class="documents">
+<header><h1>Harness · Document review</h1><p>Registered Markdown targets · source-bound review · no automatic commits</p><a href="/">Legacy modules and diagrams / workspace reset</a></header>
+<main>
+    <div class="panel toolbar"><label for="category">Category</label><select id="category"></select><label for="target">Document</label><select id="target"></select><button id="refresh">Refresh</button><button id="offline">Run offline</button><button id="live" class="primary">Run with AI</button></div>
+    <section class="panel">
+        <div class="panel-heading"><h2>Latest execution</h2><button id="cancel" disabled>Cancel run</button></div>
+        <div id="runState" aria-live="polite">Loading…</div>
+        <div id="heartbeatState"></div>
+        <details open><summary>Execution log</summary><p class="muted">Follows new output when scrolled to the end.</p><pre class="short" id="runLog" tabindex="0"></pre></details>
+    </section>
+    <section class="panel" id="agentAttemptPanel" hidden>
+        <div class="panel-heading"><h2>Latest agent result for selected document</h2><button id="iterateSolution" disabled>Iterate solution</button></div>
+        <div id="agentAttempt" class="record-region"></div>
+    </section>
+    <p id="message" role="status"></p>
+    <p id="snapshotNotice" class="snapshot-note" role="status" hidden></p>
+    <section class="panel"><h2 id="path">Document</h2><div id="availability" class="availability"></div><div class="toolbar"><button id="openCurrent">Review current document</button><button id="openProposal">Open current proposal</button><label for="history">Review history</label><select id="history"><option value="">Select review</option></select></div><details open><summary id="consultedTitle">Agent-declared sources</summary><p><small>Paths and hashes bound to the current proposal; declarations are not an independent tool-use trace.</small></p><div class="record-region" id="consultedSources"></div></details><details><summary>Source evidence inventory</summary><div class="record-region" id="evidence"></div></details><details><summary>Agent claims and independent audit</summary><div class="record-region" id="proposal"></div></details></section>
+    <section class="panel" id="proposalArchive" hidden>
+        <h2>Proposal history and revalidation</h2>
+        <p class="muted">Stored bundles are diagnostic only. Historical patches never authorize editing or publication.</p>
+        <div class="toolbar"><label for="archivedProposal">Stored proposal</label><select id="archivedProposal"><option value="">Select proposal</option></select><button id="inspectArchived" disabled>Inspect read-only</button></div>
+        <p id="archiveCount" class="muted"></p>
+        <details id="archivedDetails" hidden><summary>Stored patch and provenance (read-only)</summary><pre class="short" id="archivedPatch" tabindex="0"></pre><div id="archivedMetadata" class="record-region"></div><details><summary>Original evidence snapshot</summary><div id="archivedEvidence" class="record-region"></div></details></details>
+        <div id="revalidationPanel" hidden><h3>Revalidate latest proposal without AI</h3><p id="revalidationStatus" class="muted"></p><ul id="revalidationChanges"></ul>
+            <p class="muted">Only eligible secondary document changes are permitted. This requires a new human review; previous approvals do not transfer.</p>
+            <div class="toolbar"><button id="revalidateProposal" disabled>Revalidate with author attestation</button></div>
+        </div>
+    </section>
+    <section class="panel"><h2 id="reviewStatus">Current document (read-only)</h2><div class="columns"><div><label id="originalLabel">Original</label><pre id="original" aria-labelledby="originalLabel" tabindex="0"></pre></div><div><label for="editor">Review candidate</label><textarea id="editor" spellcheck="false" readonly></textarea></div></div>
+        <div class="toolbar"><button id="save">Save edit</button><button id="audit">Audit</button></div><details open><summary>Structural findings</summary><div class="record-region" id="findings"></div></details><details><summary>Review diff</summary><pre class="short" id="diff" tabindex="0"></pre></details>
+        <div class="toolbar"><label for="reason">Reason</label><input id="reason" type="text" maxlength="1000"><label class="check"><input id="attest" type="checkbox"><span>I reviewed the exact content and its sources</span></label></div><div class="toolbar"><button id="approve">Approve</button><button id="reject">Reject</button><button id="publish" class="primary">Publish to working tree</button></div><details><summary>Decision history (content hashes)</summary><div class="record-region" id="events"></div></details></section>
+</main><script>
+    'use strict';
+    /**
+     * @typedef {object} DocumentTarget
+     * @property {string} target_id
+     * @property {string} category
+     * @property {string} path
+     * @property {string|null} [agent]
+     */
+    /**
+     * @typedef {object} ProposalRevalidation
+     * @property {string} parent_id
+     * @property {string} reason
+     */
+    /**
+     * @typedef {object} DocumentProposal
+     * @property {string} proposal_id
+     * @property {Array<ConsultedSource>} [consulted_sources]
+     * @property {ProposalRevalidation|null} [revalidation]
+     */
+    /**
+     * @typedef {object} ConsultedSource
+     * @property {string} path
+     * @property {string} kind
+     * @property {string} [sha256]
+     * @property {string} [source_snapshot_sha256]
+     * @property {Array<string>} claims
+     */
+    /**
+     * @typedef {object} ProposalHistory
+     * @property {number} total
+     * @property {string[]} ids
+     * @property {string|null} [latest_id]
+     */
+    /**
+     * @typedef {object} RevalidationPreview
+     * @property {boolean} eligible
+     * @property {string} [reason]
+     * @property {string[]} [changed_paths]
+     * @property {string} [source_snapshot_sha256]
+     */
+    /**
+     * @typedef {object} AgentAttempt
+     * @property {boolean} [can_iterate]
+     * @property {string} [run_id]
+     */
+    /**
+     * @typedef {object} ArchivedProposalResponse
+     * @property {{patch: string, [key: string]: unknown}} record
+     * @property {object|null} [evidence]
+     */
+    /**
+     * @typedef {object} DocumentReview
+     * @property {string} id
+     * @property {string|number} [revision]
+     * @property {string} status
+     * @property {boolean} [editable]
+     * @property {string} [content]
+     * @property {string} [original]
+     * @property {Array<object>} [findings]
+     * @property {string} [review_diff]
+     * @property {Array<object>} [events]
+     */
+    /**
+     * @typedef {object} DocumentView
+     * @property {string} path
+     * @property {string|null} [agent]
+     * @property {object|null} [evidence]
+     * @property {string|null} [evidence_error]
+     * @property {DocumentProposal|null} [proposal]
+     * @property {string|null} [proposal_error]
+     * @property {ProposalHistory|null} [proposal_history]
+     * @property {RevalidationPreview|null} [revalidation]
+     * @property {AgentAttempt|null} [agent_attempt]
+     * @property {string} [original]
+     * @property {Array<{id: string, status: string}>} history
+     * @property {DocumentReview|null} review
+     */
+    /**
+     * @typedef {object} StepHeartbeat
+     * @property {string} phase
+     * @property {number} elapsed_sec
+     * @property {number} remaining_sec
+     * @property {number} idle_sec
+     * @property {number} stdout_bytes
+     * @property {number} stderr_bytes
+     * @property {string} [at]
+     * @property {Record<string, number>} [events]
+     */
+    /**
+     * @typedef {object} DocumentRunState
+     * @property {boolean} running
+     * @property {boolean} [workspace_busy]
+     * @property {string|null} [run_id]
+     * @property {boolean} [cancel_requested]
+     * @property {number|null} [returncode]
+     * @property {boolean} [recovered]
+     * @property {string|null} [manifest_status]
+     * @property {string|null} [current_step]
+     * @property {string|null} [started_at]
+     * @property {string|null} [finished_at]
+     * @property {string|null} [updated_at]
+     * @property {string|null} [last_activity_at]
+     * @property {StepHeartbeat|null} [step_heartbeat]
+     * @property {string|null} [step_last_activity_at]
+     * @property {string} [log_tail]
+     */
+
+    const token='__CSRF_TOKEN__', el=id=>document.getElementById(id);
+    /** @type {DocumentTarget[]} */ let registry=[];
+    /** @type {DocumentView|null} */ let view=null;
+    /** @type {DocumentReview|null} */ let row=null;
+    let busy=false, polling=false, running=true, runId=null, dirty=false, scope=null;
+    let snapshotPending=false;
+    const category=el('category'), target=el('target');
+    function message(text,error=false){el('message').textContent=text;el('message').className=error?'error':''}
+    async function request(path,body){const options=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':token},body:JSON.stringify(body)};const r=await fetch('/api/'+path,options);const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed');return v}
+    function option(value,label){const o=document.createElement('option');o.value=value;o.textContent=label;return o}
+    function fillTargets(selected){target.replaceChildren(...registry.filter(t=>t.category===category.value).map(t=>option(t.target_id,t.path)));if(selected)target.value=selected}
+    function syncSnapshotNotice(){
+        const note=el('snapshotNotice');
+        const text=running?'Execution or workspace operation in progress. The document panels below show the last loaded snapshot, not the result of the current run.':snapshotPending?'Refreshing the document snapshot. Review actions remain unavailable until validation completes.':'';
+        note.hidden=!text;
+        if(note.textContent!==text)note.textContent=text;
+    }
+    function disable(){
+        const selected=registry.find(t=>t.target_id===target.value);
+        const locked=busy||running, reviewLocked=locked||snapshotPending, edit=!!row?.editable;
+        for(const id of ['category','target','refresh','history'])el(id).disabled=locked;
+        el('offline').disabled=reviewLocked||!selected;
+        el('live').disabled=reviewLocked||!selected?.agent;
+        el('agentAttemptPanel').hidden=!selected?.agent||!view||scope!==target.value;
+        el('iterateSolution').disabled=reviewLocked||dirty||scope!==target.value||!view?.agent_attempt?.can_iterate;
+        el('openCurrent').disabled=reviewLocked||!view?.agent||!view?.evidence;
+        el('openProposal').disabled=reviewLocked||!view?.proposal;
+        const archiveLocked=reviewLocked||!view||scope!==target.value;
+        if(!view||scope!==target.value)el('proposalArchive').hidden=true;
+        el('archivedProposal').disabled=archiveLocked;
+        el('inspectArchived').disabled=archiveLocked||!el('archivedProposal').value;
+        el('revalidateProposal').disabled=archiveLocked||dirty||!view?.revalidation?.eligible;
+        el('editor').readOnly=reviewLocked||!edit;
+        el('save').disabled=reviewLocked||!edit||!dirty;
+        for(const id of ['audit','approve','reject'])el(id).disabled=reviewLocked||!edit||dirty;
+        el('publish').disabled=reviewLocked||!edit||dirty||row?.status!=='APPROVED';
+        el('cancel').disabled=busy||!runId;
+        el('reason').disabled=reviewLocked||!edit;
+        el('attest').disabled=reviewLocked||!edit;
+        syncSnapshotNotice();
+    }
+    function discard(){return !dirty||confirm('Discard unsaved edits?')}
+    /** @param {DocumentReview|null} value */
+    function showRow(value){
+        row=value;dirty=false;
+        el('editor').value=row?.content??view?.original??'';
+        el('original').textContent=row?.original??view?.original??'';
+        el('reviewStatus').textContent=row?row.status+(row.editable?'':' · historical / read-only'):'Current document (read-only)';
+        ReviewPresentation.findings(el('findings'),row?.findings??[]);
+        el('diff').textContent=row?.review_diff||'No saved differences.';
+        ReviewPresentation.events(el('events'),row?.events??[]);
+        el('reason').value='';el('attest').checked=false;
+        showConsultedSources();disable();
+    }
+    function showConsultedSources(){
+        const sources=view?.proposal?.consulted_sources??[];
+        el('consultedTitle').textContent=`Agent-declared sources (${sources.length})`;
+        ReviewPresentation.sources(el('consultedSources'),sources);
+    }
+    async function refresh(key=null){
+        const id=target.value;if(!id)return;
+        /** @type {DocumentView} */
+        const next=await request('document?target='+encodeURIComponent(id)+(key?'&id='+encodeURIComponent(key):''));
+        if(target.value!==id)return;
+        view=next;scope=id;
+        el('path').textContent=view.path;
+        ReviewPresentation.availability(el('availability'),view);
+        ReviewPresentation.agentAttempt(el('agentAttempt'),view.agent_attempt);
+        ReviewPresentation.inventory(el('evidence'),view.evidence);
+        ReviewPresentation.proposal(el('proposal'),view.proposal);
+        showProposalHistory();
+        if(view.proposal?.revalidation){
+            const note=document.createElement('p');note.className='muted';
+            note.textContent='Revalidated without AI from '+view.proposal.revalidation.parent_id+'; the agent-declared report digest remains the original one. Reason: '+view.proposal.revalidation.reason;
+            el('proposal').prepend(note);
+        }
+        el('history').replaceChildren(option('','Select review'),...view.history.map(h=>option(h.id,h.status+' · '+h.id.slice(0,12))));
+        el('history').value=key||'';
+        if(!running)snapshotPending=false;
+        showRow(view.review);
+    }
+    function showProposalHistory(){
+        const history=view?.proposal_history;
+        const select=el('archivedProposal'), preview=view?.revalidation;
+        el('proposalArchive').hidden=!history?.total;
+        el('archivedDetails').hidden=true;
+        el('archivedPatch').textContent='';
+        el('archivedMetadata').replaceChildren();
+        el('archivedEvidence').replaceChildren();
+        select.replaceChildren(option('','Select proposal'),...(history?.ids??[]).map(id=>option(id,
+            (id===view?.proposal?.proposal_id?'Active':id===history.latest_id?'Latest / unavailable':'Historical')+' · '+id.slice(0,16))));
+        el('archiveCount').textContent=history?`Showing ${history.ids.length} of ${history.total} stored proposals. Older bundles remain on disk.`:'';
+        el('revalidationPanel').hidden=!preview;
+        el('revalidationStatus').textContent=preview?(preview.eligible?'Eligible changes require your explicit review of their relevance.':preview.reason):'';
+        el('revalidationChanges').replaceChildren(...(preview?.changed_paths??[]).map(path=>{
+            const li=document.createElement('li');li.textContent=path;return li;
+        }));
+        select.onchange=()=>{el('archivedDetails').hidden=true;disable()};
+        el('inspectArchived').onclick=()=>perform(async()=>{
+            /** @type {ArchivedProposalResponse} */
+            const value=await request('document-proposal-history?target='+encodeURIComponent(target.value)+'&id='+encodeURIComponent(select.value));
+            const {patch,...metadata}=value.record;
+            el('archivedPatch').textContent=patch;
+            const pre=document.createElement('pre');pre.className='short';pre.textContent=JSON.stringify(metadata,null,2);
+            el('archivedMetadata').replaceChildren(pre);
+            ReviewPresentation.inventory(el('archivedEvidence'),value.evidence);
+            el('archivedDetails').hidden=false;el('archivedDetails').open=true;
+        });
+        el('revalidateProposal').onclick=()=>{
+            if(!preview?.eligible||dirty)return;
+            const reason=prompt('Explain why the listed changes do not affect the proposal (1–1000 characters).');
+            if(!reason?.trim())return;
+            if(!confirm('I reviewed the changed sources and attest that they do not affect this proposal. Create a new unapproved proposal without AI?'))return;
+            perform(async()=>{
+                await request('document-revalidate',{target:target.value,proposal_id:history.latest_id,
+                    source_snapshot_sha256:preview.source_snapshot_sha256,reason,confirm:true});
+                await refresh();message('Proposal revalidated without AI. Open the new proposal and review it before publication.');
+            });
+        };
+    }
+    async function perform(fn){if(busy)return;busy=true;disable();try{await fn()}catch(e){message(e.message,true)}finally{busy=false;disable()}}
+    function clearRunDisplay(){
+        runId=null;
+        el('runState').textContent='Loading execution for selected document…';
+        delete el('runState').dataset.renderKey;
+        el('heartbeatState').replaceChildren();
+        el('runLog').textContent='';
+    }
+    async function changeScope(){
+        clearRunDisplay();
+        await perform(async()=>{await poll();if(!running)await refresh()});
+    }
+    async function poll(){
+        const selected=target.value;
+        if(polling||!selected)return;
+        polling=true;
+        try{
+            /** @type {DocumentRunState} */
+            const s=await request('document-run-state?target='+encodeURIComponent(selected));
+            if(target.value!==selected)return;
+            const was=running;
+            running=!!(s.running||s.workspace_busy);
+            if(running||was)snapshotPending=true;
+            runId=s.running&&s.run_id&&!s.cancel_requested?s.run_id:null;
+            ReviewPresentation.runStatus(el('runState'),s);
+            ReviewPresentation.heartbeat(el('heartbeatState'),s);
+            ReviewPresentation.updateLog(el('runLog'),s.log_tail||'');
+            disable();
+            if(!running&&snapshotPending&&!busy&&!dirty&&target.value){
+                await perform(async()=>{
+                    await refresh(row?.id);
+                    if(!snapshotPending&&s.returncode!=null)message('Execution finished. Check the manifest status and review availability.',s.returncode!==0);
+                });
+            }
+        }catch(e){if(target.value===selected)message(e.message,true)}finally{
+            polling=false;disable();
+            if(target.value!==selected)void poll();
+        }
+    }
+    async function action(name,extra={}){const key=row?.id;/** @type {DocumentReview} */ const result=await request('document-'+name,{target:target.value,id:key,revision:row?.revision,...extra});showRow(result);await refresh(result.id);message(result.status==='APPLIED'?'Published locally. Review git diff and commit manually.':result.status)}
+    category.onchange=()=>{if(!discard()){category.value=registry.find(t=>t.target_id===scope)?.category||category.value;return}fillTargets();view=null;showRow(null);void changeScope()};target.onchange=()=>{if(!discard()){target.value=scope;return}view=null;showRow(null);void changeScope()};el('refresh').onclick=()=>{if(discard())perform(()=>refresh(row?.id))};el('history').onchange=()=>{if(discard())perform(()=>refresh(el('history').value||null));else el('history').value=row?.id||''};
+    el('iterateSolution').onclick=()=>{
+        const attempt=view?.agent_attempt;
+        if(dirty||scope!==target.value||!attempt?.can_iterate||!confirm('Iterate the rejected result with its validation feedback? One new model turn may consume quota.'))return;
+        perform(async()=>{
+            await request('document-iterate',{target:target.value,run_id:attempt.run_id,confirm:true});
+            snapshotPending=true;running=true;disable();message('Iteration launched with validation feedback.');
+            await poll();if(!running)await refresh(row?.id);
+        });
+    };
+    function launch(live){if(!discard()||(live&&!confirm('Run OpenCode? This may consume quota or tokens.')))return;perform(async()=>{await request('document-run',{target:target.value,live});dirty=false;snapshotPending=true;running=true;disable();message('Execution launched.');await poll();if(!running)await refresh(row?.id)})}
+    el('offline').onclick=()=>launch(false);el('live').onclick=()=>launch(true);el('cancel').onclick=()=>{const id=runId;if(id&&confirm('Cancel this run?'))perform(async()=>{await request('cancel',{run_id:id});await poll()})};el('openCurrent').onclick=()=>{if(discard())perform(()=>action('open',{source:'current'}))};el('openProposal').onclick=()=>{if(discard())perform(()=>action('open',{source:'proposal',proposal_id:view.proposal.proposal_id}))};el('editor').oninput=()=>{dirty=el('editor').value!==row?.content;disable()};el('save').onclick=()=>perform(()=>action('edit',{content:el('editor').value}));el('audit').onclick=()=>perform(()=>action('audit'));el('approve').onclick=()=>perform(()=>action('decide',{decision:'APPROVED',reason:el('reason').value,attest:el('attest').checked}));el('reject').onclick=()=>perform(()=>action('decide',{decision:'REJECTED',reason:el('reason').value}));el('publish').onclick=()=>{if(confirm('Publish exactly the approved version to the working tree? No commit will be created.'))perform(()=>action('publish',{confirm:true}))};window.addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
+    perform(async()=>{registry=await request('document-targets');category.replaceChildren(...[...new Set(registry.map(t=>t.category))].map(c=>option(c,c)));fillTargets('readme');await poll();if(!running)await refresh()});setInterval(poll,3000);
+</script></body></html>
