@@ -6,6 +6,8 @@ No estimated complexity, hard-coded distributions, or synthetic one-category
 charts are generated.
 """
 import argparse
+import csv
+import math
 import os
 import subprocess
 import sys
@@ -95,10 +97,40 @@ def jacoco_coverage():
     return read_jacoco_coverage(ROOT)
 
 
+def plot_pendulum_slice(source, destination):
+    """Plot a dated experimental series, separate from live inventory counters."""
+    if source.is_symlink() or destination.is_symlink():
+        raise ValueError("Unsafe simulation chart path")
+    with source.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    if (len(rows) != 256 or any(int(row["angle"]) != i or int(row["velocity"]) != 226
+                                for i, row in enumerate(rows))):
+        raise ValueError("Expected the complete eight-bit pendulum slice at velocity 226")
+    errors = [abs(float(row["reference"]) - int(row["quantized"])) for row in rows]
+    if not all(math.isfinite(error) for error in errors):
+        raise ValueError("Undefined pendulum error")
+    peak = max(range(len(errors)), key=errors.__getitem__)
+    fig, ax = plt.subplots(figsize=(8, 3.2), layout="constrained")
+    try:
+        ax.plot(range(256), errors, color="#146e71", linewidth=1.4)
+        ax.scatter([peak], [errors[peak]], color="#a3401c", zorder=3)
+        caption = f"Ángulo {peak} · {errors[peak]:.3f}".replace(".", ",")
+        ax.annotate(caption, (peak, errors[peak]), xytext=(10, 0),
+                    textcoords="offset points", va="center", color="#933b17")
+        ax.set(xlim=(0, 255), ylim=(0, max(errors) * 1.15 or 1),
+               xlabel="Ángulo codificado", ylabel="Error absoluto de la fuerza")
+        ax.set_xticks([0, 32, 64, 96, 128, 160, 192, 224, 255])
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="y", color="#d8e1e4")
+        fig.savefig(destination, dpi=300, bbox_inches="tight")
+    finally:
+        plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json-only", action="store_true",
-                        help="Write JSON without rendering the PNG.")
+                        help="Write JSON without rendering charts.")
     args = parser.parse_args()
 
     ensure_jacoco_report()
@@ -181,6 +213,63 @@ def main():
     fig.savefig(OUTPUT, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"Wrote {OUTPUT.relative_to(ROOT)}")
+    plot_thesis_charts(data)
+
+
+def plot_thesis_charts(data):
+    """Keep the module overview intact and provide separate figures at page width."""
+    modules = data["modules"]
+    names = sorted(MODULES, key=lambda m: -modules[m]["non_comment_lines"])
+    labels = {"lexer": "Léxico", "parser": "Parser", "ast": "AST",
+              "generator": "Generador", "repository": "Repositorio"}
+    coverage = data["jacoco_line_coverage"]
+    inventory = OUTPUT.with_name("module_inventory.png")
+    if inventory.is_symlink():
+        raise ValueError("Unsafe inventory chart output symlink")
+
+    def bars(axis, bar_values, title, color, *, percent=False):
+        rects = axis.barh(range(len(names)), bar_values, color=color, height=0.58)
+        axis.invert_yaxis()
+        axis.set_title(title, loc="left", weight="bold", fontsize=13, pad=12)
+        axis.set_yticks(range(len(names)), [labels[name] for name in names])
+        axis.spines[:].set_visible(False)
+        axis.tick_params(length=0, labelsize=11)
+        axis.set_xticks([])
+        axis.set_xlim(0, 126 if percent else max(1, max(bar_values)) * 1.28)
+        captions = [f"{v:.1f} %".replace(".", ",") if percent else str(v) for v in bar_values]
+        axis.bar_label(rects, labels=captions, padding=4, fontsize=11)
+
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.3), layout="constrained")
+    bars(axes[0], [modules[m]["java_files"] for m in names], "Archivos Java", "#315472")
+    bars(axes[1], [modules[m]["non_comment_lines"] for m in names],
+         "Líneas de código estimadas", "#14796e")
+    fig.savefig(inventory, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Wrote {inventory.relative_to(ROOT)}")
+
+    path = OUTPUT.with_name("module_coverage.png")
+    if path.is_symlink():
+        raise ValueError("Unsafe coverage chart output symlink")
+    values = (coverage or {}).get("by_module_percent", {})
+    names = [name for name in names if name in values]
+    fig, ax = plt.subplots(figsize=(7.6, 3.1), layout="constrained")
+    if names:
+        bars(ax, [values[m] for m in names], "Cobertura de líneas por módulo · JaCoCo",
+             "#315472", percent=True)
+        overall = coverage.get("overall_percent")
+        if overall is not None:
+            ax.set_xlabel(f"Cobertura conjunta: {overall:.1f} %".replace(".", ","),
+                          color="#933b17", fontsize=11)
+    else:
+        ax.set_axis_off()
+        ax.text(0.5, 0.5, "Sin medición de cobertura en esta compilación",
+                transform=ax.transAxes, ha="center", va="center")
+    fig.savefig(path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Wrote {path.relative_to(ROOT)}")
+    series = ROOT / "doc/thesis/evidence/pendulum-e032fad.csv"
+    if series.is_file():
+        plot_pendulum_slice(series, OUTPUT.with_name("pendulum_error.png"))
 
 
 if __name__ == "__main__":

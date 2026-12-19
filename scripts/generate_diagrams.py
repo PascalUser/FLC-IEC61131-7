@@ -299,21 +299,11 @@ def generate_diagnostics_hierarchy():
 
 
 def generate_architecture_evolution():
-    """Generate architecture evolution timeline from current code structure"""
-    mermaid = ["flowchart TD", "    subgraph Phase1[Initial Design]", "        A1[Lexer: JFlex + basic tokens]",
-               "        A2[Parser: Bison + simple grammar]", "        A3[SymbolTable: Basic Map]", "    end",
-               "    subgraph Phase2[Transformer Chain]", "        B1[LexicalPreprocessors registry]",
-               "        B2[Chain of Responsibility: Transformer]", "        B3[Per-category chains]", "    end",
-               "    subgraph Phase3[Semantic Analysis]", "        C1[SemanticAnalyzer base]",
-               "        C2[Template Method: NumbersAnalyzer]", "        C3[Strategy: Binary/Octal/Hex]",
-               "        C4[14 categories registered]", "    end", "    subgraph Phase4[SymbolTable Evolution]",
-               "        D1[Repository pattern]", "        D2[LexemeInfo DTO with 9 fields]",
-               "        D3[NameMangler for nested scopes]", "        D4[Publisher defers population]", "    end",
-               "    subgraph Phase5[Initializations]", "        E1[Polymorphic Initialization hierarchy]",
-               "        E2[parser.initializations.nodes.StructInitialization: nested maps]",
-               "        E3[RepeatedInitialization: interval partition]", "    end",
-               "    Phase1 --> Phase2 --> Phase3 --> Phase4 --> Phase5"]
-    return "\n".join(mermaid)
+    """Summarize the three historical diffs cited in chapter 03, not implementation stages."""
+    return """flowchart LR
+    A["Lista en el símbolo del bloque"] -->|a5bbde3| B["Orden de inserción en la tabla"]
+    C["Ocho bits por omisión"] -->|cc3cfa1| D["Ancho según las variables"]
+    E["Todas las entradas exigidas"] -->|156af8d| F["Columnas sin uso explícitas"]"""
 
 
 def generate_utils_class_diagram():

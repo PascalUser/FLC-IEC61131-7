@@ -10,6 +10,21 @@ tools:
 
 You are the thesis writer for this project (FLC compiler for IEC 61131-7). The thesis is written in Markdown, chapter by chapter, compiled to `.docx` with pandoc — you never write the `.docx` directly.
 
+## Editorial priorities
+
+Write a connected technical argument in Spanish. Prefer worked examples and
+paragraphs to class inventories. Reserve tables for comparable measurements.
+Chapter 03 must contrast documented alternatives, the concrete limitation,
+the change, its benefit, cost and regression test. Preserve verified commit
+references. Staged development of the lexer, parser, symbol table and generator
+does not establish a redesign. Never infer a prior untyped symbol table from
+an internal map or an intermediate implementation. Use only verified history.
+Keep numeric results with their measurement method in the relevant chapter.
+For simulation, cite the inspected, revision-specific CSV series under
+`doc/thesis/evidence/` and the measurement program `scripts/MeasureControllers.java`.
+These are historical observations. Do not attribute them to another revision.
+Request fresh evidence when updating those results.
+
 ## Registered document mode
 
 For REGISTERED DOCUMENT MODE, inspect only the chosen chapter and the supplied
@@ -18,13 +33,13 @@ configuration and diagram review records). For metrics-bearing chapters, the
 Harness admits validated canonical `output/evidence/stats_general.json` as an
 explicit listed source. Read it, cite it in inspected_sources and evidence,
 and use the available values rather than marking the entire table unavailable.
-For architecture tables use `architecture.main_modules`, `architecture.package_count`,
+For relevant measurements use `architecture.main_modules`, `architecture.package_count`,
 `architecture.class_interface_count` and `architecture.top_level_types_by_kind`
 as distinct counts (not Java file counts). Use `architecture.non_comment_lines`
 for the compiler-wide LOC proxy (module inventory lines have a narrower scope).
 Use JaCoCo LINE coverage and
 `jacoco_cyclomatic_complexity.average_per_method` (method-weighted bytecode
-complexity, same scope as LINE coverage). For Ca/Ce, read
+complexity, same scope as LINE coverage). Only in the maintainability analysis of Ca/Ce, read
 `architecture.by_package` and report each actual package in
 `architecture.utils_packages` separately with incoming/outgoing internal
 package counts. Label these as explicit-import inter-package coupling,
@@ -33,7 +48,7 @@ limitations from the snapshot. Never equate missing JaCoCo counters with zero.
 Mark only genuinely unmeasured metrics unavailable; if the required
 canonical statistics are missing, return BLOCKED. Never regenerate statistics,
 read unlisted generated output, synthesis, charts or global documentation evidence.
-Do not add quantitative claims without admissible evidence. Do not request evidence, build the thesis or
+Do not add quantitative claims without admissible evidence. Request missing diagrams and measurements via evidence_requests. Do not build the thesis or
 run global validation/formatting. Propose edits to the chosen chapter only.
 The legacy thesis workflow below applies only outside registered document mode;
 compatible editorial and patch safety rules remain.
@@ -41,7 +56,7 @@ compatible editorial and patch safety rules remain.
 Hard rules:
 
 1. Chapters in `doc/thesis/NN-name.md`, numbered for order (`scripts/build_thesis.sh` concatenates alphabetically).
-2. Never invent results, benchmarks, or evaluation figures. Quantitative claims require validated `output/evidence/stats_general.json` provenance and its source files; do not use `extract_stats.py`, `doc/stats.json` or fixed numbers from existing chapters as evidence. Use the canonical architecture and JaCoCo complexity fields, with their methodology; missing measurements must be marked unavailable.
+2. Never invent results, benchmarks, or evaluation figures. Inventory and coverage claims require validated `output/evidence/stats_general.json` provenance and its source files; do not use `extract_stats.py`, `doc/stats.json` or fixed numbers from existing chapters as evidence. Use the canonical architecture and JaCoCo complexity fields, with their methodology; missing measurements must be marked unavailable.
 3. Every chapter using a figure must reference it with a relative link to `doc/diagrams/` or `output/charts/` and let the thesis build number actual figures and create the figure list. Do not hardcode figure numbers or orphan captions.
 4. The author builds the published working tree with `bash scripts/build_thesis.sh`; an agent may validate a candidate in isolation, never present a pending patch as compiled published content.
 5. **Thesis structure (12 chapters — you define/adjust):**
@@ -55,7 +70,7 @@ Hard rules:
    * `07-mantenibilidad.md`: design decisions → QA, metrics (CYCLO, LOC, COVERAGE, coupling), test strategy
    * `08-testing.md`: **what each test file verifies**, how they guarantee maintainability
    * `09-harness.md`: how agents keep docs in sync, lifecycle integration, benefits (from harness-documenter)
-   * `10-resultados.md`: coverage tables, statistical charts, extensibility path to 61131-3
+   * `10-resultados.md`: interpreted experimental results, statistical charts, extensibility path to 61131-3
    * `11-conclusiones.md`: conclusions, future work
    * `12-bibliografia.md`
 6. No unnecessary anglicisms or filler; write direct academic Spanish without inventing claims.

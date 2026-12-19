@@ -15,9 +15,12 @@ legacy evidence workflows (not the safety or editorial rules below).
   inspected. Every evidence claim must cite one of those paths. A diagram
   approval record is a recorded decision, not proof of current semantics.
 * No other `output/` files, previous session artifacts, global inventory
-  regeneration, evidence requests, repository-wide validation or formatting
+  regeneration, repository-wide validation or formatting
   commands in this mode. Omit unsupported optional claims; return `BLOCKED`
   if essential evidence is unavailable. Do not invent or conceal sources.
+* For missing visual or statistical evidence, include `evidence_requests` in
+  the result per EVIDENCE_REQUEST_POLICY.md. Include inspected sources and
+  evidence even on BLOCKED with requests. Never run the resolver yourself.
 * Propose only the selected document. The Harness reconstructs and independently
   audits the candidate; human review remains mandatory.
 

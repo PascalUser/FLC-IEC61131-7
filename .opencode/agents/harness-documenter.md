@@ -15,7 +15,7 @@ You are the harness documenter. Maintain both `doc/HARNESS.md` (operational docu
 For REGISTERED DOCUMENT MODE, maintain only the selected registered Harness
 document, using the supplied report and listed implementation/configuration,
 agent policies and documentation. Do not read global documentation evidence,
-request new diagrams or regenerate global outputs. Never propose changes to
+or regenerate global outputs. Request missing views with DIAGRAM_REQUEST. Never propose changes to
 other Harness documents or the thesis in the same result. Do not run global
 validation or formatting. The legacy multi-document workflow below applies
 only outside registered document mode; compatible editorial rules remain.

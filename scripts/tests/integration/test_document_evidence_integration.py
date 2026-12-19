@@ -89,6 +89,111 @@ class DocumentEvidenceIntegrationTests(unittest.TestCase):
                           'part': {'text': 'HARNESS_RESULT_JSON: ' + json.dumps(result) + '\n' + diff}})
         return subprocess.CompletedProcess(command, 0, raw + '\n', '')
 
+    def request_answer(self, cmd, outcome, *, actor='readme-writer', source=None):
+        source = source or 'src/main/java/compiler/lexer/Lexer.flex'
+        self.assertIn('DIAGRAM_REQUEST', cmd[-1])
+        request = dict(type='DIAGRAM_REQUEST', subject='lexer_sequence', module='lexer',
+                       source_files=[source], purpose='How are literals transformed?',
+                       priority='NORMAL', requested_by=actor)
+        result = dict(outcome=outcome, reason='Need a verified figure',
+                      inspected_sources=['README.md', source],
+                      evidence=[dict(path=source, detail='Lexer specification')],
+                      evidence_requests=[request])
+        diff = ''
+        if outcome == 'PATCH_PROPOSED':
+            result['metadata'] = dict.fromkeys(harness.PATCH_METADATA_FIELDS, 'verified')
+            diff = self.diff()
+        if outcome == 'NO_CHANGES':
+            result['evidence_requests'].append(dict(request, type='METRIC_REQUEST',
+                subject='java_file_count_by_package', purpose='Compare package sizes'))
+        raw = json.dumps({'type': 'text', 'sessionID': 'ses_fixture123456',
+                          'part': {'text': 'HARNESS_RESULT_JSON: ' + json.dumps(result) + '\n' + diff}})
+        return subprocess.CompletedProcess(cmd, 0, raw + '\n', '')
+
+    def test_target_requests_resolve_and_defer_without_editing(self):
+        from scripts.evidence_requests import read_request
+        self.put('src/main/java/compiler/lexer/Token.java', 'package compiler.lexer; public class Token {}\n')
+        self.put('src/main/java/compiler/lexer/internal/Kind.java',
+                 'package compiler.lexer.internal; public class Kind {}\n')
+        (self.root / 'src/test/java').mkdir(parents=True)
+        subprocess.run(['git', 'add', 'src'], cwd=self.root, check=True)
+        code, manifest = self.run_target(['--documents', 'readme'],
+                                         lambda cmd: self.request_answer(cmd, 'NO_CHANGES'))
+        step = manifest['steps'][1]
+        self.assertEqual(code, 0, step['reason'])
+        diagram, chart = [read_request(self.root, key) for key in step['evidence_request_ids']]
+        self.assertEqual(diagram['status'], 'DEFERRED')
+        self.assertEqual(chart['status'], 'FULFILLED', chart['resolution'])
+        data = json.loads((self.root / chart['artifact']['path']).read_text())
+        self.assertTrue((self.root / data['visualization']['path']).is_file())
+        self.assertIn('FULFILLED', step['agent_reason'])
+        self.assertEqual((self.root / 'README.md').read_text(), self.original)
+
+    def test_request_preserves_block_or_independent_patch(self):
+        for outcome in ('BLOCKED', 'PATCH_PROPOSED'):
+            with self.subTest(outcome=outcome):
+                code, manifest = self.run_target(['--documents', 'readme'],
+                                                 lambda cmd: self.request_answer(cmd, outcome))
+                step = manifest['steps'][1]
+                self.assertEqual(len(step['evidence_request_ids']), 1, step['reason'])
+                self.assertEqual(code, int(outcome == 'BLOCKED'))
+                self.assertEqual(bool(step['document_proposal_id']), outcome == 'PATCH_PROPOSED')
+                self.assertEqual((self.root / 'README.md').read_text(), self.original)
+
+    def test_invalid_actor_or_untracked_request_source_cannot_register(self):
+        untracked = 'src/main/java/compiler/lexer/Unknown.java'
+        self.put(untracked, 'class Unknown {}')
+        for bad in ({'actor': 'thesis-writer'}, {'source': untracked}):
+            code, manifest = self.run_target(['--documents', 'readme'],
+                lambda cmd: self.request_answer(cmd, 'BLOCKED', **bad))
+            self.assertEqual(code, 1)
+            self.assertIn('document-scope-invalid', manifest['steps'][1]['reason'])
+            self.assertFalse((self.root / 'output/requests/registry').exists())
+
+    def test_thesis_gap_findings_distinguish_figure_and_metric(self):
+        target = get_document_target('thesis-05-analisis-lexico')
+        self.put(target.path, '# Capítulo\n(falta gráfico)\nFaltan métricas\n')
+        findings = build_document_evidence(self.root, target)['findings']
+        self.assertEqual([item['detail'].split()[-1] for item in findings],
+                         ['DIAGRAM_REQUEST', 'METRIC_REQUEST'])
+
+    def test_thesis_agent_cannot_silently_skip_both_requests(self):
+        target = get_document_target('thesis-05-analisis-lexico')
+        self.put(target.path, '# Análisis\nFalta gráfico\nFaltan métricas\n')
+        source = 'src/main/java/compiler/lexer/Lexer.flex'
+
+        def answer(cmd, evidence_requests):
+            result = dict(outcome='NO_CHANGES', reason='Reviewed the lexer',
+                          inspected_sources=[target.path.as_posix(), source],
+                          evidence=[dict(path=source, detail='Read lexer specification')],
+                          evidence_requests=evidence_requests)
+            raw = json.dumps({'type': 'text', 'sessionID': 'ses_fixture123456',
+                              'part': {'text': 'HARNESS_RESULT_JSON: ' + json.dumps(result)}})
+            return subprocess.CompletedProcess(cmd, 0, raw + '\n', '')
+
+        argv = ['--documents', target.target_id]
+        code, manifest = self.run_target(argv, lambda cmd: answer(cmd, []))
+        self.assertEqual(code, 1)
+        self.assertIn('DIAGRAM_REQUEST, METRIC_REQUEST', manifest['steps'][1]['reason'])
+        requests = [dict(type=kind, subject=subject, requested_by='thesis-writer',
+                         purpose='Explain lexeme processing', source_files=[source],
+                         priority='NORMAL', module='lexer')
+                    for kind, subject in [('DIAGRAM_REQUEST', 'lexeme_flow'),
+                                          ('METRIC_REQUEST', 'lexeme_categories')]]
+        code, manifest = self.run_target(argv, lambda cmd: answer(cmd, requests))
+        self.assertEqual(code, 0, manifest['steps'][1]['reason'])
+        self.assertEqual(len(manifest['steps'][1]['evidence_request_ids']), 2)
+
+    def test_new_thesis_placeholder_blocks_proposal_but_prose_does_not(self):
+        from scripts.document_target_audit import audit_target_proposal
+        target = get_document_target('thesis-05-analisis-lexico')
+        self.put(target.path, '# Análisis\nTexto\n')
+        atomic_write_json(self.root / report_path(target), build_document_evidence(self.root, target))
+        for line, status in [('(falta gráfico)', 'BLOCKED'),
+                             ('Si faltan datos se detiene el análisis.', 'REVIEW_REQUIRED')]:
+            diff = self.diff(target.path.as_posix(), 'Texto', line)
+            self.assertEqual(audit_target_proposal(self.root, target, diff)['status'], status)
+
     def test_offline_targeted_pipeline_and_policy_only_target(self):
         code, manifest = self.run_target(['--documents', 'readme,patch-protocol', '--skip-opencode'])
         self.assertEqual(code, 0)

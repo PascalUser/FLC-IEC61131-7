@@ -1,71 +1,32 @@
 # Mantenibilidad y calidad
 
-## Atributo de calidad: Mantenibilidad
+## Criterio y alcance de la medición
 
-La **mantenibilidad** fue el atributo de calidad principal que guio las decisiones arquitectónicas. Según ISO/IEC 25010, la mantenibilidad comprende: modularidad, reutilizabilidad, analizabilidad, modificabilidad y testeabilidad.
+La mantenibilidad se examina a partir de los cambios del diseño y de la distribución de responsabilidades. Una modificación que afecta a varias representaciones exige comprobar sus contratos. Para identificar dónde concentrar esa revisión se midieron el tamaño del código, la complejidad del bytecode y las dependencias entre paquetes. Los valores corresponden a las fuentes del compilador en la revisión `e032fad` y al informe de pruebas descrito en el capítulo siguiente.
 
-## Decisiones de diseño → QA
+El inventario de `compiler` y sus subpaquetes identifica 46 paquetes, 185 clases, nueve interfaces y seis enumeraciones de nivel superior. Las clases y las interfaces suman 194 declaraciones. Los 200 archivos Java contabilizados son otra unidad de medida. La coincidencia con el total de tipos en esta revisión no permite deducir el número de declaraciones a partir de archivos en otras versiones.
 
-| Decisión de diseño                                | Impacto en Mantenibilidad                                                         |
-|---------------------------------------------------|-----------------------------------------------------------------------------------|
-| **Repository pattern (SymbolTable)**              | Punto único de verdad, desacopla consumidores (lexer, parser, phases posteriores) |
-| **Builder + Director (LexemeInfo)**               | Construcción consistente, evita estados inválidos, API fluida                     |
-| **Chain of Responsibility (Transformers)**        | Transformaciones atómicas, reordenables, testeables aisladamente                  |
-| **Template Method + Strategy (SemanticAnalyzer)** | Extensibilidad por familia numérica sin modificar código base                     |
-| **Publisher (publicación diferida)**              | Separa construcción de metadatos de publicación atómica                           |
-| **Name Mangling (#)**                             | Tabla plana sin colisiones, resolución O(1)                                       |
-| **Name Mangling jerárquico (3 instancias)**       | Scopes anidados resueltos correctamente                                           |
-| **Composite/Strategy (Initialization)**           | Tratamiento uniforme de inicializaciones simples/compuestas                       |
-| **Publisher pattern**                             | Desacopla construcción de metadatos de publicación atómica                        |
+## Distribución del código
 
-## Métricas de código
+El extractor estima 10 653 líneas en el ámbito de `compiler`. Omite líneas vacías y las identificadas como exclusivamente de comentario. Incluye fuentes generadas y excluye los descriptores `package-info.java`. La figura separa los cinco subárboles principales para comparar el peso de cada uno.
 
-Las métricas se interpretan junto con su método de extracción, la versión de las fuentes y el alcance de la medición. El inventario y la cobertura disponible se presentan en el capítulo de resultados. No se establecen cifras de complejidad, acoplamiento o profundidad de herencia sin una medición reproducible.
+[Archivos y líneas de producción en los cinco módulos del compilador](../../output/charts/module_inventory.png){#fig-inventory width=100%}
 
-## Estrategia de testing
+Los cinco módulos reúnen 198 archivos y 10 557 líneas. La diferencia de dos archivos y 96 líneas corresponde al paquete raíz, donde se encuentran `FlcCompiler` y `GeneratedFile`. El parser aporta 5 763 líneas, algo más de la mitad del total. En ese volumen interviene el analizador generado por Bison. Para modificar una producción conviene revisar la gramática y sus acciones antes de interpretar el tamaño del archivo generado como esfuerzo manual.
 
-El proyecto utiliza pruebas unitarias, de integración y de sistema. La organización de estas pruebas y sus comandos de ejecución se explican en el capítulo de testing. Su finalidad es detectar regresiones en los contratos entre componentes, además de evaluar operaciones individuales.
+## Complejidad y conexiones entre paquetes
 
-## Controles de calidad con Maven
+En los cinco módulos, JaCoCo suma 2 086 unidades de complejidad ciclomática y 879 métodos. El cociente es 2,37 por método. Se sumaron los contadores cubiertos y no cubiertos de cada paquete para ambas magnitudes. Así, cada método tiene el mismo peso en el promedio. El parser alcanza 3,03 y el AST 1,02. La diferencia resulta compatible con la presencia de decisiones de análisis en el primero y nodos de representación en el segundo. Para localizar métodos difíciles de modificar hace falta examinar también la distribución individual.
 
-El archivo `pom.xml` define el ciclo de construcción y verificación. Surefire ejecuta las pruebas unitarias; Failsafe ejecuta y verifica las pruebas de integración y sistema. JaCoCo genera su informe en la fase `test`. Checkstyle y SpotBugs tienen ejecuciones vinculadas a `verify`, con los criterios y exclusiones definidos por sus configuraciones. Los umbrales deben consultarse en el POM vigente, no suponerse a partir de un objetivo de calidad.
+El acoplamiento se calculó contando paquetes internos distintos conectados mediante importaciones explícitas. El valor aferente (Ca) cuenta los paquetes que importan desde el paquete observado. El eferente (Ce) cuenta sus destinos. Esta comparación permite examinar si las utilidades del proyecto tienen responsabilidades similares.
 
-| Herramienta | Evidencia aportada                                          |
-|-------------|-------------------------------------------------------------|
-| Surefire    | Resultados de pruebas unitarias                             |
-| Failsafe    | Resultados de pruebas de integración y sistema              |
-| JaCoCo      | Cobertura instrumentada de la ejecución asociada al informe |
-| Checkstyle  | Infracciones de convenciones de código                      |
-| SpotBugs    | Hallazgos de análisis estático                              |
+| Paquete                             | Ca | Ce |
+|:------------------------------------|---:|---:|
+| `compiler.generator.lowers.utils`   |  6 |  5 |
+| `compiler.lexer.semantics.utils`    |  1 |  1 |
+| `compiler.lexer.transformers.utils` |  1 |  0 |
+| `compiler.parser.utils`             |  5 |  4 |
 
-```bash
-mvn test
-mvn verify
-mvn checkstyle:check spotbugs:check
-```
+Las utilidades de adaptación tienen seis consumidores internos y dependen de cinco paquetes. Las de transformación léxica tienen un consumidor y ninguna dependencia interna detectada por este método. Agruparlas bajo una sola categoría de utilidades ocultaría la diferencia. Un cambio en las claves del controlador merece revisar sus consumidores, mientras que una transformación léxica admite una comprobación inicialmente más localizada.
 
-La cobertura es una medida complementaria: indica qué instrucciones o líneas han sido ejecutadas, pero no garantiza que las aserciones comprueben todos los comportamientos relevantes. El análisis estático tampoco sustituye las pruebas funcionales.
-
-
-## Javadoc
-
-La documentación de API complementa las pruebas al describir los contratos de los componentes. Puede generarse con Maven:
-
-```bash
-mvn javadoc:javadoc
-```
-
-La configuración del plugin excluye las clases generadas `Parser.java` y `Lexer.java`. Una ejecución correcta no demuestra que todas las API estén documentadas ni que no existan advertencias.
-
-## Mantenibilidad evolutiva
-
-La arquitectura soporta extensibilidad futura:
-
-| Extensión                        | Cómo se logra                                                                             |
-|----------------------------------|-------------------------------------------------------------------------------------------|
-| **Nueva familia numérica**       | Subclase `NumbersAnalyzer` o `BaseNumbersAnalyzer` + registrar en `LexicalAnalyzers`      |
-| **Nuevo tipo de inicialización** | Subclase `Initialization` + registrar en `Factory`                                        |
-| **Nuevo tipo de dato IEC**       | Añadir `Subtype` + caso en `Factory` + reglas gramaticales                                |
-| **Nueva categoría léxica**       | Cadena `Transformer` en `LexicalPreprocessors` + `SemanticAnalyzer` en `LexicalAnalyzers` |
-| **Nueva regla gramatical**       | Reglas en `Parser.y` + acciones semánticas usando `Publisher`/`LexemeInfoBuilder`         |
-| **Nuevo diagnóstico**            | Subclase `Error`/`Warning` + registrar en `DiagnosticsHandler`                            |
+El recuento se limita a importaciones de producción resueltas por el extractor. Quedan fuera las dependencias externas y las relaciones que no se expresan mediante esas importaciones.

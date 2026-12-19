@@ -18,7 +18,7 @@ Inspect the selected document and listed current Java/Bison/JFlex/test sources;
 use listed Mermaid files and review records where relevant. Do not run the
 legacy extractor, resolver, rebuild or global validation/formatting workflow.
 Propose edits only to the selected target. If essential evidence is absent,
-return BLOCKED instead of an evidence request. The evidence order below applies
+return BLOCKED with actionable evidence_requests when sources permit. The evidence order below applies
 only outside registered document mode; compatible editorial rules remain.
 
 ## Evidence order — mandatory

@@ -1,277 +1,80 @@
-::: {.figure-sheet}
-
 # Análisis sintáctico y resolución semántica
 
-Este capítulo sigue el paso de una secuencia de tokens a dos representaciones que necesita el compilador. El árbol conserva la estructura del programa y la tabla de símbolos permite consultar las declaraciones. Esta distinción explica por qué reconocer la gramática es solo una parte del trabajo del parser.
+La gramática reconoce construcciones anidadas y determina en qué momento hay información suficiente para interpretarlas. Al leer una lista de identificadores todavía se desconoce el tipo común. Al completar la declaración ya se conocen el tipo y la inicialización, pero el origen de la variable depende del bloque que la contiene. Esa diferencia temporal explica la organización de las acciones semánticas.
 
-## Responsabilidades y organización de Parser
+## Organización del analizador
 
-El diagrama sitúa la construcción del árbol y la publicación de símbolos en sus respectivos paquetes. Para leerlo, conviene seguir por separado las salidas hacia el AST y hacia la tabla de símbolos.
+La especificación `src/main/java/compiler/parser/Parser.y` reúne las producciones y sus acciones en Java. La figura permite ubicar dónde se preparan los metadatos y dónde se publican en la tabla.
 
-[Organización interna de Parser y sus relaciones con el AST y la tabla de símbolos](../diagrams/parser_package_flowchart.mmd){#fig-parser-overview width=100%}
+[Responsabilidades internas del parser y relación con el árbol y el repositorio](../diagrams/parser_package_flowchart.mmd){#fig-parser-overview width=100%}
 
-La figura distingue las responsabilidades del parser: construir el AST y publicar información en la tabla de símbolos. Los componentes de metadatos, publicación y semántica colaboran con el núcleo sin que la figura pretenda describir cada llamada de ejecución.
+El núcleo sintáctico determina cuándo se completa una construcción. Las clases de metadatos describen su contenido, los publicadores lo asocian con claves y las comprobaciones semánticas contrastan la construcción con lo declarado. La figura organiza responsabilidades. Para determinar el orden concreto de ejecución se examinan las acciones de cada producción.
 
-:::
+## Estructura del programa
 
-## Gramática
+La producción inicial reduce una sección opcional de tipos y una declaración de bloque de función. La siguiente transcripción abreviada conserva el orden de los símbolos y omite las acciones Java.
 
-### Generador y punto de entrada
-
-La especificación Bison en `src/main/java/compiler/parser/Parser.y` define la clase pública y final `compiler.parser.Parser`. En `FlcCompiler.compile()`, su constructor recibe el lexer, la tabla de símbolos y el recolector de diagnósticos. Al terminar el análisis, el compilador consulta tanto el resultado de `parse()` como los errores registrados antes de continuar con el árbol.
-
-La regla inicial es `program`, que admite una sección opcional de declaraciones de tipos seguida de la declaración del bloque de función:
-
-```
+```txt
 program:
     opt_data_type_declaration
     function_block_declaration
 ;
+
+function_block_declaration:
+    FUNCTION_BLOCK function_block_name
+    opt_fb_io_var_declarations_list
+    opt_other_var_declarations_list
+    opt_function_block_body
+    END_FUNCTION_BLOCK
+;
 ```
 
-El cuerpo de `function_block_declaration` agrupa declaraciones de variables (`VAR_INPUT`, `VAR_OUTPUT`, `VAR`), el bloque de funciones difusas (`FUZZIFY`, `DEFUZZIFY`, `RULEBLOCK`, `OPTION`) y termina con `END_FUNCTION_BLOCK`.
+El nombre del programa proporciona el ámbito de las declaraciones locales. Las secciones `VAR_INPUT` y `VAR_OUTPUT` distinguen la dirección de las variables. `VAR` introduce las internas y puede incluir constantes. El cuerpo puede contener las definiciones de pertenencia, las reglas y las opciones del controlador. Al reducir el bloque se publica su símbolo y se construye el árbol. Al reducir `program`, `SymbolTableCleaner` elimina las entradas cuyo uso sigue siendo `UNKNOWN`.
 
-### Bloques del programa IEC 61131-7
+La separación entre gramática y adaptación se vuelve visible en el cuerpo opcional. La estructura sintáctica admite que falten componentes que el generador necesita. Solo al conocer las variables y el conjunto completo de bloques es posible comprobar, por ejemplo, si existe una definición de pertenencia para cada entrada.
 
-El parser reconoce los bloques propios de IEC 61131-7 (lógica difusa) sobre la base de IEC 61131-3:
+## Publicación de una declaración
 
-* `program`: punto de entrada, envuelve los tipos definidos por el usuario y el bloque de función.
-* `function_block_declaration`: contenedor principal con nombre (p. ej. `MAIN`), variables y bloques difusos.
-* `fuzzify_block`: define variables de entrada y sus términos lingüísticos, entre `FUZZIFY` y `END_FUZZIFY`.
-* `defuzzify_block`: define variables de salida, rango, método de desdifusión y valor por defecto, entre `DEFUZZIFY` y `END_DEFUZZIFY`.
-* `rule_block`: base de reglas difusas con operadores OR/AND, entre `RULEBLOCK` y `END_RULEBLOCK`.
-* `option_block`: bloque de pragmas específico del fabricante, entre `OPTION` y `END_OPTION`.
+Considérese la declaración conjunta de dos entradas de un mismo tipo.
 
-### Declaraciones de variables
-
-Las declaraciones de variables siguen el anexo B de IEC 61131-3 y usan las palabras `VAR`, `VAR_INPUT` y `VAR_OUTPUT`, cerradas con `END_VAR`. El parser soporta:
-
-* `VAR ... END_VAR`: variables internas y constantes.
-* `VAR_INPUT ... END_VAR`: entradas del bloque, publicadas con `Source.IN`.
-* `VAR_OUTPUT ... END_VAR`: salidas del bloque, publicadas con `Source.OUT`.
-* `CONSTANT`: opcional dentro de un bloque `VAR`, marca la variable como constante mediante `Use.CONSTANT`.
-
-Cada bloque declara una lista de identificadores que comparten tipo y, opcionalmente, un valor de inicialización:
-
-```
-<identificador_lista> : <tipo_especificacion> [:= <valor_inicial>] ;
+```fcl
+VAR_INPUT
+    angulo, velocidad : USINT;
+END_VAR
 ```
 
-### Tipos de datos
+En el análisis de la lista se reúnen los identificadores. La especificación del tipo proporciona la información común. Al reducir `fb_io_var_declarations`, la acción establece el origen, el uso y el ámbito. El publicador ya puede producir las claves que deben comprobarse. ¿En qué punto se modifica la tabla?
 
-El parser soporta tipos elementales y derivados:
+[Comprobación y publicación de una declaración múltiple de entrada](../diagrams/thesis_declaration.mmd){#fig-declaration width=86%}
 
-* Elementales: enteros con signo (`SINT`, `INT`, `DINT`, `LINT`), enteros sin signo (`USINT`, `UINT`, `UDINT`, `ULINT`), reales (`REAL`, `LREAL`), fecha/hora (`TIME`, `DATE`, `TIME_OF_DAY`, `DATE_AND_TIME`), cadenas de bits (`BYTE`, `WORD`, `DWORD`, `LWORD`) y booleano (`BOOL`).
-* Derivados: enumerados, subrangos, arrays, estructuras y cadenas con longitud (`STRING`, `WSTRING`).
+`distinctNames` permite detectar repeticiones dentro de la lista y `freshKeys` contrasta las claves con el estado del repositorio. La acción llama después a `publish()`. En `MultipleDeclaration`, un recorrido construye los metadatos y almacena cada identificador mediante `put`. La publicación es diferida y se realiza por clave. El código no ofrece una transacción que revierta todas las inserciones del bloque si se detecta un problema posterior.
 
-Cada tipo elemental produce un `LexemeInfoBuilder` configurado con `Director.makeWithMetadata` y una instancia de `parser.metadata.PrimitiveMetadata`, que fija `type = SIMPLE` y el `Subtype` correspondiente.
+### Construcción de metadatos
 
-### Inicializaciones en la gramática
+Una declaración de tipo elemental, una estructura y un término difuso requieren atributos diferentes. Las implementaciones de `LexemeInfoView` proporcionan esos atributos. `Director.makeWithMetadata` los transfiere al constructor asociado con la declaración. Así, las acciones que reconocen el tipo pueden preparar una parte de la información antes de que la reducción exterior determine el ámbito.
 
-La gramática define inicializaciones para variables simples, arrays, estructuras y tipos enumerados. Las inicializaciones se modelan como un árbol polimórfico bajo la interfaz `compiler.parser.initializations.Initialization`:
+La declaración simple representa un nombre. Una declaración múltiple comparte una especificación entre varios identificadores. Los bloques reúnen declaraciones que reciben propiedades del contexto común. Esta composición permite preparar un bloque completo a medida que la gramática reduce sus partes.
 
-* Hojas: `DefaultInitialization`, `VariableInitialization`, `EnumeratedInitialization`, `SubrangeInitialization`, `MacroInitialization`.
-* Nodos: `StructInitialization`, `RepeatedInitialization`.
+## Tipos y resolución de nombres
 
-Los arrays se inicializan con `[ valor, valor, ... ]` y admiten repeticiones `n(valor)`; las estructuras usan `{ campo = valor, ... }`. Cada inicialización es inmutable salvo los nodos, que admiten inserción y búsqueda por ruta con el separador `#` (p. ej. `RGB#R` o `2#X`).
+Los tipos elementales incluyen enteros, reales, booleanos, cadenas y tipos temporales. Los derivados permiten expresar restricciones o composiciones adicionales. Un subrango conserva los extremos que limitan el valor. Un enumerado introduce nombres para sus alternativas. Un arreglo necesita límites por dimensión y una descripción del elemento. Una estructura reúne campos identificables dentro del ámbito del tipo.
 
-::: {.figure-sheet}
+La referencia a un tipo definido por el usuario conserva una clave que puede seguirse hasta su definición. Esto permite que dos variables compartan el tipo y mantengan valores iniciales diferentes. Cuando la adaptación requiere un dominio entero, sigue la cadena de referencias y examina el tipo resuelto. Una declaración de estructura puede ser válida para el analizador y quedar fuera de las entradas representables del controlador.
 
-El siguiente diagrama permite seguir cómo se resuelve una ruta anidada. Una estructura conserva un valor de tipo `Initialization` por campo, de modo que la búsqueda puede continuar en otro nodo o terminar en una hoja.
+La calificación de nombres también interviene en las reglas. Para resolver `fuerza IS ps` se debe verificar la salida y buscar el término dentro de su componente. La existencia de `ps` en una entrada distinta no satisface ese requisito. El árbol puede conservar las referencias resueltas y la etapa posterior recuperar los índices de las variables sin repetir la búsqueda textual en la gramática.
 
-[Patrón Composite de las inicializaciones: hojas, nodos y composición recursiva](../diagrams/parser_class_diagram_initialization_composite.mmd){#fig-parser-composite width=100%}
+## Inicializaciones compuestas
 
-Por ejemplo, para resolver `RGB#R`, la estructura busca el campo `RGB` y delega el tramo `R` en la inicialización encontrada. Una hoja solo resuelve la ruta vacía. El contrato `Initialization.find(String)` devuelve un `Optional`, por lo que el llamador puede distinguir un valor encontrado de una ruta inexistente sin conocer el tipo concreto de cada nivel.
+La interfaz `Initialization` permite consultar una ruta con `find` y copiar el valor mediante `copy`. Una hoja representa un valor terminal. Una estructura puede contener otra estructura o un arreglo. La pregunta central es cómo recorrer una ruta sin que quien realiza la consulta conozca la forma completa del dato.
 
-:::
+[Composición recursiva de hojas, estructuras e inicializaciones repetidas](../diagrams/parser_class_diagram_initialization_composite.mmd){#fig-parser-composite width=95%}
 
-### Declaraciones de tipos de datos
+En una consulta como `RGB#R`, el primer nodo selecciona el campo `RGB` y delega el resto de la ruta. Una hoja solo resuelve una ruta vacía. El retorno mediante `Optional` permite distinguir una búsqueda sin resultado de un valor encontrado. Las clases de hojas diferencian, entre otros casos, valores predeterminados, variables, enumerados y subrangos.
 
-La sección `TYPE ... END_TYPE` permite definir tipos definidos por el usuario reutilizables en declaraciones de variables. Cada `type_declaration` tiene la forma:
+`RepeatedInitialization` representa intervalos de posiciones. Si una secuencia comparte un valor inicial y una asignación modifica un segmento interior, el nodo puede separar los tramos anterior, modificado y posterior. Esta representación facilita conservar los valores de las posiciones ajenas a la modificación. Cuando se alternan muchos valores distintos, la cantidad de intervalos aumenta. Conviene probar los extremos de cada tramo y las búsquedas que continúan dentro de elementos compuestos.
 
-```
-<nombre_tipo> : <especificacion_tipo> ;
-```
+## Validación de las acciones
 
-Las especificaciones soportadas son: referencia a tipo definido, tipo elemental, enumerado `( valor1, valor2, ... )`, subrango `tipo( inferior .. superior )`, array `ARRAY [ ... ] OF tipo` y estructura `STRUCT ... END_STRUCT`. Todas se publican con `Use.TYPE` y `Source.NONE` bajo la clave `TypeName` en la tabla de símbolos.
+Las pruebas `PrimitiveIT`, `ArrayIT`, `StructIT`, `EnumerateIT` y `SubrangeIT` permiten inspeccionar los símbolos producidos por programas concretos. `DeclarationErrorsIT` se concentra en declaraciones problemáticas. `FunctionBlockInterfaceIT` y `SymbolTableCleanupIT` examinan el estado que queda al finalizar el análisis. En las construcciones difusas, `FuzzifierIT`, `DefuzzifierIT` y `OptionIT` verifican la información que después utilizará el adaptador.
 
-## El patrón Publisher Director Builder
-
-### Interfaz Publisher
-
-`parser.publishers.Publisher` es la interfaz que abstrae la publicación de símbolos en la tabla. Extiende `utils.builders.LexemeInfoMutator` y declara tres operaciones:
-
-* `setDeclarationScope(String)`: fija el ámbito bajo el cual se publican los símbolos.
-* `publish()`: escribe el símbolo o los símbolos en `utils.SymbolTable`.
-* `List<String> keys()`: devuelve las claves que se escribirán al llamar `publish()`, en orden de declaración y con el ámbito aplicado (p. ej. `[MAIN#X, MAIN#Y]`).
-
-### Jerarquía de declaraciones
-
-El parser modela cada construcción declarativa como un publicador concreto:
-
-* `Declaration`: clase abstracta base. Contiene el `LexemeInfoBuilder` y expone la API fluida de `LexemeInfoMutator` delegado en el builder.
-* `SingleDeclaration`: publica un único identificador bajo `scope#identificador`. Usada para variables simples, componentes y tipos.
-* `MultipleDeclaration`: publica una lista de identificadores que comparten tipo y atributos, bajo el mismo ámbito.
-* `DeclarationBlock`: agrupa varias declaraciones (`DeclarationGroup`) y las publica en lote.
-* `StructureDeclaration`: extiende `SingleDeclaration`; publica primero los campos de su `StructureBlock` y luego el tipo estructurado.
-* `EnumeratedTypeDeclaration`: extiende `SingleDeclaration`; publica los literales como macros con prefijo `enum#` y luego el tipo enumerado.
-* `ComponentDeclaration`: extiende `SingleDeclaration`; usada por bloques `FUZZIFY` y `DEFUZZIFY`. Añade el sufijo `@fuzzifier` o `@defuzzifier` a la clave del componente y publica sus términos bajo el ámbito del componente.
-* `TermBlock`: `DeclarationGroup` que acumula los términos lingüísticos de un componente.
-* `AnnonymousEnumeratedVariable` y `AnnonymousEnumeratedField`: variantes para enumerados anónimos que publican sus macros mediante `parser.facades.MacrosPublisher`.
-
-### Director y recetas predefinidas
-
-`utils.builders.Director` es una clase de utilidad con métodos estáticos que configuran un `LexemeInfoMutator` según recetas frecuentes:
-
-* `makeWithMetadata(LexemeInfoMutator, LexemeInfoView)`: copia todos los atributos de un objeto de vista (`LexemeInfoView`) al builder. Es la receta principal usada en las acciones semánticas de `Parser.y`.
-* `makeLiteral(LexemeInfoMutator)`: fija `type = SIMPLE`, `use = LITERAL`, `source = NONE`.
-* `makeDefaultInteger` / `makeDefaultReal` / `makeDefaultBoolean` / `makeDefaultString` / `makeDefaultWString`: configuran el valor por defecto de cada tipo primitivo y devuelven la representación literal (`0`, `0.0`, `FALSE`, `''`, `""`).
-* `makeTrueBoolean`: configura el literal booleano `TRUE`.
-
-### Fluente API de LexemeInfoBuilder
-
-`utils.builders.LexemeInfoBuilder` implementa `LexemeInfoMutator` y `LexemeInfoView`. Permite encadenar llamadas para configurar `type`, `subtype`, `customType`, `source`, `use`, `inferiorLimits`, `superiorLimits`, `parameters` e `initialValue`, y termina con `build()`, que devuelve una instancia inmutable de `utils.LexemeInfo`.
-
-### Resolución de identificadores
-
-El mangado de identificadores es inline y no depende de una clase separada. El identificador completo se forma como `scope#identificador` (p. ej. `MAIN#X`). La utilidad `parser.facades.IdentifierParser.parse(String, String)` devuelve un `parser.utils.ParsedIdentifier` que separa el ámbito y el nombre simple dividiendo sobre `#`. Cuando el identificador ya contiene `#`, se extraen directamente ámbito y nombre; cuando no, se antepone el ámbito recibido como segundo parámetro.
-
-### Clases eliminadas de la arquitectura
-
-Las clases `ContextHandler`, `ParsingContext`, `NameMangler` y `UnderlyingScopeSearcher` no existen en el código actual y no deben referenciarse como parte de la arquitectura vigente. La resolución de ámbito y el mangado se resuelven con `declarationScope` en los publicadores, `IdentifierParser` y la convención `scope#identificador`. El DTO de símbolos actual es `utils.LexemeInfo`; cualquier DTO de símbolos anteriores ha quedado obsoleto y excluido.
-
-## Tipos derivados y LexemeInfo
-
-Cada construcción FCL de tipo derivado mapea a un no terminal principal y a una entrada de `utils.LexemeInfo` con atributos específicos.
-
-| Construcción FCL | No terminal principal     | Resultado en LexemeInfo                                                                                         |
-|------------------|---------------------------|-----------------------------------------------------------------------------------------------------------------|
-| ENUMERATE        | `enumerated_spec_init`    | `type = ENUMERATE`, `subtype = INT`, `parameters` = lista de valores, `initialValue = EnumeratedInitialization` |
-| SUBRANGE         | `subrange_spec_init`      | `type = SUBRANGE`, `inferiorLimits` y `superiorLimits`, `initialValue = SubrangeInitialization`                 |
-| STRUCT           | `structure_specification` | `type = STRUCT`, `parameters` = nombres de campos, `initialValue = StructInitialization`                        |
-| ARRAY            | `array_spec_init`         | `type = ARRAY`, `inferiorLimits` y `superiorLimits`, `initialValue = RepeatedInitialization`                    |
-| SIMPLE elemental | `simple_spec_init`        | `type = SIMPLE`, `subtype` según el tipo elemental, `initialValue = DefaultInitialization`                      |
-| STRING / WSTRING | `string_spec_init`        | `type = SIMPLE`, `subtype = STRING` o `WSTRING`, límites de longitud, `initialValue = DefaultInitialization`    |
-
-## Jerarquía de inicializaciones polimórfica
-
-### Interfaz e implementaciones
-
-`parser.initializations.Initialization` define el contrato `find(String)`, `variableValue()` y `copy()`. Se divide en hojas y nodos.
-
-`parser.initializations.leafs.LeafInitialization` es la clase abstracta para valores atómicos. Sus hojas son:
-
-* `DefaultInitialization`: valor por defecto de un tipo primitivo.
-* `VariableInitialization`: referencia a otra variable.
-* `EnumeratedInitialization`: valor de un tipo enumerado.
-* `SubrangeInitialization`: límite inferior de un subrango.
-* `MacroInitialization`: literal ordinal de un enumerado, registrado como `INT` en la tabla de símbolos.
-
-`parser.initializations.nodes.NodeInitialization` es la clase abstracta para valores compuestos con búsqueda por ruta. Sus nodos son:
-
-* `StructInitialization`: mapa de campos con nombre, representación `{campo=valor, ...}`.
-* `RepeatedInitialization`: dimensión de array particionada en intervalos disjuntos, representación `[valor, n(valor), ...]`.
-
-### Valores por defecto
-
-`parser.initializations.Factory.createPrimitiveInitialization(SymbolTable, Subtype)` devuelve un `DefaultInitialization` para `BOOL`, `REAL`/`LREAL`, `STRING`, `WSTRING` y los enteros `SINT`..`ULINT`; lanza `IllegalArgumentException` para cualquier otro subtipo. Cada default se registra en la tabla de símbolos a través de `Director`.
-
-| Subtype       | Valor por defecto | Receta de Director |
-|---------------|-------------------|--------------------|
-| BOOL          | FALSE             | makeDefaultBoolean |
-| SINT .. ULINT | 0                 | makeDefaultInteger |
-| REAL / LREAL  | 0.0               | makeDefaultReal    |
-| STRING        | ''                | makeDefaultString  |
-| WSTRING       | ""                | makeDefaultWString |
-
-## Flujo Léxico Parser Tabla de Símbolos
-
-<!-- Pending figure review: El flujo de un símbolo desde el analizador léxico hasta la tabla de símbolos se resume en el diagrama siguiente. -->
-
-Flujo Léxico Parser Tabla de Símbolos: diagrama fuente pendiente de revisión.
-
-<!-- Pending figure review: Figura 6.1 — Flujo desde el analizador léxico hasta la tabla de símbolos. -->
-
-## Publicación en la tabla de símbolos
-
-La publicación es responsabilidad de los publicadores, no del parser directamente. El parser construye el publicador adecuado, configura su builder mediante `Director` e invoca `publish()`.
-
-Publicación en la tabla de símbolos: diagrama fuente pendiente de revisión.
-
-<!-- Pending figure review: Figura 6.2 — Publicación de símbolos a través de la jerarquía Publisher. -->
-
-La tabla siguiente resume las formas de clave y las clases de metadatos implicadas.
-
-| Clave de símbolo            | Forma de clave           | Clase de metadatos                                   | Ejemplo de clave      |
-|-----------------------------|--------------------------|------------------------------------------------------|-----------------------|
-| Función bloque              | nombre                   | `parser.metadata.FunctionBlockMetadata`              | MAIN                  |
-| Variable de entrada/salida  | scope#identificador      | `utils.LexemeInfo` (Director)                        | MAIN#ANGLE            |
-| Variable interna            | scope#identificador      | `utils.LexemeInfo` (Director)                        | MAIN#X                |
-| Componente fuzzificador     | scope#nombre             | `parser.metadata.FuzzifierMetadata`                  | MAIN#ENTRADA          |
-| Componente desdifusificador | scope#nombre             | `parser.metadata.DefuzzifierMetadata`                | MAIN#SALIDA           |
-| Término lingüístico         | scope#componente#término | `parser.metadata.TermMetadata`                       | MAIN#ENTRADA#POSITIVO |
-| Tipo enumerado              | TypeName                 | `parser.metadata.EnumeratedMetadata`                 | COLOR                 |
-| Literal enumerado (macro)   | enum#valor               | `parser.metadata.MacroMetadata`                      | COLOR#ROJO            |
-| Tipo estructurado           | TypeName                 | `parser.metadata.StructureMetadata`                  | RGB                   |
-| Campo de estructura         | estructura#campo         | `utils.LexemeInfo`                                   | RGB#R                 |
-| Tipo subrango               | TypeName                 | `parser.metadata.SubrangeMetadata`                   | TEMPERATURA           |
-| Tipo array                  | TypeName                 | `parser.metadata.ArrayMetadata`                      | TABLA                 |
-| Tipo cadena                 | TypeName                 | `parser.metadata.StringMetadata`                     | MENSAJE               |
-| Literal por defecto         | valor literal            | `parser.initializations.leafs.DefaultInitialization` | 0, 0.0, FALSE         |
-
-## Acciones semánticas clave
-
-Las acciones semánticas son bloques Java embebidos en `Parser.y`. Construyen `LexemeInfoBuilder` mediante `Director`, los envuelven en publicadores y los publican en `utils.SymbolTable`.
-
-| Regla                        | Acción semántica                                                                                                                                      | Efecto                                                                              |
-|------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| `function_block_declaration` | `SingleDeclaration` + `Director.makeWithMetadata(functionBlock, new FunctionBlockMetadata($3))`; `functionBlock.identifier(programName).publish()`    | Publica el bloque bajo su nombre con la interfaz de entrada/salida en parámetros    |
-| `fuzzify_block`              | `ComponentDeclaration` + `Director.makeWithMetadata(..., new FuzzifierMetadata($3))`; `fuzzifierDeclaration.identifier($2).publish()`                 | Publica componente fuzzificador con sus términos                                    |
-| `defuzzify_block`            | `ComponentDeclaration` + `Director.makeWithMetadata(..., new DefuzzifierMetadata($3, $4, $5, $6))`; `defuzzifierDeclaration.identifier($2).publish()` | Publica componente desdifusificador con rango, términos, método y valor por defecto |
-| `linguistic_term`            | `new SingleDeclaration(this.symbolTable, $4).identifier($2)`                                                                                          | Registra el término en el bloque de términos del componente                         |
-| declaraciones `VAR`          | `$3.source(Source.INTERNAL).use($2).setDeclarationScope(programName); $3.publish()`                                                                   | Publica variables internas con ámbito del bloque de función                         |
-| `fb_io_var_declarations`     | `$3.source($1).use(Use.VARIABLE).setDeclarationScope(programName); $3.publish()`                                                                      | Publica entradas y salidas con `Source.IN` / `Source.OUT`                           |
-| `type_declaration`           | `$3.identifier($1).use(Use.TYPE).source(Source.NONE); $3.publish()`                                                                                   | Publica tipo definido por el usuario bajo `TypeName`                                |
-
-## Cobertura de la gramática IEC 61131-7
-
-| Sección                    | Reglas clave                                                                                      | Estado         |
-|----------------------------|---------------------------------------------------------------------------------------------------|----------------|
-| Programa y función bloque  | `program`, `function_block_declaration`, `function_block_name`                                    | ✅ Implementado |
-| Bloque FUZZIFY             | `fuzzify_block`, `fuzzify_block_name`, `linguistic_term`, `linguistic_term_list`                  | ✅ Implementado |
-| Bloque DEFUZZIFY           | `defuzzify_block`, `defuzzify_block_name`, `defuzzification_method`, `default_value`, `opt_range` | ✅ Implementado |
-| Bloque RULEBLOCK           | `rule_block`, `rule_block_name`, `rules_decl`, `operator_definition`                              | ✅ Implementado |
-| Bloque OPTION / PRAGMA     | `option_block`, `pragma`, `pragma_list`                                                           | ✅ Implementado |
-| Declaraciones de variables | `var_declarations`, `fb_io_var_declarations`, `VAR`, `VAR_INPUT`, `VAR_OUTPUT`                    | ✅ Implementado |
-| Tipos elementales          | `elementary_type`, `numeric_type`, `real_type`, `bit_string_type`                                 | ✅ Implementado |
-| Tipos derivados            | `subrange_spec_init`, `enumerated_spec_init`, `array_spec_init`, `string_spec_init`               | ✅ Implementado |
-| Estructuras                | `structure_specification`, `STRUCT`, `END_STRUCT`                                                 | ✅ Implementado |
-| Declaraciones de tipos     | `TYPE`, `END_TYPE`, `data_type_declaration`, `type_declaration`                                   | ✅ Implementado |
-
-## Cómo probarlo
-
-El proyecto se compila y prueba con Maven (`pom.xml`). Los comandos siguientes ejecutan los conjuntos de prueba más relevantes para el analizador sintáctico:
-
-```bash
-# Prueba unitaria del parser y de inicializaciones repetidas
-mvn test -Dtest=unit.parser.ParserTest,unit.parser.initializations.RepeatedInitializationTest
-
-# Pruebas de integración sobre la tabla de símbolos por tipo de dato
-mvn verify -Dit.test=integration.lexer.parser.symboltable.PrimitiveIT,integration.lexer.parser.symboltable.ArrayIT,integration.lexer.parser.symboltable.StructIT,integration.lexer.parser.symboltable.EnumerateIT
-
-# Pruebas de integración sobre bloques difusos e interfaz de función bloque
-mvn verify -Dit.test=integration.lexer.parser.ast.RuleBlockIT,integration.lexer.parser.symboltable.FunctionBlockInterfaceIT
-```
-
-Cada archivo de prueba verifica un aspecto concreto:
-
-* `unit.parser.ParserTest`: valida el parsing de programas completos, bloques difusos y la población de la tabla de símbolos a partir de archivos FCL de entrada.
-* `unit.parser.initializations.RepeatedInitializationTest`: cubre la inserción, búsqueda y copia de inicializaciones de array por intervalos y rutas anidadas.
-* `integration.lexer.parser.symboltable.PrimitiveIT`: comprueba que los tipos elementales se publican con el subtipo y el valor por defecto correctos.
-* `integration.lexer.parser.symboltable.ArrayIT`: valida límites de arrays, inicializaciones repetidas y acceso por índice.
-* `integration.lexer.parser.symboltable.StructIT`: valida estructuras, campos anidados y acceso por ruta con `#`.
-* `integration.lexer.parser.symboltable.EnumerateIT`: valida tipos enumerados, literales macros y sus claves en la tabla de símbolos.
-* `integration.lexer.parser.ast.RuleBlockIT`: cubre reglas difusas, operadores y acumulación.
-* `integration.lexer.parser.symboltable.FunctionBlockInterfaceIT`: valida la interfaz de la función bloque (entradas y salidas en orden de declaración).
-
-Estas pruebas garantizan que los cambios en la gramática, los publicadores o las inicializaciones no rompan el contrato de la tabla de símbolos y que el parser se mantenga mantenible a medida que crece.
+Cada observación cubre un riesgo diferente. Un programa puede reducirse hasta el símbolo inicial y dejar una clave incorrecta. También puede publicar los nombres correctos con un intervalo equivocado. Por eso la comprobación del estado posterior al análisis forma parte de la prueba de la gramática.

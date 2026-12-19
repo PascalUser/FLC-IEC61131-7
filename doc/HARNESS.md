@@ -34,6 +34,8 @@ The compiler sources, grammar, lexer specification, tests and build configuratio
 |--------------------------------------------------------------|-----------------------------------------------|
 | `output/evidence/stats_general.json`                         | Canonical statistics with provenance          |
 | `output/charts/general_statistics.png`                       | Reproducible statistical figure               |
+| `output/charts/module_inventory.png` and `module_coverage.png` | Separate thesis figures from current statistics |
+| `output/charts/pendulum_error.png`                            | Historical slice from the versioned CSV        |
 | `output/evidence/modules/<module>.json`                      | Module source inventory                       |
 | `output/requests/registry/` and `output/requests/artifacts/` | Source-bound requests and candidate artifacts |
 | `output/diagram_catalogs/<module>.json`                      | Diagram status and publication evidence       |
@@ -117,7 +119,16 @@ are evidence-only; the document review UI treats them as read-only. The evidence
 profile selects tracked text inputs and hashes their current working-tree bytes;
 it is not semantic dependency analysis. A live run proposes a patch for exactly
 one registered Markdown file per agent turn. It must cite the target and sources
-within its evidence scope. Targeted evidence requests are not supported yet.
+within its evidence scope. Registered document agents can submit source-bound `evidence_requests` with
+all three outcomes, including a blocked turn with inspected sources. The
+orchestrator verifies the actor and scope, registers the requests, refreshes
+the relevant module inventories and resolves only those IDs. A blocked turn
+stays blocked. In a thesis chapter, explicit missing-figure and missing-metric
+markers require corresponding requests on `NO_CHANGES`. A patch introducing
+a new marker is blocked by the target audit. The run manifest records `evidence_request_ids` and the agent
+feedback includes their status. Check `python3 scripts/evidence_requests.py list`
+for details. Generated assets in `output/requests/artifacts/` require review
+before use. A separate proposed edit never publishes a requested asset.
 
 | Generated path                                    | Meaning                                           |
 |---------------------------------------------------|---------------------------------------------------|
@@ -220,7 +231,7 @@ The statistics generator counts Java files, non-comment source lines and test cl
 
 The synthesis extracts existing module text and Mermaid content plus validated statistics into `output/synthesis/context.json`. It is an inventory for agents, not an independent factual audit. The existing chapter mapping and architecture summary require verification against sources.
 
-Thesis compilation regenerates statistics and the chart, stages chapter copies in alphabetical filename order, renders referenced Mermaid into a temporary workspace and invokes Pandoc with the repository configuration. It does not edit the chapter or Mermaid sources. Reference published `.mmd` files with standalone relative Markdown links, and the generated chart with a standalone relative link to `output/charts/`. For a stable figure anchor and explicit sizing, put the caption link on its own line between blank lines and append an attribute list such as `{#fig-parser-overview width=100%}`. The target is relative to the chapter. For a working example, see [the parser chapter](thesis/06-analisis-sintactico.md).
+Thesis compilation regenerates statistics and charts, stages chapter copies in alphabetical filename order, renders referenced Mermaid into a temporary workspace and invokes Pandoc with the repository configuration. It does not edit the chapter or Mermaid sources. Reference published `.mmd` files with standalone relative Markdown links, and the generated chart with a standalone relative link to `output/charts/`. For a stable figure anchor and explicit sizing, put the caption link on its own line between blank lines and append an attribute list such as `{#fig-parser-overview width=100%}`. The target is relative to the chapter. For a working example, see [the parser chapter](thesis/06-analisis-sintactico.md).
 
 Existing standalone image syntax also works. Pandoc numbers actual figures, builds a linked figure list, and verifies that every rendered Mermaid PNG is embedded before publishing the DOCX. Inline prose links are not figure declarations. Unreviewed diagrams are not automatically added to chapters. Missing figures block preparation. Do not insert new inline Mermaid or version rendered PNGs. A successful build proves compilation, not factual accuracy or author approval.
 

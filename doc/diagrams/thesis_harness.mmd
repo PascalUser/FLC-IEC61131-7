@@ -1,0 +1,10 @@
+flowchart TD
+    I["Inventario y huellas de las fuentes"] --> A["Inspección del capítulo"]
+    A --> P["Propuesta de texto"]
+    A --> S["Solicitud de evidencia"]
+    P --> V["Auditoría del cambio"]
+    S --> R{"¿Se puede reproducir?"}
+    R -->|Sí| G["Artefacto generado"]
+    R -->|No| D["Solicitud diferida"]
+    G --> H["Revisión del autor"]
+    V --> H

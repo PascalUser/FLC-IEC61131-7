@@ -73,8 +73,9 @@ def _safe_source(root: Path, source: str, kind: str) -> dict:
     path = Path(source)
     allowed = (source.startswith("src/main/java/compiler/") or
                source.startswith("src/test/java/"))
-    if kind == "GENERATOR_CORRECTION_REQUEST":
-        allowed = allowed or source.startswith("scripts/")
+    if kind == "GENERATOR_CORRECTION_REQUEST" or (
+            kind == "DIAGRAM_REQUEST" and path.suffix == ".py"):
+        allowed = allowed or source.startswith("scripts/") or source == "run_all_agents.py"
     if not allowed or path.suffix not in SOURCE_EXTENSIONS:
         raise ValueError("Unsupported evidence source path: " + source)
     full = root / path

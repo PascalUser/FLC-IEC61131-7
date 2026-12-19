@@ -1,0 +1,8 @@
+flowchart TD
+    P{"¿Hay PRAGMA bit_width?"} -->|Sí| W["Leer valor explícito"]
+    P -->|No| D["Resolver dominios de E/S"]
+    D --> M["Tomar el mayor ancho requerido"]
+    M --> V{"¿Ancho válido?"}
+    W --> V
+    V -->|Sí| T["Validar puntos relativos al límite inferior"]
+    V -->|No| E["Diagnóstico de ancho"]

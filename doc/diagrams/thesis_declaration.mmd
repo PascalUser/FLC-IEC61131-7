@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant P as Parser
+    participant B as Declaración
+    participant T as Tabla
+    P->>B: Fijar origen, uso y ámbito
+    P->>B: keys()
+    B-->>P: Nombres calificados
+    P->>P: Comprobar nombres y claves
+    P->>B: publish()
+    loop Por identificador
+        B->>T: Registrar metadatos
+    end

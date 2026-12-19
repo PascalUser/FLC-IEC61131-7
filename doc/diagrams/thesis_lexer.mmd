@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant P as Parser
+    participant L as Lexer
+    participant A as Analizador
+    participant T as Tabla
+    P->>L: yylex()
+    L->>L: Normalizar el literal
+    L->>A: Analizar valor y rango
+    A->>T: putIfAbsent
+    A-->>L: Token y lexema
+    L-->>P: Token
+    P->>L: getLVal()
+    L-->>P: Valor semántico

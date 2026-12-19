@@ -1,0 +1,7 @@
+flowchart TD
+    P["Análisis de un bloque FCL"] --> S["Tabla de símbolos"]
+    P --> T["Árbol de reglas"]
+    S -->|Tipos y términos| L["Adaptación al controlador"]
+    T -->|Operadores y referencias| L
+    L -->|Modelo válido| G["Generación de C++"]
+    L -->|Restricción incumplida| D["Diagnósticos sin emisión"]

@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.audit_documentation_evidence import SOURCE_REF, _normalize_reference  # noqa: E402
 from scripts.document_evidence import (  # noqa: E402
-    _read, _safe_path, materialize_target_patch, require_current_evidence, step_token,
+    _read, _safe_path, materialize_target_patch, require_current_evidence, step_token, thesis_evidence_gaps,
 )
 from scripts.document_targets import DOCUMENT_TARGETS, DocumentTarget, get_document_target  # noqa: E402
 from scripts.documentation_style import style_findings  # noqa: E402
@@ -29,7 +29,7 @@ from scripts.workspace_lock import workspace_lock  # noqa: E402
 
 INLINE_MERMAID = re.compile(r'(?im)^\s*(?:>\s*)?(?:`{3,}|~{3,})\s*(?:\{\s*\.?)?mermaid\b')
 # Literal Markdown link destinations only (no external URL or reference-link inference).
-DIAGRAM_LINK = re.compile(r'\]\(\s*<?([^\s<>?#()]+\.mmd)(?:#[^\s<>)]*)?>?\s*\)')
+DIAGRAM_LINK = re.compile(r']\(\s*<?([^\s<>?#()]+\.mmd)(?:#[^\s<>)]*)?>?\s*\)')
 HARNESS_REF = re.compile(
     r'(?<!`)`((?:scripts/|config/|\.opencode/agents/|\.opencode/plugins/flc-quota-guard/)'
     r'[A-Za-z0-9_./-]+\.(?:py|sh|json|md|mjs|ts|yml|yaml))`(?!`)'
@@ -73,11 +73,14 @@ def inspect_target_document(root: Path, target: DocumentTarget, content: str) ->
         raise ValueError('Unregistered document target')
     findings = []
 
-    def add(line: int, code: str, detail: str, severity: str = 'BLOCKER') -> None:
-        item = dict(line=line, code=code, detail=detail, severity=severity)
+    def add(line_no: int, code: str, detail: str, severity: str = 'BLOCKER') -> None:
+        item = dict(line=line_no, code=code, detail=detail, severity=severity)
         if item not in findings:
             findings.append(item)
 
+    if target.category == 'thesis':
+        for gap in thesis_evidence_gaps(content):
+            add(gap['line'], 'thesis_placeholder', gap['detail'], 'REVIEW')
     for number, category, message in style_findings(target.path, content):
         add(number, category, message)
     for match in INLINE_MERMAID.finditer(content):
@@ -127,6 +130,14 @@ def audit_target_proposal(root: Path, target: DocumentTarget, patch: str,
         raise ValueError('Document evidence changed before audit')
     content = materialize_target_patch(root, target, patch)
     findings = inspect_target_document(root, target, content)
+    if target.category == 'thesis':
+        known = [f['detail'] for f in evidence['findings'] if f['category'] == 'evidence-gap']
+        for item in findings:
+            if item['code'] == 'thesis_placeholder':
+                if item['detail'] in known:
+                    known.remove(item['detail'])
+                else:
+                    item['severity'] = 'BLOCKER'
     if require_current_evidence(root, target) != evidence:
         raise ValueError('Document evidence changed during audit')
     return {

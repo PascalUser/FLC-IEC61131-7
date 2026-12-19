@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -38,6 +39,7 @@ METRICS_TARGETS = frozenset({
     'thesis-03-arquitectura-planificada-vs-implementada',
     'thesis-07-mantenibilidad',
     'thesis-08-testing',
+    'thesis-04.4-simulacion',
     'thesis-10-resultados',
 })
 
@@ -101,7 +103,8 @@ def _selected(path: str, target: DocumentTarget) -> bool:
     elif profile == 'harness':
         allowed = harness or path == 'doc/thesis/09-harness.md'
     elif profile == 'thesis':
-        allowed = source or harness or module_doc or thesis_doc or path.startswith('doc/diagrams/')
+        allowed = (source or harness or module_doc or thesis_doc or path.startswith('doc/diagrams/')
+                   or (path.startswith('doc/thesis/evidence/') and path.endswith('.csv')))
     elif profile == 'module':
         # Cross-module Java dependencies and tests are valid supporting evidence.
         allowed = source or module_doc or path.startswith('doc/diagrams/')
@@ -189,6 +192,37 @@ def prepare_document_statistics(root: Path, target: DocumentTarget) -> None:
         raise ValueError('Canonical document statistics missing, invalid or stale after refresh')
 
 
+def thesis_evidence_gaps(content: str) -> list[dict]:
+    """Recognize explicit editorial markers, not prose describing limitations."""
+    patterns = {
+        'DIAGRAM_REQUEST': r'falta(?: el| la| un| una)? (?:gr[aá]fico|diagrama|figura)',
+        'METRIC_REQUEST': r'faltan? (?:datos|evidencias?|estad[ií]sticas?|m[eé]tricas?)',
+    }
+    gaps = []
+    for number, line in enumerate(content.splitlines(), 1):
+        value = line.strip(' \t*()[]!.').casefold()
+        for kind, pattern in patterns.items():
+            if (re.fullmatch(pattern, value) or
+                    (kind == 'DIAGRAM_REQUEST' and
+                     ('diagrama fuente pendiente de revisión' in value or
+                      'pending figure review' in value))):
+                gaps.append({'line': number, 'category': 'evidence-gap', 'request_type': kind,
+                             'detail': f'Reuse a verified source or propose {kind}'})
+    return gaps
+
+
+def require_gap_response(result: dict, report: dict | None) -> None:
+    """Let the existing repair/iteration flow return missing requests to the agent."""
+    if not report or result.get('outcome') != 'NO_CHANGES':
+        return
+    required = {f['request_type'] for f in report['findings'] if f['category'] == 'evidence-gap'}
+    missing = required - {r['type'] for r in result.get('evidence_requests', [])}
+    if missing:
+        raise ValueError('Unaddressed thesis markers. Submit evidence_requests for '
+                         + ', '.join(sorted(missing))
+                         + ', propose a supported edit, or explain a BLOCKED outcome.')
+
+
 def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
     """Hash selected working-tree inputs and admissible generated statistics."""
     root = root.resolve()
@@ -209,6 +243,8 @@ def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
         sources.append(_statistics_binding(root))
         sources.sort(key=lambda row: row['path'])
     findings = []
+    if target.category == 'thesis':
+        findings.extend(thesis_evidence_gaps(content))
     for number, line in enumerate(content.splitlines(), 1):
         for match in SOURCE_REF.finditer(line):
             ref = _normalize_reference(match.group(0))

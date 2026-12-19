@@ -37,7 +37,8 @@ from scripts.agent_edits import build_patch_from_edits
 from scripts.agent_feedback import feedback_prompt, require_iteration_feedback, result_markers
 from scripts.agent_repair import repair_agent_turn
 from scripts.document_evidence import (
-    METRICS_TARGETS, report_path, require_current_evidence, resolve_targets, step_token, validate_inspected_sources,
+    METRICS_TARGETS, report_path, require_current_evidence, require_gap_response, resolve_targets,
+    step_token, validate_inspected_sources,
 )
 from scripts.document_targets import DocumentTarget, get_document_target
 from scripts.document_target_audit import audit_target_proposal, proposal_path, write_target_audit
@@ -437,16 +438,20 @@ def build_document_pipeline(targets: Sequence[DocumentTarget]) -> List[StepSpec]
                 "Follow .opencode/agents/PATCH_POLICY.md. Emit exactly one HARNESS_RESULT_JSON line. "
                 "For PATCH_PROPOSED, prefer exact JSON edits (path, old, new); no raw diff when edits "
                 "are present. Do not modify tracked files or propose changes to any other path. "
-                "If essential evidence is insufficient, report BLOCKED; do not submit evidence_requests in this mode."
+                "Check for missing measurements, figures and explicit gaps in findings. Reuse current reviewed "
+                "evidence where available. Otherwise include evidence_requests in HARNESS_RESULT_JSON per "
+                ".opencode/agents/EVIDENCE_REQUEST_POLICY.md. Use DIAGRAM_REQUEST for a missing view, "
+                "METRIC_REQUEST for missing data (java_file_count_by_package also generates a chart). "
+                f"Use requested_by={target.agent} and only inspected listed implementation sources. "
+                "Return BLOCKED with requests for essential gaps, NO_CHANGES for requests alone, or "
+                "PATCH_PROPOSED with requests for independent improvements. Never publish placeholders."
             )
             if target.target_id in METRICS_TARGETS:
                 prompt += (
                     " Read and cite the required listed output/evidence/stats_general.json in "
-                    "inspected_sources and evidence. Populate measured metrics from its values; "
-                    "do not replace available measurements with unavailable placeholders. "
-                    "Use actual declared package/type counts, METHOD-weighted JaCoCo complexity "
-                    "and per-package explicit-import Ca/Ce, including each listed utils package. "
-                    "Label metrics according to the recorded methodology."
+                    "inspected_sources and evidence. Interpret only measurements relevant to this chapter. "
+                    "Keep the full quantitative analysis in chapters 07, 08 and 10. Preserve the measurement "
+                    "scope and distinguish a dated experimental run from a regenerated inventory."
                 )
             steps.append(StepSpec(
                 step_id=f"document_update_{token}",
@@ -521,7 +526,7 @@ PATCH_METADATA_FIELDS = (
 )
 
 
-def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
+def validate_agent_output(output_text: str, repo_root: Path) -> dict:
     """Validate an agent's explicit result and return its evidence and patch.
 
     This checks structural evidence, not the truth of natural-language claims.
@@ -545,12 +550,14 @@ def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
             raise ValueError("structured edits require PATCH_PROPOSED and no raw diff")
         patch = build_patch_from_edits(edits, repo_root)
     proposed_requests = report.get("evidence_requests", [])
-    if (not isinstance(proposed_requests, list) or len(proposed_requests) > 100 or
-            (outcome == "BLOCKED" and proposed_requests)):
-        raise ValueError("evidence_requests must be a bounded list on a non-BLOCKED outcome")
-    for proposal in proposed_requests:
-        normalize_request(repo_root, proposal)  # Verify without registration or side effects.
-    if outcome == "BLOCKED":
+    if not isinstance(proposed_requests, list) or len(proposed_requests) > 100:
+        raise ValueError("evidence_requests must be a list of at most 100 requests")
+    try:
+        for proposal in proposed_requests:
+            normalize_request(repo_root, proposal)  # No registration or side effects.
+    except (TypeError, KeyError) as exc:
+        raise ValueError("Invalid evidence request field type") from exc
+    if outcome == "BLOCKED" and not proposed_requests:
         if patch:
             raise ValueError("BLOCKED result cannot include a patch")
         return {"outcome": outcome, "reason": report["reason"], "inspected_sources": [], "evidence": [], "patch": None, "evidence_requests": []}
@@ -577,9 +584,9 @@ def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
         for edit in edits:
             if edit["path"] not in paths:
                 raise ValueError("structured edit path must be among inspected_sources")
-    if outcome == "NO_CHANGES":
+    if outcome in {"NO_CHANGES", "BLOCKED"}:
         if patch:
-            raise ValueError("NO_CHANGES result cannot include a patch")
+            raise ValueError(f"{outcome} result cannot include a patch")
     else:
         metadata = report.get("metadata")
         if not isinstance(metadata, dict) or any(
@@ -596,30 +603,9 @@ def _validate_agent_output_legacy(output_text: str, repo_root: Path) -> dict:
         if result.returncode:
             raise ValueError("proposed patch does not apply: " +
                              (result.stderr or result.stdout).strip()[:400])
-    return {"outcome": outcome, "reason": report["reason"],
-            "inspected_sources": paths, "evidence": evidence, "patch": patch,
-            "evidence_requests": proposed_requests}
-
-
-def validate_agent_output(output_text: str, repo_root: Path) -> dict:
-    """Check the legacy contract and validate all requests before writing a registry."""
-    validated = _validate_agent_output_legacy(output_text, repo_root)
-    lines = result_markers(output_text, AGENT_RESULT_PREFIX)
-    report = json.loads(lines[0])
-    requests = report.get("evidence_requests", [])
-    if not isinstance(requests, list) or len(requests) > 100:
-        raise ValueError("evidence_requests must be a list of at most 100 requests")
-    if validated["outcome"] == "BLOCKED" and requests:
-        raise ValueError("BLOCKED result cannot include evidence requests")
-    inspected = set(validated.get("inspected_sources", []))
-    for request in requests:
-        try:
-            normalized = normalize_request(repo_root, request)
-        except (ValueError, KeyError, TypeError, OSError) as exc:
-            raise ValueError("Invalid evidence request: " + str(exc)) from exc
-        if not set(normalized["source_files"]).issubset(inspected):
-            raise ValueError("Evidence request sources must be inspected_sources")
-    validated["evidence_requests"] = requests
+    validated = {"outcome": outcome, "reason": report["reason"],
+                 "inspected_sources": paths, "evidence": evidence, "patch": patch,
+                 "evidence_requests": proposed_requests}
     if validated["outcome"] == "PATCH_PROPOSED":
         validated["metadata"] = {key: report["metadata"][key] for key in PATCH_METADATA_FIELDS}
     return validated
@@ -1019,6 +1005,7 @@ def execute_step(
         agent_result: Dict[str, Any] = {}
         try:
             agent_result = validate_agent_output(agent_stdout, ROOT)
+            require_gap_response(agent_result, target_evidence)
         except (ValueError, OSError) as exc:
             # At most one explicit repair call. The previous assistant text is
             # never concatenated with the repair turn's result contract.
@@ -1038,6 +1025,7 @@ def execute_step(
                     )
                     check_cancel(cancel_requested)
                     agent_result = validate_agent_output(repaired, ROOT)
+                    require_gap_response(agent_result, target_evidence)
                 except ProcessCancelled as repair_error:
                     rec.transition_to(StepState.CANCELLED, reason=f"repair-{repair_error}",
                                       returncode=CANCEL_EXIT_CODE,
@@ -1082,9 +1070,10 @@ def execute_step(
             try:
                 if require_current_evidence(ROOT, target) != target_evidence:
                     raise ValueError("Document evidence changed during the agent turn")
-                if agent_result.get("evidence_requests"):
-                    raise ValueError("Targeted document evidence requests are not supported yet")
-                if agent_result["outcome"] != "BLOCKED":
+                requests = agent_result["evidence_requests"]
+                if any(req["requested_by"] != target.agent for req in requests):
+                    raise ValueError("Evidence request actor does not match the document agent")
+                if requests or agent_result["outcome"] != "BLOCKED":
                     validate_inspected_sources(target, target_evidence, agent_result["inspected_sources"])
                 if agent_result["outcome"] == "PATCH_PROPOSED":
                     report = audit_target_proposal(ROOT, target, agent_result["patch"],
@@ -1107,29 +1096,36 @@ def execute_step(
         rec.agent_reason = agent_result.get("reason")
         rec.inspected_sources = agent_result["inspected_sources"]
         rec.evidence = agent_result["evidence"]
-        if rec.agent_outcome == "BLOCKED":
-            rec.transition_to(StepState.FAILED,
-                              reason="agent-blocked: " + agent_result["reason"],
-                              returncode=1, duration_sec=elapsed)
-            print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
-            return
         if agent_result.get("evidence_requests", []):
             try:
                 registered = register_requests(ROOT, agent_result["evidence_requests"])
+                rec.evidence_request_ids = [item["id"] for item in registered]
+                if target is not None or spec.step_id == "thesis_update":
+                    from scripts.resolve_evidence_requests import resolve_document_requests
+                    for item in resolve_document_requests(ROOT, registered):
+                        detail = f"{item['id']} {item['subject']}: {item['status']}"
+                        rec.agent_reason += "\n" + detail
+                        print(f"  -> {detail}")
             except (ValueError, OSError) as exc:
                 rec.transition_to(StepState.FAILED,
                                   reason=f"evidence-request-rejected: {exc}",
                                   returncode=1, duration_sec=elapsed)
                 print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
                 return
-            rec.evidence_request_ids = [item["id"] for item in registered]
             print(f"  -> Registered {len(registered)} source-bound evidence requests")
+        if rec.agent_outcome == "BLOCKED":
+            rec.transition_to(StepState.FAILED, reason="agent-blocked: " + agent_result["reason"],
+                              returncode=1, duration_sec=time.monotonic() - t0)
+            print(f"[{StepState.FAILED.value}] {spec.step_id}: {rec.reason}")
+            return
         if rec.agent_outcome == "PATCH_PROPOSED":
             if target is not None:
                 try:
                     check_cancel(cancel_requested)
+                    # Requests belong to the run registry, never to the publishable patch.
+                    proposal = {k: v for k, v in agent_result.items() if k != "evidence_requests"}
                     bundle = store_document_proposal(ROOT, target, proposal_run_id,
-                                                     agent_result, target_evidence, target_audit,
+                                                     proposal, target_evidence, target_audit,
                                                      cancel_requested=cancel_requested)
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     rec.agent_outcome = None

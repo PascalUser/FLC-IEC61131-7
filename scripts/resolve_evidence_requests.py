@@ -194,6 +194,26 @@ def process_request(root: Path, request_id: str) -> dict:
                               artifact={"path": relative.as_posix(), "sha256": _sha(payload)})
 
 
+def resolve_document_requests(root: Path, registered: list[dict]) -> list[dict]:
+    """Refresh only relevant module inventories and resolve this turn's IDs."""
+    if TYPE_CHECKING or not __package__:
+        from extract_module_evidence import discover_modules, write_module_evidence
+    else:
+        _extract_ev = importlib.import_module(f"{__package__}.extract_module_evidence")
+        discover_modules = _extract_ev.discover_modules
+        write_module_evidence = _extract_ev.write_module_evidence
+
+    supported = {"METRIC_REQUEST": SUPPORTED_METRICS, "DIAGRAM_REQUEST": SUPPORTED_DIAGRAMS}
+    modules = {item["module"] for item in registered
+               if item["status"] not in {"FULFILLED", "BLOCKED"}
+               and item["subject"] in supported.get(item["type"], ())}
+    if modules:
+        available = modules.intersection(discover_modules(root))
+        if available:
+            write_module_evidence(root, sorted(available))
+    return [process_request(root, item["id"]) for item in registered]
+
+
 def resolve_all(root: Path, *, module: str | None = None) -> list[dict]:
     """Process existing proposals only; no agent calls or automatic requests."""
     selected = [req for req in list_requests(root)
