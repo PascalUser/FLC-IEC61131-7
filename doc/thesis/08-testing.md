@@ -1,58 +1,38 @@
-# Testing y validación
+# Estrategia de pruebas y validación
 
-## Estrategia de pruebas
+## Qué se comprueba en cada nivel
 
-Las pruebas permiten evaluar el comportamiento del compilador en distintos niveles de abstracción. Una prueba unitaria aísla una transformación o una operación de un componente; una prueba de integración observa el efecto de combinar el análisis léxico, sintáctico y semántico sobre una entrada FCL. Las pruebas de sistema ejercitan el flujo de compilación y los artefactos resultantes. La separación facilita localizar regresiones sin confundir la aceptación de un componente con la aceptación del compilador completo.
+Una prueba léxica puede determinar si la escritura de un número produce el valor esperado. Para averiguar si ese número termina asociado a la variable correcta se necesita observar el análisis de una declaración completa. Para establecer si modifica la respuesta del controlador se requiere además construir y evaluar el modelo. La estrategia de pruebas organiza esas observaciones por el tipo de fallo que permiten identificar.
 
-El proyecto utiliza Maven como sistema de construcción. El archivo `pom.xml` configura Surefire para las pruebas unitarias (`*Test.java`) y Failsafe para las pruebas de integración y sistema (`*IT.java`). No se requiere un wrapper del proyecto.
+El inventario de `src/test/java` reúne 72 archivos Java sin contar descriptores de paquete. De ellos, 36 terminan en `Test.java` y 18 en `IT.java`. El resto incluye código auxiliar. La cantidad de archivos y la de casos ejecutados difieren porque una clase puede agrupar varios métodos y una prueba parametrizada se repite con distintas entradas.
 
-## Pruebas unitarias
+## Pruebas unitarias y de integración
 
-La organización de las pruebas bajo `src/test/java/unit/` permite seleccionar componentes sin ejecutar toda la suite. Algunos ejemplos presentes en el árbol de fuentes son:
+Las pruebas unitarias aíslan operaciones como la transformación de una cadena, la construcción de un nodo o el cálculo de una pertenencia. En particular, las de `MinMaxMethod` inspeccionan cómo se emite el cálculo de las reglas y las de `MinMaxEvaluation` contrastan el comportamiento de la simulación. Probar ambos consumidores resulta necesario cuando cambia el significado de una celda de la matriz.
 
-| Componente       | Archivos representativos                                                      |
-|------------------|-------------------------------------------------------------------------------|
-| Lexer            | `LexerTokenizationTest`, `LexerSymbolTableTest`, `LexerDiagnosticHandlerTest` |
-| Parser           | `ParserTest`, `SemanticAnalyzerTest`                                          |
-| Inicializaciones | `RepeatedInitializationTest`, `StructInitializationTest`                      |
-| AST              | `RuleBlockTreeTest`, `OperatorFactoryTest`                                    |
-| Generación       | `CodeGeneratorTest`, `IntegerDomainResolverTest`                              |
-| Repositorio      | `SymbolTableTest`                                                             |
+En las pruebas de integración, `ControllerLowerIT` combina el análisis de programas con la construcción del modelo. Sus casos incluyen entradas en distinto orden, omisiones de variables, subrangos con desplazamiento y prioridades entre el tipo y la opción explícita de ancho. Los casos de rechazo examinan usos como una disyunción, una entrada sin `FUZZIFY` y una salida que necesita otro método de defuzzificación. Se comprueba así dónde termina el subconjunto traducible.
 
-Esta clasificación identifica qué componente es objeto de prueba; no equivale a una medición de cobertura ni demuestra que todas sus condiciones de error estén comprobadas.
+## Archivos de referencia y simulación
 
-```bash
-mvn test
-mvn test -Dtest=LexerTokenizationTest,LexerSymbolTableTest
-mvn test -Dtest=ParserTest,SemanticAnalyzerTest
-mvn test -Dtest=RepeatedInitializationTest,StructInitializationTest
-```
+`CompilerGoldenMasterIT` compara los nombres de los tres archivos y las secuencias de tokens de C++ con las referencias del péndulo, el camión y el autoenfoque. La comparación ignora diferencias de espacios, comentarios y mayúsculas. Esto permite tolerar cambios de presentación y la normalización de nombres. También puede ocultar diferencias relevantes para un compilador de C++ que distingue mayúsculas. El ensayo debe complementarse con compilación en el entorno de destino.
 
-## Pruebas de integración
+`ApplicationIT` ejercita la interfaz de consola. `ControllerSimulationIT` contrasta respuestas calculadas a mano y exige que, en el recorrido completo del péndulo, el máximo error absoluto sea a lo sumo cinco unidades y todas las salidas cuantizadas estén definidas. El límite pertenece a esa prueba concreta. Los otros controladores se informan con los valores medidos.
 
-En `src/test/java/integration/lexer/parser/`, las pruebas de tabla de símbolos (`ArrayIT`, `EnumerateIT`, `StructIT`, `SubrangeIT`, `PrimitiveIT`) reúnen el lexer y el parser alrededor de ejemplos FCL. También existen pruebas dedicadas al AST (`RuleBlockIT`), a las reglas semánticas (`RuleSemanticsIT`) y a la construcción del modelo (`ControllerLowerIT`). Al ejecutar `verify`, Failsafe realiza las pruebas de integración y comprueba su resultado en la fase correspondiente; el selector `it.test` permite elegir casos concretos.
+## Ejecución y cobertura
+
+Para la revisión `e032fad` se utilizó una compilación limpia con Maven 3.9.9 y OpenJDK 21. El proyecto genera bytecode con destino Java 8. En el entorno de medición, Mockito requirió precargar el agente de Byte Buddy para la instrumentación. La secuencia de objetivos fue la siguiente.
 
 ```bash
-mvn verify -Dit.test=ArrayIT,EnumerateIT,StructIT,SubrangeIT,PrimitiveIT
-mvn verify -Dit.test=RuleBlockIT,RuleSemanticsIT,ControllerLowerIT
+mvn clean test failsafe:integration-test failsafe:verify
+python3 scripts/src/generate_general_statistics.py
 ```
 
-## Pruebas de sistema y simulación
+Surefire ejecutó 917 pruebas unitarias sin fallos, errores ni omisiones. Failsafe informó 274 casos de integración y sistema, de los cuales 265 se ejecutaron sin fallos ni errores y nueve quedaron omitidos. Los casos omitidos quedan fuera del recuento de pruebas superadas.
 
-El árbol `src/test/java/system/` contiene `ApplicationIT`, `CompilerGoldenMasterIT` y `ControllerSimulationIT`. Esta última construye el `ControllerModel` a partir de un programa FCL y compara el comportamiento de `ReferenceSimulator` y `QuantizedSimulator`. En particular, comprueba salidas definidas en casos concretos, el caso sin regla activa y un límite de error sobre las entradas del controlador de péndulo. Se trata de una validación en Java del modelo, no de una medición de síntesis o ejecución física en FPGA.
+## Interpretación de la cobertura {.page-start}
 
-```bash
-mvn verify -Dit.test=ApplicationIT,CompilerGoldenMasterIT,ControllerSimulationIT
-```
+El informe XML de JaCoCo se produjo en la fase `test`, antes de las pruebas de Failsafe. En los cinco subárboles analizados, se ejecutaron 3 218 de las 4 451 líneas contabilizadas por JaCoCo, lo que representa un 72,3 %. El denominador corresponde a las líneas que identifica el análisis del bytecode. Por eso difiere del inventario de líneas de fuente.
 
-## Cobertura y análisis estático
+[Cobertura de líneas de los cinco módulos en el informe de JaCoCo](../../output/charts/module_coverage.png){#fig-coverage width=95%}
 
-JaCoCo instrumenta las pruebas y genera el informe en la fase `test` configurada en `pom.xml`. El archivo `target/site/jacoco/jacoco.xml`, si está disponible y corresponde a las fuentes analizadas, permite obtener cobertura de líneas. Como el informe está asociado a `test`, no debe presentarse automáticamente como cobertura conjunta de todas las pruebas de integración. Los resultados cuantitativos se presentan en el capítulo de resultados a partir de evidencia actual, no de porcentajes históricos.
-
-La fase `verify` incorpora además Checkstyle y SpotBugs. La primera revisa convenciones de código conforme al archivo de configuración del proyecto; la segunda identifica posibles defectos mediante análisis estático. Superar ambos controles no garantiza ausencia de errores, pero aporta evidencia de calidad y permite detectar problemas antes de publicar una modificación.
-
-```bash
-mvn verify
-```
-
-Los informes de Surefire y Failsafe se encuentran en `target/surefire-reports/` y `target/failsafe-reports/`. Para reproducir los resultados se deben conservar la versión de las fuentes y la configuración de Maven utilizadas. La ejecución de aceptación del HARNESS con la opción `--maven` integra esta verificación en el proceso de documentación.
+La cobertura del AST fue 98,9 %, la del léxico 88,9 %, la del repositorio 84,7 %, la del parser 71,7 % y la del generador 48,1 %. El generador presenta la menor proporción en la fase unitaria. Parte de su comportamiento se examina después mediante pruebas de integración. Para cuantificar ese aporte habría que producir otro informe tras Failsafe y comparar los mismos contadores. La medición disponible orienta la revisión de ramas del generador y no permite inferir cuántos defectos quedan.

@@ -2,20 +2,26 @@
 
 All documentation, harness, script, and Javadoc changes in `FLC-IEC61131-7` follow a strict patch-review workflow so the repository owner retains full control over every modification and commit.
 
+Harness regression tests must follow the [test protocol](TEST_PROTOCOL.md).
+A corrective patch to an applied but uncommitted patch may use an alphabetic
+suffix (for example `0001a-...patch`) and must declare the original dependency.
+
 ## 1. Mandatory Patch Contract
 
 Every proposed patch MUST be accompanied by the following metadata block:
 
-| Field            | Requirement                                                  |
-|:-----------------|:-------------------------------------------------------------|
-| **ID**           | Sequential filename (`NNNN-short-kebab-description.patch`)   |
-| **Objective**    | Concrete problem solved by the patch                         |
-| **Motivation**   | Why the change is necessary now                              |
-| **Scope**        | Exact list of added, modified, or deleted paths              |
-| **Changes**      | Technical summary of modifications per file                  |
-| **Risks**        | Potential regressions, ordering constraints, or side effects |
-| **Validation**   | Exact commands used to verify patch application and behavior |
-| **Dependencies** | Prior patch IDs required before applying, or `None`          |
+| Field                        | Requirement                                                                |
+|:-----------------------------|:---------------------------------------------------------------------------|
+| **ID**                       | Sequential filename (`NNNN-short-kebab-description.patch`)                 |
+| **Objective**                | Concrete problem solved by the patch                                       |
+| **Motivation**               | Why the change is necessary now                                            |
+| **Scope**                    | Exact list of added, modified, or deleted paths                            |
+| **Changes**                  | Technical summary of modifications per file                                |
+| **Risks**                    | Potential regressions, ordering constraints, or side effects               |
+| **Validation**               | Exact commands used to verify patch application and behavior               |
+| **Dependencies**             | Prior patch IDs required before applying, or `None`                        |
+| **Suggested Commit Message** | Descriptive Conventional Commits title in English (`type(scope): summary`) |
+| **Commit Body**              | Technical rationale and change summary when useful; otherwise `None`       |
 
 ## 2. Granularity and Independence Rules
 

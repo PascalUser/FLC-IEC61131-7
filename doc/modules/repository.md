@@ -110,10 +110,10 @@ The following test files explicitly import a type or package in this scope. Asso
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [diagnostics_hierarchy.mmd](../diagrams/diagnostics_hierarchy.mmd)
-- [package_dependencies.mmd](../diagrams/package_dependencies.mmd)
-- [symboltable_storage.mmd](../diagrams/symboltable_storage.mmd)
-- [utils_class_diagram.mmd](../diagrams/utils_class_diagram.mmd)
+- [diagnostics_hierarchy.mmd](../diagram/diagnostics_hierarchy.mmd)
+- [package_dependencies.mmd](../diagram/package_dependencies.mmd)
+- [symboltable_storage.mmd](../diagram/symboltable_storage.mmd)
+- [utils_class_diagram.mmd](../diagram/utils_class_diagram.mmd)
 
 ## Charts
 

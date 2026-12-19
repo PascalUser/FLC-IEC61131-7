@@ -1,37 +1,29 @@
-# HARNESS de documentación
+# Mantenimiento de la documentación con el harness
 
-## Propósito
+## Un problema de trazabilidad
 
-El HARNESS apoya el mantenimiento de la documentación técnica del compilador FLC. Su diseño separa la extracción reproducible de hechos, la elaboración de propuestas por agentes, las comprobaciones independientes y las decisiones del autor. La documentación existente no constituye por sí sola evidencia de la implementación.
+El cambio en el orden de las entradas ofrece un ejemplo del riesgo de mantener manualmente una descripción técnica. Una versión anterior exponía la interfaz desde el parser. Otra la registraba en los parámetros del bloque. Una descripción que siga atribuyendo esa responsabilidad al bloque puede parecer coherente y, sin embargo, inducir a modificar la clase equivocada. El harness organiza las fuentes y las decisiones necesarias para detectar ese desfase.
 
-## Fuentes y evidencia
+El sistema distingue lo que se puede extraer de la implementación vigente de lo que exige una fuente histórica. Las declaraciones y los contadores describen una revisión. Para afirmar que una solución reemplazó a otra se necesitan las revisiones pertinentes o el testimonio de quienes tomaron la decisión. Esta distinción es particularmente importante al reconstruir el diseño de la tesis.
 
-El código Java, las especificaciones Bison y JFlex, las pruebas y la configuración de construcción proporcionan las fuentes de implementación. El inventario de cada módulo registra paquetes, tipos, rutas y relaciones observables. Una relación derivada de una importación no prueba una llamada en tiempo de ejecución; una prueba asociada no demuestra cobertura ni resultados satisfactorios.
+## Inventario, propuesta y solicitud
 
-Las solicitudes de evidencia permiten plantear mediciones, diagramas o correcciones a generadores sin inventar datos. Los resolutores deterministas vinculan las solicitudes con las fuentes actuales. Si una medición no puede obtenerse con un método verificable, queda pendiente o bloqueada.
+En la modalidad por documento, el orquestador selecciona un destino registrado y genera un inventario de archivos permitidos con huellas de contenido. El agente puede inspeccionar el capítulo y las fuentes presentes en ese informe. En los capítulos que utilizan estadísticas se admite además el archivo validado `output/evidence/stats_general.json`. Un informe desactualizado impide continuar con la propuesta como si sus fuentes siguieran vigentes.
 
-## Flujo de reconstrucción y revisión
+Cuando falta una medición o una vista del sistema, el agente puede separar el cambio editorial que ya tiene respaldo de la evidencia que aún necesita obtener. ¿Cómo se evita que esa solicitud termine convertida en una afirmación publicada?
 
-El modo `--source-first-docs` de `run_all_agents.py` permite seleccionar módulos y etapas. Para Parser, el flujo extrae el inventario, resuelve solicitudes, prepara un catálogo de diagramas, reconstruye un borrador y lo audita. Opcionalmente, el agente propone cambios y nuevas solicitudes; una auditoría posterior examina los resultados. El documento anterior se utiliza para identificar posibles pérdidas después de construir el borrador determinista, no para justificar sus afirmaciones.
+[Tratamiento separado de un cambio editorial y de una solicitud de evidencia](../diagram/thesis_harness.mmd){#fig-harness width=50%}
 
-La interfaz local Review Manager permite inspeccionar evidencias y propuestas, editar su resultado, registrar una aprobación o rechazo y publicar explícitamente. Los Mermaid publicados residen en `doc/diagrams/`; las constancias de aprobación vinculan su contenido con una huella de las fuentes. La aprobación de una propuesta no equivale a su publicación, y una publicación no equivale a un commit. El autor mantiene el control de Git.
+Una solicitud describe el propósito, el módulo, el objeto que se desea medir o representar y las fuentes inspeccionadas. El orquestador comprueba su procedencia y registra su identidad. El resolutor puede producir, por ejemplo, una distribución de archivos Java por paquete y su gráfico. Una solicitud de diagrama que no dispone de generador específico queda diferida con su motivo. En ambos casos, la revisión del contenido sigue a cargo del autor.
 
-## Agentes y control de ejecución
+Un agente puede presentar una propuesta independiente, informar que no hay cambios de texto o declarar que la tarea está bloqueada. En los tres casos puede adjuntar solicitudes respaldadas por fuentes. Si la evidencia es esencial, registrar la necesidad mantiene visible el bloqueo. El identificador permite consultar la resolución y retomar el capítulo cuando se dispone de material suficiente.
 
-Los agentes y comandos se definen en `opencode.json`. Sus funciones incluyen documentación de módulos, diagramas, estadísticas, README, tesis, validación y Javadoc. La política de cambios exige propuestas revisables en lugar de ediciones directas. El orquestador registra estados, resultados y propuestas; permite ejecutar etapas deterministas sin realizar llamadas a modelos.
+## Revisión y publicación
 
-La reanudación de etapas y la continuación de sesiones de agentes son mecanismos diferentes. Los checkpoints y la base de sesiones de OpenCode permiten continuar tareas bajo condiciones verificables; la disponibilidad de modelos, las cuotas y la respuesta del proveedor no están garantizadas.
+En el flujo orientado a módulos, la extracción de fuentes precede a la reconstrucción de un borrador y su auditoría. En el flujo por documento, el cambio propuesto se contrasta con la base y se limita al archivo seleccionado. El administrador de revisión conserva la propuesta y su historial. Si cambian sus dependencias, la propuesta debe comprobarse de nuevo antes de publicarse.
 
-## Artefactos y compilación
+Las fuentes de los diagramas se conservan como Mermaid. Durante la construcción de la tesis se preparan copias temporales de los capítulos, se renderizan las figuras y se integran con Pandoc. Las mediciones y los gráficos calculados se generan bajo `output/`. Esta separación permite revisar el texto y las fuentes visuales con Git y reconstruir los productos de presentación.
 
-Las fuentes de documentación y los Mermaid persistentes se versionan. Los inventarios, gráficos calculados, contexto de síntesis, propuestas y registros de ejecución se generan bajo `output/`. Los gráficos estadísticos utilizan mediciones verificables; la cobertura de líneas requiere un informe JaCoCo disponible y su presencia no certifica la ejecución reciente de las pruebas.
+## Límites de la automatización
 
-La construcción mediante `scripts/build_thesis.sh` regenera las estadísticas, prepara copias temporales de los capítulos, renderiza las referencias Mermaid y utiliza Pandoc para generar `output/Tesis.docx`. No modifica las fuentes de los capítulos ni los Mermaid durante la compilación. Los PNG renderizados no se incorporan al repositorio.
-
-La guía y los capítulos se contrastan con el sistema de construcción declarado en `pom.xml`. La validación editorial identifica instrucciones de construcción obsoletas y patrones de diagramas en texto. El registro de evidencia permite pedir al responsable una vista más acotada cuando una figura pierde legibilidad al reducirla. El autor evalúa si la nueva vista conserva las relaciones necesarias antes de publicarla.
-
-## Alcance y limitaciones
-
-El HARNESS facilita la trazabilidad entre el código, las evidencias y la documentación durante el desarrollo iterativo. La aplicabilidad de un patch, la ejecución de una etapa, la validación sintáctica de Mermaid y la compilación de la tesis son comprobaciones distintas. Ninguna demuestra por sí sola la corrección semántica de una explicación ni una mejora de mantenibilidad. Las afirmaciones no verificadas requieren evidencia adicional o revisión humana.
-
-La guía operativa `doc/HARNESS.md` y las guías de entorno y revisión describen los comandos y procedimientos de uso. El funcionamiento de los agentes depende de la configuración y de los servicios externos disponibles.
+La coincidencia de una huella permite comprobar que se consultó la misma versión de una fuente. Decidir si el texto explica correctamente esa fuente requiere una evaluación adicional. Del mismo modo, que una figura se pueda renderizar deja abierta la cuestión de si representa la colaboración adecuada entre componentes. El proceso conserva esas decisiones para la revisión humana y evita publicar automáticamente las respuestas de un agente.

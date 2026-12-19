@@ -1,0 +1,8 @@
+flowchart TD
+    A["Declaraciones de entrada y salida"] --> B["Publicación de cada clave"]
+    B --> C{"¿Ya existe?"}
+    C -->|Sí| D["Conservar posición"]
+    C -->|No| E["Asignar número de inserción"]
+    D --> F["Ordenar por primera inserción"]
+    E --> F
+    F --> G["Separar entradas, salidas y variables internas"]

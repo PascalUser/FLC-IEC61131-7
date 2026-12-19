@@ -1,79 +1,39 @@
 # Bibliografía
 
-## Estándares
+## Normas y control difuso
 
-* **IEC 61131-3:2013** — *Programmable controllers — Part 3: Programming languages*. International Electrotechnical Commission.
-* **IEC 61131-7:2019** — *Programmable controllers — Part 7: Fuzzy control programming*. International Electrotechnical Commission.
-* **IEC 61131-3:2003** — *Anexo B: Data types*. (Referencia para tipos elementales y derivados).
+International Electrotechnical Commission (2000). *IEC 61131-7. Programmable controllers — Part 7: Fuzzy control programming*. [Ficha de la publicación](https://webstore.iec.ch/en/publication/4556).
 
-## Compiladores y teoría
+International Electrotechnical Commission (2013). *IEC 61131-3. Programmable controllers — Part 3: Programming languages*. 3.ª edición. [Ficha de la publicación](https://webstore.iec.ch/en/publication/4552).
 
-* **Aho, A. V., Lam, M. S., Sethi, R., & Ullman, J. D. (2006).** *Compilers: Principles, Techniques, and Tools* (2nd ed.). Addison-Wesley. — "Dragon Book", referencia canónica de análisis léxico, sintáctico, tablas de símbolos.
-* **Grune, D., & Jacobs, C. J. H. (2008).** *Parsing Techniques: A Practical Guide* (2nd ed.). Springer. — Cobertura exhaustiva de LL, LR, LALR, Earley, GLR.
-* **Appel, A. W. (1998).** *Modern Compiler Implementation in Java* (2nd ed.). Cambridge University Press. — Enfoque práctico en Java, tablas de símbolos, IR.
-* **Muchnick, S. S. (1997).** *Advanced Compiler Design and Implementation*. Morgan Kaufmann. — Optimizaciones, SSA, análisis de flujo de datos.
+Zadeh, L. A. (1965). Fuzzy sets. *Information and Control*, 8(3), 338–353.
 
-## Herramientas
+Mamdani, E. H. y Assilian, S. (1975). An experiment in linguistic synthesis with a fuzzy logic controller. *International Journal of Man-Machine Studies*, 7(1), 1–13.
 
-* **JFlex Manual** — *The Fast Scanner Generator for Java*. <http://jflex.de/manual.html>
-* **GNU Bison Manual** — *GNU Bison: The LALR(1) Parser Generator*. <https://www.gnu.org/software/bison/manual/>
-* **JFlex + Bison Integration** — *Using JFlex with CUP/Bison*. <http://jflex.de/manual.html#cup>
+## Compiladores, diseño y evaluación
 
-## Patrones de diseño
+Aho, A. V., Lam, M. S., Sethi, R. y Ullman, J. D. (2006). *Compilers: Principles, Techniques, and Tools*. 2.ª edición. Addison-Wesley.
 
-* **Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994).** *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley. — "Gang of Four", referencia de: Chain of Responsibility, Builder, Template Method, Strategy, Composite, Publisher/Subscriber.
-* **Fowler, M. (2002).** *Patterns of Enterprise Application Architecture*. Addison-Wesley. — Repository, Unit of Work, Identity Map.
+Bass, L., Clements, P. y Kazman, R. (2012). *Software Architecture in Practice*. 3.ª edición. Addison-Wesley.
 
-## Atributos de calidad
+Gamma, E., Helm, R., Johnson, R. y Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley.
 
-* **ISO/IEC 25010:2011** — *Systems and software Quality Requirements and Evaluation (SQuaRE) — System and software quality models*. — Modelo de calidad: mantenibilidad, funcionalidad, fiabilidad, eficiencia, seguridad, usabilidad, portabilidad.
-* **Bass, L., Clements, P., & Kazman, R. (2012).** *Software Architecture in Practice* (3rd ed.). Addison-Wesley. — Atributos de calidad, tácticas de mantenibilidad.
+McCabe, T. J. (1976). A complexity measure. *IEEE Transactions on Software Engineering*, 2(4), 308–320.
 
-## Métricas y análisis estático
+Meszaros, G. (2007). *xUnit Test Patterns: Refactoring Test Code*. Addison-Wesley.
 
-* **McCabe, T. J. (1976).** *A Complexity Measure*. IEEE Transactions on Software Engineering, 2(4), 308-320. — Complejidad ciclomática.
-* **Chidamber, S. R., & Kemerer, C. F. (1994).** *A Metrics Suite for Object Oriented Design*. IEEE Transactions on Software Engineering, 20(6), 476-493. — Métricas CK (WMC, DIT, NOC, CBO, RFC, LCOM).
+## Documentación técnica y material experimental {.page-start}
 
-## Testing y calidad
+Proyecto JFlex. [Manual de JFlex](https://jflex.de/manual.html). Reglas léxicas y generación del analizador Java.
 
-* **Meszaros, G. (2007).** *xUnit Test Patterns: Refactoring Test Code*. Addison-Wesley. — Patrones de test: Test Double, Test Fixture, Test Data Builder.
-* **Myers, G. J., Badgett, T., & Sandler, C. (2011).** *The Art of Software Testing* (3rd ed.). Wiley. — Técnicas de testing: caja blanca, caja negra, partición de equivalencia, análisis de valores límite.
-* **Humble, J., & Farley, D. (2010).** *Continuous Delivery*. Addison-Wesley. — Pipeline, quality gates, automatización.
+Free Software Foundation. [Manual de GNU Bison](https://www.gnu.org/software/bison/manual/). Gramáticas, acciones semánticas y analizadores Java.
 
-## Herramientas usadas
+Proyecto JaCoCo. [Contadores de cobertura](https://www.jacoco.org/jacoco/trunk/doc/counters.html). Definición de líneas, métodos y complejidad.
 
-* **JFlex (plugin Maven 1.9.1)** — <http://jflex.de/>
-* **GNU Bison 3.8.2** — <https://www.gnu.org/software/bison/>
-* **JUnit 5 (Jupiter)** — <https://junit.org/junit5/>
-* **Mockito 4.11.0** — <https://site.mockito.org/>
-* **JaCoCo 0.8.x** — <https://www.jacoco.org/>
-* **Checkstyle (plugin Maven 3.3.1)** — <https://checkstyle.org/>
-* **SpotBugs 4.x** — <https://spotbugs.github.io/>
-* **Maven 3.9.x** — <https://maven.apache.org/>
-* **Pandoc 3.x** — <https://pandoc.org/>
-* **Mermaid CLI (`@mermaid-js/mermaid-cli`)** — <https://github.com/mermaid-js/mermaid-cli>
-* **Puppeteer / chrome-headless-shell** — <https://pptr.dev/>
+Apache Maven Project. [Surefire](https://maven.apache.org/surefire/maven-surefire-plugin/) y [Failsafe](https://maven.apache.org/surefire/maven-failsafe-plugin/). Ejecución de las pruebas.
 
-## Metodologías
+Etcheverría, V. y Ortiz, M. *FLC-IEC61131-7*. [Revisión del compilador utilizada en la evaluación](https://github.com/PascalUser/FLC-IEC61131-7/tree/e032fad48d8ec6040f1f3192438804d232a9b4c5). El historial enlazado en el análisis arquitectónico identifica las revisiones comparadas.
 
-* **Beck, K. (2003).** *Test-Driven Development: By Example*. Addison-Wesley. — TDD, red-green-refactor.
-* **Martin, R. C. (2008).** *Clean Code: A Handbook of Agile Software Craftsmanship*. Prentice Hall. — Principios SOLID, código limpio.
-* **Martin, R. C. (2017).** *Clean Architecture*. Prentice Hall. — Arquitectura limpia, independencia de frameworks.
-* **Kruchten, P. (2003).** *The Rational Unified Process: An Introduction* (3rd ed.). Addison-Wesley. — Iterativo e incremental, arquitectura centrada en casos de uso.
+[Programas FCL y archivos de referencia](https://github.com/PascalUser/FLC-IEC61131-7/tree/e032fad48d8ec6040f1f3192438804d232a9b4c5/src/test/resources/golden/luca). Péndulo invertido, estacionamiento del camión y autoenfoque.
 
-## Lógica difusa y control
-
-* **Zadeh, L. A. (1965).** *Fuzzy Sets*. Information and Control, 8(3), 338-353. — Artículo fundacional.
-* **Mamdani, E. H., & Assilian, S. (1975).** *An experiment in linguistic synthesis with a fuzzy logic controller*. International Journal of Man-Machine Studies, 7(1), 1-13. — Controlador Mamdani.
-* **Takagi, T., & Sugeno, M. (1985).** *Fuzzy identification of systems and its applications to modeling and control*. IEEE Transactions on Systems, Man, and Cybernetics, 15(1), 116-132. — Modelo Takagi-Sugeno.
-* **IEC 61131-7:2019** — Cláusulas 6-10 (FUZZIFY, DEFUZZIFY, RULEBLOCK, términos lingüísticos, funciones de membresía, métodos de defuzzificación).
-
-## Recursos en línea
-
-* **OpenCode Documentation** — <https://opencode.ai/docs>
-* **Mermaid Documentation** — <https://mermaid.js.org/>
-* **Pandoc User's Guide** — <https://pandoc.org/MANUAL.html>
-* **JaCoCo Documentation** — <https://www.jacoco.org/jacoco/trunk/doc/>
-* **Checkstyle Checks** — <https://checkstyle.org/checks.html>
-* **SpotBugs Bug Descriptions** — <https://spotbugs.readthedocs.io/>
-* **PMD Rule Reference** — <https://pmd.github.io/pmd-6.55.0/pmd_rules_java.html>
+[Implementación de los simuladores y del recorrido de comparación](https://github.com/PascalUser/FLC-IEC61131-7/tree/e032fad48d8ec6040f1f3192438804d232a9b4c5/src/test/java/utils/simulation). El programa de reproducción `scripts/src/MeasureControllers.java` acompaña las fuentes de esta tesis.

@@ -75,9 +75,9 @@ The following test files explicitly import a type or package in this scope. Asso
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [ast_class_diagram.mmd](../diagrams/ast_class_diagram.mmd)
-- [ast_construction_sequence.mmd](../diagrams/ast_construction_sequence.mmd)
-- [ast_package_flowchart.mmd](../diagrams/ast_package_flowchart.mmd)
+- [ast_class_diagram.mmd](../diagram/ast_class_diagram.mmd)
+- [ast_construction_sequence.mmd](../diagram/ast_construction_sequence.mmd)
+- [ast_package_flowchart.mmd](../diagram/ast_package_flowchart.mmd)
 
 ## Charts
 

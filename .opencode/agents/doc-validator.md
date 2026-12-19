@@ -8,11 +8,11 @@ tools:
   bash: true
 ---
 
-Run `python3 scripts/validate_docs.py` and report its actual diagnostics. Do not
+Run `python3 scripts/src/validate_docs.py` and report its actual diagnostics. Do not
 claim that it proves semantic correctness or checks every possible figure.
 Inspect proposed changes in an isolated copy; never edit tracked files.
 
-Prefer standalone relative links to published Mermaid in `doc/diagrams/`.
+Prefer standalone relative links to published Mermaid in `doc/diagram/`.
 Do not introduce inline Mermaid or historical PNG references. Generated charts
 belong under `output/charts/`. Verify figure targets and evidence, not just
 existence. Report missing evidence rather than recovering historical content.
