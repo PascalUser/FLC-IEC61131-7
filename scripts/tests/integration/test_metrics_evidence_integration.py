@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 from run_all_agents import build_pipeline
 from scripts import synthesize_thesis_context
-from scripts.metrics_evidence import input_fingerprint, provenance, validate_statistics
+from scripts.metrics_evidence import architecture_metrics, input_fingerprint, provenance, validate_statistics
 
 
 class MetricsEvidenceTests(unittest.TestCase):
@@ -28,6 +28,8 @@ class MetricsEvidenceTests(unittest.TestCase):
                         for name in ("lexer", "parser", "ast", "generator", "repository")},
             "tests": {"java_files": 0, "unit_test_classes": 0, "integration_test_classes": 0},
             "jacoco_line_coverage": None,
+            "architecture": architecture_metrics(self.root),
+            "jacoco_cyclomatic_complexity": None,
             **provenance(self.root),
         }
 
@@ -41,7 +43,7 @@ class MetricsEvidenceTests(unittest.TestCase):
             validate_statistics(self.stats, self.root)
 
     def test_legacy_and_invented_counts_are_rejected(self):
-        legacy = dict(self.stats, schema_version=1)
+        legacy = dict(self.stats, schema_version=2)
         with self.assertRaisesRegex(ValueError, "schema_version"):
             validate_statistics(legacy, self.root)
         invented = json.loads(json.dumps(self.stats))

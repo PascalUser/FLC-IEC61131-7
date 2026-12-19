@@ -38,7 +38,7 @@ class DocumentEvidenceIntegrationTests(unittest.TestCase):
         self.put('.env', 'SECRET=never-inventory\n')
         self.put('output/generated.md', '# Untracked output\n')
         for name in ('document_evidence.py', 'document_targets.py', 'execution_state.py',
-                     'audit_documentation_evidence.py', 'documentation_style.py'):
+                     'audit_documentation_evidence.py', 'documentation_style.py', 'metrics_evidence.py'):
             path = self.root / 'scripts' / name
             path.parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / 'scripts' / name, path)

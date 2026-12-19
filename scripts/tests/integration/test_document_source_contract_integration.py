@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,12 +10,13 @@ import unittest
 
 from scripts import document_proposals, document_review
 from scripts.document_evidence import (
-    build_document_evidence, document_source_bindings, report_path,
+    METRICS_TARGETS, build_document_evidence, document_source_bindings, report_path,
     validate_inspected_sources,
 )
 from scripts.document_target_audit import audit_target_proposal
 from scripts.document_targets import DOCUMENT_TARGETS, get_document_target
 from scripts.execution_state import atomic_write_json
+from scripts.metrics_evidence import MODULES, STATISTICS_PATH, architecture_metrics, provenance
 from scripts.workspace_lock import workspace_lock
 
 
@@ -38,7 +40,7 @@ class DocumentSourceContractIntegrationTests(unittest.TestCase):
         for path, content in (
             ('pom.xml', '<project/>\n'), (self.policy, '# Policy\n'),
             (self.diagram, 'classDiagram\n'), (self.attestation, '{}\n'),
-            (self.validation, '# Validator\n'), (self.java, 'class Example {}\n'),
+            (self.validation, '# Validator\n'), (self.java, 'package compiler; class Example {}\n'),
             (self.harness, '# Runner\n'), (self.missing, 'classDiagram\n'),
             ('output/synthesis/context.json', '{}\n'),
             ('output/evidence/stats_general.json', '{}\n'),
@@ -51,6 +53,16 @@ class DocumentSourceContractIntegrationTests(unittest.TestCase):
         subprocess.run(['git', 'add', '.'], cwd=self.root, check=True)
         (self.root / self.missing).unlink()
         self.write('doc/diagrams/parser/untracked.mmd', 'classDiagram\n')
+        (self.root / 'src/test/java').mkdir(parents=True)
+        self.stats = {
+            **provenance(self.root),
+            'modules': {name: {'java_files': 0, 'non_comment_lines': 0} for name in MODULES},
+            'tests': {'java_files': 0, 'unit_test_classes': 0, 'integration_test_classes': 0},
+            'jacoco_line_coverage': None,
+            'architecture': architecture_metrics(self.root),
+            'jacoco_cyclomatic_complexity': None,
+        }
+        self.write(STATISTICS_PATH, json.dumps(self.stats))
 
     def write(self, relative, text):
         path = self.root / relative
@@ -76,11 +88,15 @@ class DocumentSourceContractIntegrationTests(unittest.TestCase):
                 self.assertNotIn(self.missing, bindings)
                 self.assertNotIn('doc/diagrams/parser/untracked.mmd', bindings)
                 self.assertNotIn('output/synthesis/context.json', bindings)
-                self.assertNotIn('output/evidence/stats_general.json', bindings)
+                self.assertEqual(STATISTICS_PATH in bindings, target.target_id in METRICS_TARGETS)
                 self.assertNotIn('output/documentation_evidence.json', bindings)
                 self.assertNotIn('.env', bindings)
                 self.assertEqual(self.java in bindings, target.evidence_profile != 'harness')
                 self.assertEqual(self.harness in bindings, target.evidence_profile != 'module')
+                if target.target_id in METRICS_TARGETS:
+                    with self.assertRaisesRegex(ValueError, 'missing required statistics'):
+                        validate_inspected_sources(target, evidence, paths)
+                    paths.append(STATISTICS_PATH)
                 validate_inspected_sources(target, evidence, paths)
                 if target.agent is None:
                     self.assertIsNone(document_review.overview(self.root, target.target_id)['proposal'])

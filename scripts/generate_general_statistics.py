@@ -9,7 +9,6 @@ import argparse
 import os
 import subprocess
 import sys
-import xml.etree.ElementTree as etree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -17,7 +16,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.evidence_requests import _safe_output_dir, _write_json  # noqa: E402
-from scripts.metrics_evidence import COVERAGE_PATH, provenance, validate_statistics  # noqa: E402
+from scripts.metrics_evidence import (  # noqa: E402
+    COVERAGE_PATH, STATISTICS_PATH, jacoco_coverage as read_jacoco_coverage,
+    architecture_metrics, jacoco_cyclomatic_complexity, provenance, validate_statistics,
+)
 
 import matplotlib
 matplotlib.use("Agg")
@@ -26,7 +28,7 @@ import matplotlib.pyplot as plt
 PRODUCTION = ROOT / "src/main/java/compiler"
 TESTS = ROOT / "src/test/java"
 OUTPUT = ROOT / "output/charts/general_statistics.png"
-JSON_OUTPUT = ROOT / "output/evidence/stats_general.json"
+JSON_OUTPUT = ROOT / STATISTICS_PATH
 MODULES = ("lexer", "parser", "ast", "generator", "repository")
 
 
@@ -90,32 +92,7 @@ def ensure_jacoco_report():
 
 
 def jacoco_coverage():
-    report = ROOT / COVERAGE_PATH
-    if not report.is_file():
-        return None
-    root = etree.parse(report).getroot()
-    totals = {m: [0, 0] for m in MODULES}  # covered, missed
-    for package in root.findall(".//package"):
-        parts = package.get("name", "").split("/")
-        if len(parts) < 2 or parts[0] != "compiler" or parts[1] not in totals:
-            continue
-        for counter in package.findall("counter"):
-            if counter.get("type") == "LINE":
-                totals[parts[1]][0] += int(counter.get("covered", 0))
-                totals[parts[1]][1] += int(counter.get("missed", 0))
-    covered = sum(v[0] for v in totals.values())
-    missed = sum(v[1] for v in totals.values())
-    by_module = {}
-    for module, (hit, miss) in totals.items():
-        if hit + miss:
-            by_module[module] = round(100 * hit / (hit + miss), 1)
-    return {
-        "overall_percent": round(100 * covered / (covered + missed), 1)
-        if covered + missed else None,
-        "by_module_percent": by_module,
-        "covered_lines": covered,
-        "missed_lines": missed,
-    }
+    return read_jacoco_coverage(ROOT)
 
 
 def main():
@@ -134,11 +111,14 @@ def main():
         "modules": modules,
         "tests": tests,
         "jacoco_line_coverage": coverage,
+        "architecture": architecture_metrics(ROOT),
+        "jacoco_cyclomatic_complexity": jacoco_cyclomatic_complexity(ROOT),
         "notes": [
             "Lowering is included in compiler.generator.lowers, not a separate module.",
             "Simulation helpers under src/test are test support, not production code.",
             "LOC is a simple source-line inventory, not a standardized complexity metric.",
-            "Coverage is omitted when target/site/jacoco/jacoco.xml is unavailable.",
+            "Coverage and JaCoCo complexity are unavailable without their XML counters.",
+            "Coupling is package-level explicit-import coupling; use actual package names, not an aggregate utils.",
         ],
     }
 

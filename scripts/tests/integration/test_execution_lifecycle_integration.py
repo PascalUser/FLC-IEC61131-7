@@ -61,7 +61,8 @@ class ExecutionLifecycleTests(unittest.TestCase):
         (self.root / 'scripts').mkdir()
         # The real evidence subprocess imports these modules inside the fixture.
         for name in ('document_evidence.py', 'document_targets.py', 'execution_state.py',
-                     'audit_documentation_evidence.py', 'documentation_style.py'):
+                     'audit_documentation_evidence.py', 'documentation_style.py',
+                     'metrics_evidence.py'):
             shutil.copyfile(ROOT / 'scripts' / name, self.root / 'scripts' / name)
         self.original = '# Fixture\nRun `./gradlew test`.\n'
         for _, relative, _, _ in SELECTION:
@@ -96,6 +97,23 @@ class ExecutionLifecycleTests(unittest.TestCase):
         self.assert_sources_unchanged()
         return code, state
 
+    def assert_pipeline_succeeded(self, result):
+        code, state = result
+        if code != 0:
+            diagnostics = []
+            for step in state['steps']:
+                if step['state'] not in {'FAILED', 'TIMED_OUT', 'CANCELLED', 'INTERRUPTED'}:
+                    continue
+                details = f"{step['step_id']}: {step['state']} ({step.get('reason')})"
+                log_file = step.get('log_file')
+                if log_file:
+                    path = self.root / log_file
+                    if path.is_file():
+                        details += '\n' + path.read_text(encoding='utf-8', errors='replace')[-4000:]
+                diagnostics.append(details)
+            self.fail(f"Expected successful pipeline; exit code {code}\n" + '\n'.join(diagnostics))
+        return state
+
     def assert_sources_unchanged(self):
         for _, relative, _, _ in SELECTION:
             self.assertEqual((self.root / relative).read_text(), self.original)
@@ -103,16 +121,16 @@ class ExecutionLifecycleTests(unittest.TestCase):
                                         capture_output=True).returncode, 0)
 
     def test_offline_targets_and_authoritative_manifest(self):
-        code, state = self.run_pipeline(','.join(t[0] for t in SELECTION), '--skip-opencode')
-        self.assertEqual(code, 0)
+        state = self.assert_pipeline_succeeded(
+            self.run_pipeline(','.join(t[0] for t in SELECTION), '--skip-opencode'))
         self.assertEqual(self.agent_calls, [])
         report = verify(self.root)
         self.assertEqual(report['run_id'], state['run_id'])
         self.assertEqual(set(report['documents']), {t[0] for t in SELECTION})
 
     def test_fake_agent_proposals_reach_review_for_readme_and_thesis(self):
-        code, state = self.run_pipeline('readme,thesis-09-harness')
-        self.assertEqual(code, 0)
+        state = self.assert_pipeline_succeeded(
+            self.run_pipeline('readme,thesis-09-harness'))
         self.assertEqual(len(self.agent_calls), 2)
         self.assertTrue(state['review_required'])
         for target_id in ('readme', 'thesis-09-harness'):
@@ -128,7 +146,7 @@ class ExecutionLifecycleTests(unittest.TestCase):
     def test_provider_error_and_timeout_never_activate_partial_proposal(self):
         for mode, expected in (('quota', 'FAILED'), ('timeout', 'TIMED_OUT')):
             with self.subTest(mode=mode):
-                self.assertEqual(self.run_pipeline('readme')[0], 0)
+                self.assert_pipeline_succeeded(self.run_pipeline('readme'))
                 code, state = self.run_pipeline('readme', '--agent-timeout', '1',
                                                 '--terminate-grace', '1', mode=mode)
                 self.assertEqual(code, 1)
@@ -139,7 +157,8 @@ class ExecutionLifecycleTests(unittest.TestCase):
                     load_current_proposal(self.root, get_document_target('readme'))
 
     def test_verifier_rejects_stale_evidence_and_archive(self):
-        self.assertEqual(self.run_pipeline(','.join(t[0] for t in SELECTION), '--skip-opencode')[0], 0)
+        self.assert_pipeline_succeeded(
+            self.run_pipeline(','.join(t[0] for t in SELECTION), '--skip-opencode'))
         state = json.loads((self.root / STATE_FILE).read_text())
         archive = self.root / state['archive_file']
         saved = archive.read_bytes()

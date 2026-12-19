@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -22,6 +23,7 @@ from scripts.audit_documentation_evidence import (  # noqa: E402
 from scripts.document_targets import DOCUMENT_TARGETS, DocumentTarget, get_document_target  # noqa: E402
 from scripts.documentation_style import style_findings  # noqa: E402
 from scripts.execution_state import atomic_write_json  # noqa: E402
+from scripts.metrics_evidence import COVERAGE_PATH, STATISTICS_PATH, read_validated_statistics  # noqa: E402
 
 TEXT_SUFFIXES = frozenset({'.md', '.java', '.y', '.flex', '.fcl', '.xml', '.py',
                            '.sh', '.json', '.yaml', '.yml', '.mmd', '.ts', '.mjs',
@@ -32,6 +34,12 @@ HARNESS_FILES = frozenset({'run_all_agents.py', 'opencode.json', 'Dockerfile',
                            'scripts/review_ui.html', 'scripts/review_documents.html',
                            'scripts/review_presentation.css', 'scripts/review_presentation.js'})
 MAX_FILE_BYTES = 16_000_000
+METRICS_TARGETS = frozenset({
+    'thesis-03-arquitectura-planificada-vs-implementada',
+    'thesis-07-mantenibilidad',
+    'thesis-08-testing',
+    'thesis-10-resultados',
+})
 
 
 def resolve_targets(selection: str) -> list[DocumentTarget]:
@@ -127,6 +135,8 @@ def validate_inspected_sources(target: DocumentTarget, evidence: dict, paths: ob
     details = []
     if target.path.as_posix() not in paths:
         details.append('missing target: ' + target.path.as_posix())
+    if target.target_id in METRICS_TARGETS and STATISTICS_PATH in allowed and STATISTICS_PATH not in paths:
+        details.append('missing required statistics: ' + STATISTICS_PATH)
     if rejected:
         details.append('outside evidence scope: ' + ', '.join(
             json.dumps(path[:160], ensure_ascii=True) for path in rejected[:8]))
@@ -150,8 +160,37 @@ def _read(path: Path) -> bytes:
     return path.read_bytes()
 
 
+def _statistics_binding(root: Path) -> dict:
+    """Admit only the canonical, currently validated generated statistics."""
+    path = _safe_path(root, Path(STATISTICS_PATH))
+    _safe_path(root, Path(COVERAGE_PATH))
+    try:
+        data = _read(path)
+        read_validated_statistics(data, root)
+    except (OSError, ValueError):
+        return {'path': STATISTICS_PATH, 'sha256': None}
+    return {'path': STATISTICS_PATH, 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def prepare_document_statistics(root: Path, target: DocumentTarget) -> None:
+    """Refresh outside the agent, only for explicitly metrics-bearing chapters."""
+    if target.target_id not in METRICS_TARGETS:
+        return
+    binding = _statistics_binding(root)
+    coverage = _safe_path(root, Path(COVERAGE_PATH))
+    needs_coverage = not coverage.is_file() and os.environ.get('FLC_HARNESS_SKIP_MAVEN') != '1'
+    if binding['sha256'] is None or needs_coverage:
+        print(f'Refreshing canonical statistics for {target.target_id}', flush=True)
+        subprocess.run(
+            [sys.executable, 'scripts/generate_general_statistics.py', '--json-only'],
+            cwd=root, stdin=subprocess.DEVNULL, check=True,
+        )
+    if _statistics_binding(root)['sha256'] is None:
+        raise ValueError('Canonical document statistics missing, invalid or stale after refresh')
+
+
 def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
-    """Hash selected tracked inputs from the current working tree, not just HEAD."""
+    """Hash selected working-tree inputs and admissible generated statistics."""
     root = root.resolve()
     target_file = _safe_path(root, target.path)
     base = _read(target_file)
@@ -166,6 +205,9 @@ def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
             sources.append({'path': relative, 'sha256': None})
         else:
             sources.append({'path': relative, 'sha256': hashlib.sha256(_read(path)).hexdigest()})
+    if target.target_id in METRICS_TARGETS:
+        sources.append(_statistics_binding(root))
+        sources.sort(key=lambda row: row['path'])
     findings = []
     for number, line in enumerate(content.splitlines(), 1):
         for match in SOURCE_REF.finditer(line):
@@ -183,7 +225,10 @@ def build_document_evidence(root: Path, target: DocumentTarget) -> dict:
         'base_sha256': hashlib.sha256(base).hexdigest(),
         'sources': sources,
         'findings': sorted(findings, key=lambda item: (item['line'], item['category'], item['detail'])),
-        'limitations': ['Tracked, allowlisted text inputs only; untracked sources are not inventoried.',
+        'limitations': [
+            ('Tracked, allowlisted text inputs plus validated canonical statistics.'
+             if target.target_id in METRICS_TARGETS else
+             'Tracked, allowlisted text inputs only; untracked sources are not inventoried.'),
                         'Structural findings and source hashes are not semantic verification.',
                         'Existing documents are reference material, not newly approved claims.'],
     }
@@ -264,6 +309,8 @@ def require_current_evidence(root: Path, target: DocumentTarget) -> dict:
     previous = json.loads(_read(path))
     if previous != current:
         raise EvidenceMismatch(reason, evidence_difference_items(previous, current))
+    if target.target_id in METRICS_TARGETS and STATISTICS_PATH not in document_source_bindings(target, current):
+        raise EvidenceMismatch(reason, [{'kind': 'canonical statistics missing, invalid or stale'}])
     return current
 
 
@@ -318,7 +365,10 @@ def main(argv=None) -> int:
         if args.check:
             report = require_current_evidence(ROOT, target)
         else:
+            prepare_document_statistics(ROOT, target)
             report = build_document_evidence(ROOT, target)
+            if target.target_id in METRICS_TARGETS and STATISTICS_PATH not in document_source_bindings(target, report):
+                raise ValueError('Canonical statistics changed before document evidence could be written')
             atomic_write_json(_safe_path(ROOT, report_path(target)), report)
         print(f'Document evidence {target.target_id}: {len(report["sources"])} sources, '
               f'{len(report["findings"])} candidate findings')

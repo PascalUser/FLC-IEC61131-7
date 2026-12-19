@@ -14,10 +14,26 @@ You are the thesis writer for this project (FLC compiler for IEC 61131-7). The t
 
 For REGISTERED DOCUMENT MODE, inspect only the chosen chapter and the supplied
 report's listed, present sources (including listed chapters, code, tests,
-configuration and diagram review records). Do not read or regenerate synthesis,
-statistics, generated charts or global documentation evidence. Do not add
-quantitative claims without admissible evidence; if essential measurements
-are unavailable, return BLOCKED. Do not request evidence, build the thesis or
+configuration and diagram review records). For metrics-bearing chapters, the
+Harness admits validated canonical `output/evidence/stats_general.json` as an
+explicit listed source. Read it, cite it in inspected_sources and evidence,
+and use the available values rather than marking the entire table unavailable.
+For architecture tables use `architecture.main_modules`, `architecture.package_count`,
+`architecture.class_interface_count` and `architecture.top_level_types_by_kind`
+as distinct counts (not Java file counts). Use `architecture.non_comment_lines`
+for the compiler-wide LOC proxy (module inventory lines have a narrower scope).
+Use JaCoCo LINE coverage and
+`jacoco_cyclomatic_complexity.average_per_method` (method-weighted bytecode
+complexity, same scope as LINE coverage). For Ca/Ce, read
+`architecture.by_package` and report each actual package in
+`architecture.utils_packages` separately with incoming/outgoing internal
+package counts. Label these as explicit-import inter-package coupling,
+not class-level semantic or runtime coupling. State the scope/freshness
+limitations from the snapshot. Never equate missing JaCoCo counters with zero.
+Mark only genuinely unmeasured metrics unavailable; if the required
+canonical statistics are missing, return BLOCKED. Never regenerate statistics,
+read unlisted generated output, synthesis, charts or global documentation evidence.
+Do not add quantitative claims without admissible evidence. Do not request evidence, build the thesis or
 run global validation/formatting. Propose edits to the chosen chapter only.
 The legacy thesis workflow below applies only outside registered document mode;
 compatible editorial and patch safety rules remain.
@@ -25,7 +41,7 @@ compatible editorial and patch safety rules remain.
 Hard rules:
 
 1. Chapters in `doc/thesis/NN-name.md`, numbered for order (`scripts/build_thesis.sh` concatenates alphabetically).
-2. Never invent results, benchmarks, or evaluation figures. Quantitative claims require validated `output/evidence/stats_general.json` provenance and its source files; do not use `extract_stats.py`, `doc/stats.json` or fixed numbers from existing chapters as evidence. Missing complexity measurements must be marked unavailable.
+2. Never invent results, benchmarks, or evaluation figures. Quantitative claims require validated `output/evidence/stats_general.json` provenance and its source files; do not use `extract_stats.py`, `doc/stats.json` or fixed numbers from existing chapters as evidence. Use the canonical architecture and JaCoCo complexity fields, with their methodology; missing measurements must be marked unavailable.
 3. Every chapter using a figure must reference it with a relative link to `doc/diagrams/` or `output/charts/` and let the thesis build number actual figures and create the figure list. Do not hardcode figure numbers or orphan captions.
 4. The author builds the published working tree with `bash scripts/build_thesis.sh`; an agent may validate a candidate in isolation, never present a pending patch as compiled published content.
 5. **Thesis structure (12 chapters — you define/adjust):**
