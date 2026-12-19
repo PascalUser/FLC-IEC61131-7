@@ -36,4 +36,4 @@ Etcheverría, V. y Ortiz, M. *FLC-IEC61131-7*. [Revisión del compilador utiliza
 
 [Programas FCL y archivos de referencia](https://github.com/PascalUser/FLC-IEC61131-7/tree/e032fad48d8ec6040f1f3192438804d232a9b4c5/src/test/resources/golden/luca). Péndulo invertido, estacionamiento del camión y autoenfoque.
 
-[Implementación de los simuladores y del recorrido de comparación](https://github.com/PascalUser/FLC-IEC61131-7/tree/e032fad48d8ec6040f1f3192438804d232a9b4c5/src/test/java/utils/simulation). El programa de reproducción `scripts/MeasureControllers.java` acompaña las fuentes de esta tesis.
+[Implementación de los simuladores y del recorrido de comparación](https://github.com/PascalUser/FLC-IEC61131-7/tree/e032fad48d8ec6040f1f3192438804d232a9b4c5/src/test/java/utils/simulation). El programa de reproducción `scripts/src/MeasureControllers.java` acompaña las fuentes de esta tesis.

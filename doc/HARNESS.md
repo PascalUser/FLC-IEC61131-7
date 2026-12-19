@@ -25,10 +25,11 @@ The compiler sources, grammar, lexer specification, tests and build configuratio
 | `src/main/java/compiler/`                 | Production implementation                                           |
 | `src/test/java/`                          | Tests and simulation support                                        |
 | `doc/modules/`                            | Technical documentation under author review                         |
-| `doc/diagrams/`                           | Persistent Mermaid sources, including reviewed and unreviewed files |
-| `doc/diagram_reviews/`                    | Versioned author attestations                                       |
+| `doc/diagram/`                            | Persistent Mermaid sources, including reviewed and unreviewed files |
+| `doc/reviews/`                            | Versioned author attestations                                       |
 | `doc/thesis/`                             | Thesis source chapters                                              |
-| `scripts/`, `.opencode/`, `opencode.json` | Generators, checks, tests and agent policy                          |
+| `scripts/src/`, `scripts/test/`            | Harness implementation and regression tests                          |
+| `.opencode/`, `opencode.json`             | Agent policy and commands                                            |
 
 | Generated path                                               | Role                                          |
 |--------------------------------------------------------------|-----------------------------------------------|
@@ -89,18 +90,18 @@ The old document is read after deterministic draft construction to report possib
 Start the local Review Manager on the host with the docs service running:
 
 ```sh
-python3 -m scripts.review_ui
+python3 -m scripts.src.review_ui
 ```
 
 Open `http://127.0.0.1:8765/`. Select Parser, run offline, inspect the evidence and proposals, and run with AI only when useful. Review the architectural purpose, relationships and source evidence. Render saved Mermaid bytes before approving. Approval and publication are separate actions; publish explicitly and inspect Git changes before committing. For unchanged existing Mermaid, register approval without modifying the source bytes. See [Review Manager](HARNESS_REVIEW.md) and [patch protocol](PATCH_PROTOCOL.md).
 
-`PUBLISHED_MATCH` means exact generator equivalence; `PUBLISHED_REVIEWED` means a current author attestation. Neither is proof of runtime behavior. A missing or stale diagram must be reviewed or requested from source evidence, not reconstructed from historical images. The diagram generator writes only candidates and independent patches under `output/diagram_candidates/`. It never writes published Mermaid and preserves files with attestations even when stale. Run `python3 scripts/generate_diagrams.py parser` for an explicit candidate batch; inspect its report and review patches manually with Git. The Review Manager continues to handle source-first request proposals. A candidate batch is not an author approval or an automatically imported review item.
+`PUBLISHED_MATCH` means exact generator equivalence; `PUBLISHED_REVIEWED` means a current author attestation. Neither is proof of runtime behavior. A missing or stale diagram must be reviewed or requested from source evidence, not reconstructed from historical images. The diagram generator writes only candidates and independent patches under `output/diagram_candidates/`. It never writes published Mermaid and preserves files with attestations even when stale. Run `python3 scripts/src/generate_diagrams.py parser` for an explicit candidate batch; inspect its report and review patches manually with Git. The Review Manager continues to handle source-first request proposals. A candidate batch is not an author approval or an automatically imported review item.
 
 Diagram attestations retain the exact original source snapshot. For the two explicitly profiled Parser diagrams, schema 2 additionally binds approval to a versioned evidence scope and the exact Mermaid bytes. Java lexical tokens exclude whitespace and comments; literals and token boundaries are retained. Unsupported lexical inputs and grammar/lexer specifications use raw hashes. The Composite profile covers Parser initializations; the overview covers Parser, Lexer, AST and Repository. Unknown or edited diagrams retain strict global-snapshot approval. Execution snapshots, requests and pending review freshness are unchanged. This is conservative evidence equivalence, not automatic semantic approval.
 
 ## Registered document pipelines
 
-The explicit registry in `scripts/document_targets.py` defines 35 Markdown targets,
+The explicit registry in `scripts/src/document_targets.py` defines 35 Markdown targets,
 including README, Harness guides, module documents and thesis chapters. The
 `--documents` selector is independent of `--modules` and cannot be combined with
 `--source-first-docs`. It does not run the legacy module reconstruction or thesis build.
@@ -126,7 +127,7 @@ the relevant module inventories and resolves only those IDs. A blocked turn
 stays blocked. In a thesis chapter, explicit missing-figure and missing-metric
 markers require corresponding requests on `NO_CHANGES`. A patch introducing
 a new marker is blocked by the target audit. The run manifest records `evidence_request_ids` and the agent
-feedback includes their status. Check `python3 scripts/evidence_requests.py list`
+feedback includes their status. Check `python3 scripts/src/evidence_requests.py list`
 for details. Generated assets in `output/requests/artifacts/` require review
 before use. A separate proposed edit never publishes a requested asset.
 
@@ -167,7 +168,7 @@ To request cancellation from the CLI, use the exact RUNNING manifest and run ID
 (the example shell variables must refer to the current run):
 
 ```sh
-docker compose exec -T -u devuser docs python3 -m scripts.run_cancellation \
+docker compose exec -T -u devuser docs python3 -m scripts.src.run_cancellation \
   --state-file "$STATE_FILE" --run-id "$RUN_ID"
 ```
 
@@ -222,9 +223,9 @@ All agents must follow [agent patch policy](../.opencode/agents/PATCH_POLICY.md)
 ## Statistics and thesis
 
 ```sh
-docker compose exec -u devuser docs python3 scripts/generate_general_statistics.py
-docker compose exec -u devuser docs python3 scripts/synthesize_thesis_context.py
-docker compose exec -u devuser docs bash scripts/build_thesis.sh
+docker compose exec -u devuser docs python3 scripts/src/generate_general_statistics.py
+docker compose exec -u devuser docs python3 scripts/src/synthesize_thesis_context.py
+docker compose exec -u devuser docs bash scripts/src/build_thesis.sh
 ```
 
 The statistics generator counts Java files, non-comment source lines and test classes. If `target/site/jacoco/jacoco.xml` is missing, it runs `mvn test` from the repository root before collecting or fingerprinting source metrics. Maven failures or a missing report after Maven completes fail the statistics step. An existing report is reused and does not prove a fresh test run. Set `FLC_HARNESS_SKIP_MAVEN=1` in the execution environment to disable automatic Maven execution; missing coverage then remains unavailable. This also applies to thesis builds and pipeline runs. Maven may regenerate the lexer in the source tree as configured in the POM. Run `mvn verify` in the same environment when current coverage is required. The report is bound to the `test` phase and is not combined integration/system coverage. Counts are descriptive, not quality scores. Unsupported measurements must be requested or omitted. `--json-only` skips rendering the chart.
@@ -237,17 +238,36 @@ Existing standalone image syntax also works. Pandoc numbers actual figures, buil
 
 The DOCX build uses explicit front matter in `doc/thesis/00-portada.md` and regenerates the style reference from `config/pandoc/build_reference.py` in the temporary build directory. The tracked reference document is retained as the standalone Pandoc fallback; the scripted build uses the generated reference. For a dense reviewed drawing, wrap its explanatory text and standalone figure in a `.figure-sheet` Div. The build uses an A3 landscape plate with a numbered caption and returns to A4 after the Div. Inspect the PDF at the indicated paper size, including labels, line crossings and the text following the figure. The DOCX check reports drawing dimensions and effective raster DPI for each embedded Mermaid occurrence. The Spanish contents field may require an editor update (Word F9 or LibreOffice Update Index). Cover identity and institutional requirements remain subject to author verification.
 
+### Reproduce controller measurements
+
+The measurement driver calls the Java compiler and both simulators directly. Python reads the recorded CSV to draw the figure. To reproduce the measurements with the documentation container's JDK 8, run these commands from the repository root inside the container.
+
+```bash
+mvn test-compile
+mkdir -p output/measurements
+javac -cp target/classes:target/test-classes -d output/measurements scripts/src/MeasureControllers.java
+CP=output/measurements:target/classes:target/test-classes
+java -Xmx512m -cp "$CP" MeasureControllers > output/measurements/controllers.csv
+java -Xmx512m -cp "$CP" MeasureControllers --slice > output/measurements/pendulum.csv
+diff -u doc/thesis/evidence/controllers-e032fad.csv output/measurements/controllers.csv
+diff -u doc/thesis/evidence/pendulum-e032fad.csv output/measurements/pendulum.csv
+```
+
+The recorded CSV files describe revision `e032fad`. Inspect any differences before updating a figure or its interpretation.
+
 ## Validation
+
+The validator marks Mermaid sources with no local links in the README or published Markdown under `doc/` as `[UNREFERENCED]`. Links in module lists count. Fenced examples and approval records do not. Check these findings before removing a source, as diagrams may be published before the corresponding chapter.
 
 Follow the [test protocol](TEST_PROTOCOL.md) for suite boundaries and naming.
 
 ```sh
-docker compose exec -u devuser docs bash scripts/tests/system/smoke_docs_container.sh
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
-docker compose exec -u devuser docs python3 scripts/generate_general_statistics.py
-docker compose exec -u devuser docs python3 scripts/validate_docs.py
-python3 scripts/audit_repository_baseline.py
+docker compose exec -u devuser docs bash scripts/test/system/smoke_docs_container.sh
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/test/unit -p 'test_*_unit.py' -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/test/integration -p 'test_*_integration.py' -q
+docker compose exec -u devuser docs python3 scripts/src/generate_general_statistics.py
+docker compose exec -u devuser docs python3 scripts/src/validate_docs.py
+python3 scripts/src/audit_repository_baseline.py
 ```
 
 The environment smoke, unit tests and integration tests do not need provider calls. The documentation validator checks supported Markdown rules and all existing Mermaid, local Mermaid links and author attestations. Missing optional generator targets are not violations. Unreviewed or divergent but renderable diagrams are reported separately as `REVIEW_REQUIRED`; orphaned or stale attestations, broken links and render failures block validation. Generator matches are not author approvals. The optional `audit_diagrams.py --check-generated` comparison is diagnostic, not the publication gate. The repository inventory reports candidates, not proof of safe deletion. Review findings independently. Real provider runs and browser review are separate acceptance checks.
@@ -258,7 +278,7 @@ After applying the infrastructure changes, run the complete offline acceptance
 from the host with the existing docs service running:
 
 ```sh
-python3 scripts/tests/system/accept_harness.py
+python3 scripts/test/system/accept_harness.py
 ```
 
 The runner copies current tracked and non-ignored source files into a disposable

@@ -24,11 +24,11 @@ only outside registered document mode; compatible editorial rules remain.
 ## Evidence order — mandatory
 
 1. Start with `output/evidence/modules/<module>.json` from
-   `python3 scripts/extract_module_evidence.py --modules <module>` (0042).
+   `python3 scripts/src/extract_module_evidence.py --modules <module>` (0042).
    Verify the current source snapshot, Java/Bison/JFlex specifications and
    associated tests. If the extractor is unavailable or fails, report `BLOCKED`.
 2. Resolve only supported evidence requests using
-   `python3 scripts/resolve_evidence_requests.py --module <module>` (0044).
+   `python3 scripts/src/resolve_evidence_requests.py --module <module>` (0044).
    Read `.opencode/agents/EVIDENCE_REQUEST_POLICY.md`. If an essential metric,
    diagram or generator correction has no source-backed implementation, propose
    an `evidence_requests` object in `HARNESS_RESULT_JSON` (0043); do not invent
@@ -36,7 +36,7 @@ only outside registered document mode; compatible editorial rules remain.
    is enabled only when `run_all_agents.py --source-first-docs` is selected
    (0047). Outside that mode, proposed requests are not automatically ingested.
 3. For an auditable complete draft, use
-   `python3 scripts/rebuild_module_documentation.py --module <module>` (0045).
+   `python3 scripts/src/rebuild_module_documentation.py --module <module>` (0045).
    Its output is in `output/document_drafts/<module>.md`; the candidate patch is
    `output/proposed_patches/docs_rebuild_<module>.patch`. Do not edit tracked
    files. The previous `doc/modules/<module>.md` is read **only after** the
@@ -48,7 +48,7 @@ only outside registered document mode; compatible editorial rules remain.
 5. Only **after** the source-first draft has been assembled, consult
    `output/documentation_evidence.json` as a non-authoritative checklist
    of suspected stale paths or commands. If the report is missing or
-   stale, regenerate it with `python3 scripts/audit_documentation_evidence.py`.
+   stale, regenerate it with `python3 scripts/src/audit_documentation_evidence.py`.
    Verify each finding against the current sources and configuration;
    never import old Markdown claims, numbers or captions as evidence.
 
@@ -59,12 +59,12 @@ only outside registered document mode; compatible editorial rules remain.
   runtime calls. Treat test associations as *associations*, not coverage.
 - Only reference values whose extractor and source fingerprint are verified.
   `output/evidence/stats_general.json`, `doc/stats.json`, archived Markdown and existing
-  PNGs are not facts on their own. Never run `scripts/extract_stats.py`.
+  PNGs are not facts on their own. Never run `scripts/src/extract_stats.py`.
 - Never author or retain inline Mermaid in module Markdown. Never edit or create
   a diagram, rendered asset, generator or other module in a docs-update patch.
   Read `output/diagram_catalogs/<module>.json` and inspect existing external
-  `doc/diagrams/*.mmd` against current Java. Reference reviewed existing files
-  with ordinary Markdown links such as `[Package structure](../diagrams/name.mmd)`.
+  `doc/diagram/*.mmd` against current Java. Reference reviewed existing files
+  with ordinary Markdown links such as `[Package structure](../diagram/name.mmd)`.
   Treat catalog entries with `PUBLISHED_REVIEWED` as author-approved for the
   exact source snapshot and diagram hash, with the recorded architectural
   purpose; they need not equal the deterministic generator. Prefer these

@@ -65,13 +65,13 @@ The semantic repository provides shared symbol information and diagnostic servic
 
 | Diagram                                                                                           | Review status   |
 |---------------------------------------------------------------------------------------------------|-----------------|
-| [Compiler package overview](doc/diagrams/compiler_package_flowchart.mmd)                          | Reference       |
-| [Compiler pipeline sequence](doc/diagrams/compiler_pipeline_sequence.mmd)                         | Reference       |
-| [Package dependencies](doc/diagrams/package_dependencies.mmd)                                     | Reference       |
-| [Parser package overview](doc/diagrams/parser_package_flowchart.mmd)                              | Author-reviewed |
-| [Parser initialization composite](doc/diagrams/parser_class_diagram_initialization_composite.mmd) | Author-reviewed |
+| [Compiler package overview](doc/diagram/compiler_package_flowchart.mmd)                          | Reference       |
+| [Compiler pipeline sequence](doc/diagram/compiler_pipeline_sequence.mmd)                         | Reference       |
+| [Package dependencies](doc/diagram/package_dependencies.mmd)                                     | Reference       |
+| [Parser package overview](doc/diagram/parser_package_flowchart.mmd)                              | Author-reviewed |
+| [Parser initialization composite](doc/diagram/parser_class_diagram_initialization_composite.mmd) | Author-reviewed |
 
-Parser diagram approval records are maintained under [doc/diagram_reviews/parser/](doc/diagram_reviews/parser/).
+Parser diagram approval records are maintained under [doc/reviews/parser/](doc/reviews/parser/).
 
 Architectural diagrams describe structural relationships and implementation organization. They do not constitute runtime verification.
 
@@ -126,7 +126,7 @@ Agent-generated proposals are not automatically applied or committed to the repo
 | [Review Manager](doc/HARNESS_REVIEW.md)                   | Supervised review and publication        |
 | [Patch Protocol](doc/PATCH_PROTOCOL.md)                   | Patch-first development workflow         |
 | [Session Continuation](doc/agent-session-continuation.md) | Agent execution recovery                 |
-| [Mermaid Sources](doc/diagrams/)                          | Persistent architectural diagram sources |
+| [Mermaid Sources](doc/diagram/)                          | Persistent architectural diagram sources |
 
 Generated evidence, charts, synthesis artifacts, and the compiled thesis are maintained under `output/`, outside version control.
 

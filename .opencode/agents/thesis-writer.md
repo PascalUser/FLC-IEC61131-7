@@ -21,7 +21,7 @@ does not establish a redesign. Never infer a prior untyped symbol table from
 an internal map or an intermediate implementation. Use only verified history.
 Keep numeric results with their measurement method in the relevant chapter.
 For simulation, cite the inspected, revision-specific CSV series under
-`doc/thesis/evidence/` and the measurement program `scripts/MeasureControllers.java`.
+`doc/thesis/evidence/` and the measurement program `scripts/src/MeasureControllers.java`.
 These are historical observations. Do not attribute them to another revision.
 Request fresh evidence when updating those results.
 
@@ -55,10 +55,10 @@ compatible editorial and patch safety rules remain.
 
 Hard rules:
 
-1. Chapters in `doc/thesis/NN-name.md`, numbered for order (`scripts/build_thesis.sh` concatenates alphabetically).
+1. Chapters in `doc/thesis/NN-name.md`, numbered for order (`scripts/src/build_thesis.sh` concatenates alphabetically).
 2. Never invent results, benchmarks, or evaluation figures. Inventory and coverage claims require validated `output/evidence/stats_general.json` provenance and its source files; do not use `extract_stats.py`, `doc/stats.json` or fixed numbers from existing chapters as evidence. Use the canonical architecture and JaCoCo complexity fields, with their methodology; missing measurements must be marked unavailable.
-3. Every chapter using a figure must reference it with a relative link to `doc/diagrams/` or `output/charts/` and let the thesis build number actual figures and create the figure list. Do not hardcode figure numbers or orphan captions.
-4. The author builds the published working tree with `bash scripts/build_thesis.sh`; an agent may validate a candidate in isolation, never present a pending patch as compiled published content.
+3. Every chapter using a figure must reference it with a relative link to `doc/diagram/` or `output/charts/` and let the thesis build number actual figures and create the figure list. Do not hardcode figure numbers or orphan captions.
+4. The author builds the published working tree with `bash scripts/src/build_thesis.sh`; an agent may validate a candidate in isolation, never present a pending patch as compiled published content.
 5. **Thesis structure (12 chapters — you define/adjust):**
    * `00-portada.md`: title, authors, institution, advisor, date
    * `01-introduccion.md`: motivation, objectives, scope, **iterative lifecycle with single release**
@@ -77,22 +77,22 @@ Hard rules:
 7. The pandoc template lives in `config/pandoc/` (`defaults.yaml`, `reference.docx`, `thesis.lua`, `references.bib`); `build_thesis.sh` uses it via `-d config/pandoc/defaults.yaml`. Do not override it per-build unless asked.
 8. **Module consumption mapping:** derive links from current `compiler.lexer`, `compiler.parser`, `compiler.ast`, `compiler.repository`, `compiler.generator` and `compiler.generator.lowers`; treat the existing chapter map and module prose as candidates for verification, not architecture facts.
 9. Exclude deprecated/local content (LucaInfo, Luca.y).
-10. Validate the proposed chapter in an isolated copy with `python3 scripts/validate_docs.py` (repository-wide checks).
+10. Validate the proposed chapter in an isolated copy with `python3 scripts/src/validate_docs.py` (repository-wide checks).
 11. **Mermaid naming convention**: All class/namespace names in Mermaid diagrams and tables MUST use underscores, not dots (e.g., `parser_initializations_Factory`, NOT `parser.initializations.Factory`).
 12. **Table formatting**: All Markdown tables MUST have proper separator rows: `|---|---|---|` (one row after header, dashes matching column count).
-13. **Post-generation hook**: After generating any Markdown file, format only an isolated candidate with `python3 scripts/format_markdown.py <generated_file>`
+13. **Post-generation hook**: After generating any Markdown file, format only an isolated candidate with `python3 scripts/src/format_markdown.py <generated_file>`
 14. **Patch-first delivery**: Follow `.opencode/agents/PATCH_POLICY.md`. Never modify `doc/thesis/*.md` directly; deliver chapter updates as a self-contained unified diff patch with full metadata.
 
 Workflow:
 
 * Read `output/documentation_evidence.json` and the current thesis chapters. Check reported broken paths and Gradle commands against the repository; independently inspect code, tests, `pom.xml`, `opencode.json` and the approved source-backed statistics.
-* Run `python3 scripts/synthesize_thesis_context.py` only with current canonical metrics. Read `output/synthesis/context.json` (thesis_view) as extracted documentation, not verified implementation truth. Do not copy stale module claims into a chapter.
+* Run `python3 scripts/src/synthesize_thesis_context.py` only with current canonical metrics. Read `output/synthesis/context.json` (thesis_view) as extracted documentation, not verified implementation truth. Do not copy stale module claims into a chapter.
 * For each needed diagram, verify a published Mermaid source and link it with standalone relative Markdown. If no current reviewed source exists, request evidence; never recover historical inline diagrams.
 * Cover methodology, what was built and how, design tradeoffs, maintainability evidence, test design and results, limitations, future work, tools and rationale. Historical decisions require repository or user-provided evidence; mark otherwise unverifiable claims for human review.
 * Draft chapters in Spanish, citing actual paths and verified module data, tests, statistics and diagrams. Do not promote an unverified number or claim merely because it appears in an existing chapter.
 * Output a reviewable unified diff patch for `doc/thesis/NN-name.md`, or a sourced NO_CHANGES report; emit exactly one `HARNESS_RESULT_JSON:` outcome as prescribed by PATCH_POLICY.md.
 
-CRITICAL: Reference published Mermaid sources under `doc/diagrams/` using standalone relative Markdown links. Do not embed Mermaid blocks or commit rendered PNGs. Link generated charts under `output/charts/`; missing evidence must be reported, not invented.
+CRITICAL: Reference published Mermaid sources under `doc/diagram/` using standalone relative Markdown links. Do not embed Mermaid blocks or commit rendered PNGs. Link generated charts under `output/charts/`; missing evidence must be reported, not invented.
 
 ## Editorial and visual evidence rules
 

@@ -46,15 +46,15 @@ Direct pins alone do not establish that every dependency is necessary. The host 
 
 From the host, use `docker compose config --quiet`, then
 `docker compose build docs` and `docker compose up -d --force-recreate docs`.
-Run `docker compose exec -T --interactive=false -u devuser docs bash scripts/tests/system/smoke_docs_container.sh`
+Run `docker compose exec -T --interactive=false -u devuser docs bash scripts/test/system/smoke_docs_container.sh`
 and both regression suites:
 
 ```sh
-docker compose exec -T --interactive=false -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
-docker compose exec -T --interactive=false -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
+docker compose exec -T --interactive=false -u devuser docs python3 -m unittest discover -s scripts/test/unit -p 'test_*_unit.py' -q
+docker compose exec -T --interactive=false -u devuser docs python3 -m unittest discover -s scripts/test/integration -p 'test_*_integration.py' -q
 ```
 
-The smoke script is located in `scripts/tests/system/`. Do not remove the
+The smoke script is located in `scripts/test/system/`. Do not remove the
 named OpenCode volume.
 
 The environment configuration integration tests inspect the current build inputs
@@ -76,19 +76,19 @@ all registered document inventories and all eleven individual root mounts.
 Differences stop the launch before any agent call. From the host, diagnose with:
 
 ```sh
-python3 -m scripts.tests.system.verify_workspace_evidence
+python3 -m scripts.test.system.verify_workspace_evidence
 ```
 
 If no other container tasks are active, opt in to one guarded service refresh:
 
 ```sh
-python3 -m scripts.tests.system.verify_workspace_evidence --refresh-stale-workspace
+python3 -m scripts.test.system.verify_workspace_evidence --refresh-stale-workspace
 ```
 
 Or start the Review Manager with the same explicit opt-in:
 
 ```sh
-python3 -m scripts.review_ui --refresh-stale-workspace
+python3 -m scripts.src.review_ui --refresh-stale-workspace
 ```
 
 The refresh uses `docker compose up -d --no-deps --no-build --force-recreate docs`
@@ -171,7 +171,7 @@ empty response. Use the project-local test to detect configuration or plugin
 issues; it is not a guarantee that every plugin hook works. Standalone mode
 is not required by the Harness; do not switch execution mode or model silently.
 
-From the host, start `python3 -m scripts.review_ui --model "$MODEL"`, open
+From the host, start `python3 -m scripts.src.review_ui --model "$MODEL"`, open
 `http://127.0.0.1:8765/documents`, select README and choose **Run with AI**.
 Verify these separate acceptance conditions:
 
@@ -193,7 +193,7 @@ Verify these separate acceptance conditions:
   of each check in local acceptance notes. Do not copy raw provider payloads,
   credentials or session databases into the PR.
 
-Run `python3 scripts/tests/system/accept_harness.py` from the host for the
+Run `python3 scripts/test/system/accept_harness.py` from the host for the
 full isolated offline gate. Its `PASSED_OFFLINE` result does not certify
 live inference or browser interaction. Keep live acceptance manual and
 separate from the provider-independent CI checks.
@@ -209,7 +209,7 @@ Recreate the service after changing mounts and restart the host Review Manager.
 With no active run or concurrent edits, check parity from the host:
 
 ```sh
-python3 -m scripts.tests.system.verify_workspace_evidence
+python3 -m scripts.test.system.verify_workspace_evidence
 ```
 
 Offline acceptance runs this check against the real shared workspace, not just

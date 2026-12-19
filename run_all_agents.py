@@ -33,30 +33,30 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 
-from scripts.agent_edits import build_patch_from_edits
-from scripts.agent_feedback import feedback_prompt, require_iteration_feedback, result_markers
-from scripts.agent_repair import repair_agent_turn
-from scripts.document_evidence import (
+from scripts.src.agent_edits import build_patch_from_edits
+from scripts.src.agent_feedback import feedback_prompt, require_iteration_feedback, result_markers
+from scripts.src.agent_repair import repair_agent_turn
+from scripts.src.document_evidence import (
     METRICS_TARGETS, report_path, require_current_evidence, require_gap_response, resolve_targets,
     step_token, validate_inspected_sources,
 )
-from scripts.document_targets import DocumentTarget, get_document_target
-from scripts.document_target_audit import audit_target_proposal, proposal_path, write_target_audit
-from scripts.document_proposals import (
+from scripts.src.document_targets import DocumentTarget, get_document_target
+from scripts.src.document_target_audit import audit_target_proposal, proposal_path, write_target_audit
+from scripts.src.document_proposals import (
     begin_proposal_attempt, record_path as proposal_record_path, store_document_proposal,
 )
-from scripts.audit_module_documentation import audit_module
-from scripts.evidence_requests import normalize_request, register_requests
-from scripts.execution_state import atomic_write_json, new_run_id, run_manifest_path
-from scripts.live_process_log import LiveProcessLog
-from scripts.run_cancellation import cancellation_requested
-from scripts.workspace_lock import WorkspaceBusyError, WorkspaceLockError, workspace_lock
-from scripts.opencode_sessions import (
+from scripts.src.audit_module_documentation import audit_module
+from scripts.src.evidence_requests import normalize_request, register_requests
+from scripts.src.execution_state import atomic_write_json, new_run_id, run_manifest_path
+from scripts.src.live_process_log import LiveProcessLog
+from scripts.src.run_cancellation import cancellation_requested
+from scripts.src.workspace_lock import WorkspaceBusyError, WorkspaceLockError, workspace_lock
+from scripts.src.opencode_sessions import (
     CONTINUE_PROMPT, SessionCheckpointObserver, SessionIdentityError, SessionStore,
     extract_json_event_errors, parse_json_events, repository_digest, session_ids,
 )
-from scripts.provider_errors import AgentTurnError, classify_provider_failure
-from scripts.process_runner import (
+from scripts.src.provider_errors import AgentTurnError, classify_provider_failure
+from scripts.src.process_runner import (
     DEFAULT_AGENT_TIMEOUT, DEFAULT_STEP_TIMEOUT, DEFAULT_TERMINATE_GRACE,
     TIMEOUT_EXIT_CODE, CANCEL_EXIT_CODE, ProcessCancelled, ProcessTimedOut,
     check_cancel, positive_seconds, run_bounded,
@@ -268,19 +268,19 @@ def build_pipeline(
     steps: List[StepSpec] = [StepSpec(
         step_id="general_statistics",
         description="Generate consolidated compiler.* inventory statistics",
-        command=["python3", "scripts/generate_general_statistics.py"],
+        command=["python3", "scripts/src/generate_general_statistics.py"],
         kind="script",
         blocking=True,
     ), StepSpec(
         step_id="generate_diagrams",
         description="Generate reviewable Mermaid candidates under output/diagram_candidates/",
-        command=["python3", "scripts/generate_diagrams.py", "all"],
+        command=["python3", "scripts/src/generate_diagrams.py", "all"],
         kind="script",
         blocking=True,
     ), StepSpec(
         step_id="documentation_inventory",
         description="Inventory stale code paths and build commands before documentation proposals",
-        command=["python3", "scripts/audit_documentation_evidence.py"],
+        command=["python3", "scripts/src/audit_documentation_evidence.py"],
         kind="script",
         blocking=True,
     )]
@@ -293,14 +293,14 @@ def build_pipeline(
             steps.append(StepSpec(
                 step_id=f"module_evidence_{clean_pkg}",
                 description=f"Extract source-only module evidence for {clean_pkg}",
-                command=["python3", "scripts/extract_module_evidence.py", "--modules", clean_pkg],
+                command=["python3", "scripts/src/extract_module_evidence.py", "--modules", clean_pkg],
                 kind="script", blocking=True,
             ))
         if source_first_docs:
             steps.append(StepSpec(
                 step_id=f"docs_source_first_{clean_pkg}",
                 description=f"Resolve requests, rebuild and independently audit {clean_pkg}",
-                command=["python3", "scripts/source_first_workflow.py", "--module", clean_pkg],
+                command=["python3", "scripts/src/source_first_workflow.py", "--module", clean_pkg],
                 kind="source_first", blocking=True,
             ))
 
@@ -327,7 +327,7 @@ def build_pipeline(
             StepSpec(
                 step_id="synthesize_context",
                 description="Synthesize existing documentation (proposals remain unapproved)",
-                command=["python3", "scripts/synthesize_thesis_context.py"],
+                command=["python3", "scripts/src/synthesize_thesis_context.py"],
                 kind="script",
                 blocking=True,
             ),
@@ -361,7 +361,7 @@ def build_pipeline(
             StepSpec(
                 step_id="javadoc_inventory",
                 description="Inventory handwritten Java/test Javadocs and Parser.y semantic actions",
-                command=["python3", "scripts/audit_javadocs.py"],
+                command=["python3", "scripts/src/audit_javadocs.py"],
                 kind="script",
                 blocking=True,
             ),
@@ -395,14 +395,14 @@ def build_pipeline(
             StepSpec(
                 step_id="validate_docs",
                 description="Validate the current, approved documentation and Mermaid artifacts",
-                command=["python3", "scripts/validate_docs.py"],
+                command=["python3", "scripts/src/validate_docs.py"],
                 kind="script",
                 blocking=True,
             ),
             StepSpec(
                 step_id="build_thesis",
                 description="Compile the approved thesis only when no proposal is pending",
-                command=["bash", "scripts/build_thesis.sh"],
+                command=["bash", "scripts/src/build_thesis.sh"],
                 kind="script",
                 blocking=True,
             ),
@@ -420,7 +420,7 @@ def build_document_pipeline(targets: Sequence[DocumentTarget]) -> List[StepSpec]
         steps.append(StepSpec(
             step_id=f"document_evidence_{token}",
             description=f"Collect evidence and audit current {target.path.as_posix()}",
-            command=["python3", "scripts/document_evidence.py", "--target", target.target_id],
+            command=["python3", "scripts/src/document_evidence.py", "--target", target.target_id],
             kind="script", document_target_id=target.target_id,
         ))
         if target.agent is not None:
@@ -705,15 +705,15 @@ def persist_manifest(
 def run_source_first_audit(spec: StepSpec, rec: StepRecord,
                            *, agent_record: Optional[StepRecord] = None) -> None:
     """Refresh new evidence, then audit deterministic and current agent candidates."""
-    from scripts.evidence_requests import list_requests
+    from scripts.src.evidence_requests import list_requests
     module = spec.step_id.removeprefix("docs_audit_")
     rec.transition_to(StepState.RUNNING)
     started = time.monotonic()
     try:
         agent_status = None
         if agent_record is not None and agent_record.state == StepState.SUCCEEDED:
-            from scripts.source_first_workflow import run_module
-            from scripts.document_proposal_audit import safe_file, write_agent_audit
+            from scripts.src.source_first_workflow import run_module
+            from scripts.src.document_proposal_audit import safe_file, write_agent_audit
             if agent_record.evidence_request_ids:
                 refreshed = run_module(ROOT, module)
                 if refreshed["status"] == "BLOCKED":
@@ -1101,7 +1101,7 @@ def execute_step(
                 registered = register_requests(ROOT, agent_result["evidence_requests"])
                 rec.evidence_request_ids = [item["id"] for item in registered]
                 if target is not None or spec.step_id == "thesis_update":
-                    from scripts.resolve_evidence_requests import resolve_document_requests
+                    from scripts.src.resolve_evidence_requests import resolve_document_requests
                     for item in resolve_document_requests(ROOT, registered):
                         detail = f"{item['id']} {item['subject']}: {item['status']}"
                         rec.agent_reason += "\n" + detail

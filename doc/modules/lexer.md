@@ -94,10 +94,10 @@ The following test files explicitly import a type or package in this scope. Asso
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [lexer_class_diagram.mmd](../diagrams/lexer_class_diagram.mmd)
-- [lexer_intervals_object.mmd](../diagrams/lexer_intervals_object.mmd)
-- [lexer_package_flowchart.mmd](../diagrams/lexer_package_flowchart.mmd)
-- [lexer_parser_sequence.mmd](../diagrams/lexer_parser_sequence.mmd)
+- [lexer_class_diagram.mmd](../diagram/lexer_class_diagram.mmd)
+- [lexer_intervals_object.mmd](../diagram/lexer_intervals_object.mmd)
+- [lexer_package_flowchart.mmd](../diagram/lexer_package_flowchart.mmd)
+- [lexer_parser_sequence.mmd](../diagram/lexer_parser_sequence.mmd)
 
 ## Charts
 

@@ -38,16 +38,16 @@ Hard rules:
 4. Write in neutral technical English. No emojis unless requested.
 5. No Markdown image syntax `![...](...)` — link reviewed external Mermaid for diagrams. No parentheses/brackets/braces in headings.
 6. Save as `README.md` (uppercase) in root. If `readme.md` exists, leave it or warn — don't delete.
-7. After writing, run `python3 scripts/validate_docs.py` on `README.md`. Fix all violations before finishing.
+7. After writing, run `python3 scripts/src/validate_docs.py` on `README.md`. Fix all violations before finishing.
 8. Show summary diff (what sections added/changed) in final response.
 9. **Mermaid naming convention**: All class/namespace names in Mermaid diagrams and tables MUST use underscores, not dots (e.g., `parser_initializations_Factory`, NOT `parser.initializations.Factory`).
 10. **Table formatting**: All Markdown tables MUST have proper separator rows: `|---|---|---|` (one row after header, dashes matching column count).
-11. **Post-generation hook**: After generating any Markdown file, immediately run: `python3 scripts/format_markdown.py <generated_file>`
+11. **Post-generation hook**: After generating any Markdown file, immediately run: `python3 scripts/src/format_markdown.py <generated_file>`
 12. **Patch-first delivery**: Follow `.opencode/agents/PATCH_POLICY.md`. Never modify `README.md` directly; deliver proposed updates as a self-contained unified diff patch with full metadata.
 
 Workflow:
 
-* Read `output/documentation_evidence.json` and inspect each relevant finding against README and actual files. Run `python3 scripts/synthesize_thesis_context.py` if the canonical statistics snapshot is current.
+* Read `output/documentation_evidence.json` and inspect each relevant finding against README and actual files. Run `python3 scripts/src/synthesize_thesis_context.py` if the canonical statistics snapshot is current.
 * Read `output/synthesis/context.json` (readme_view) as a draft inventory, not an authoritative architecture; verify the pipeline against `compiler.FlcCompiler`, source declarations, and current diagrams.
 * Use `pom.xml` for versions, commands, requirements; cross-check documented examples with the actual build. If evidence is missing, report BLOCKED rather than fabricate a working command.
 * Link to `doc/modules/` not thesis and deliver the result as a unified diff patch.

@@ -136,18 +136,18 @@ The following test files explicitly import a type or package in this scope. Asso
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [parser_class_diagram_facades.mmd](../diagrams/parser_class_diagram_facades.mmd)
-- [parser_class_diagram_initialization_composite.mmd](../diagrams/parser_class_diagram_initialization_composite.mmd)
-- [parser_class_diagram_initializations.mmd](../diagrams/parser_class_diagram_initializations.mmd)
-- [parser_class_diagram_initializations_hierarchy.mmd](../diagrams/parser_class_diagram_initializations_hierarchy.mmd)
-- [parser_class_diagram_metadata.mmd](../diagrams/parser_class_diagram_metadata.mmd)
-- [parser_class_diagram_publishers.mmd](../diagrams/parser_class_diagram_publishers.mmd)
-- [parser_class_diagram_semantics.mmd](../diagrams/parser_class_diagram_semantics.mmd)
-- [parser_class_diagram_utils.mmd](../diagrams/parser_class_diagram_utils.mmd)
-- [parser_package_flowchart.mmd](../diagrams/parser_package_flowchart.mmd)
-- [parser_sequence_diagram_lexer.mmd](../diagrams/parser_sequence_diagram_lexer.mmd)
-- [publisher_sequence.mmd](../diagrams/publisher_sequence.mmd)
-- [symboltable_storage.mmd](../diagrams/symboltable_storage.mmd)
+- [parser_class_diagram_facades.mmd](../diagram/parser_class_diagram_facades.mmd)
+- [parser_class_diagram_initialization_composite.mmd](../diagram/parser_class_diagram_initialization_composite.mmd)
+- [parser_class_diagram_initializations.mmd](../diagram/parser_class_diagram_initializations.mmd)
+- [parser_class_diagram_initializations_hierarchy.mmd](../diagram/parser_class_diagram_initializations_hierarchy.mmd)
+- [parser_class_diagram_metadata.mmd](../diagram/parser_class_diagram_metadata.mmd)
+- [parser_class_diagram_publishers.mmd](../diagram/parser_class_diagram_publishers.mmd)
+- [parser_class_diagram_semantics.mmd](../diagram/parser_class_diagram_semantics.mmd)
+- [parser_class_diagram_utils.mmd](../diagram/parser_class_diagram_utils.mmd)
+- [parser_package_flowchart.mmd](../diagram/parser_package_flowchart.mmd)
+- [parser_sequence_diagram_lexer.mmd](../diagram/parser_sequence_diagram_lexer.mmd)
+- [publisher_sequence.mmd](../diagram/publisher_sequence.mmd)
+- [symboltable_storage.mmd](../diagram/symboltable_storage.mmd)
 
 ## Charts
 

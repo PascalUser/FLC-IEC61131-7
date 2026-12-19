@@ -6,7 +6,7 @@ La gramática reconoce construcciones anidadas y determina en qué momento hay i
 
 La especificación `src/main/java/compiler/parser/Parser.y` reúne las producciones y sus acciones en Java. La figura permite ubicar dónde se preparan los metadatos y dónde se publican en la tabla.
 
-[Responsabilidades internas del parser y relación con el árbol y el repositorio](../diagrams/parser_package_flowchart.mmd){#fig-parser-overview width=100%}
+[Responsabilidades internas del parser y relación con el árbol y el repositorio](../diagram/parser_package_flowchart.mmd){#fig-parser-overview width=100%}
 
 El núcleo sintáctico determina cuándo se completa una construcción. Las clases de metadatos describen su contenido, los publicadores lo asocian con claves y las comprobaciones semánticas contrastan la construcción con lo declarado. La figura organiza responsabilidades. Para determinar el orden concreto de ejecución se examinan las acciones de cada producción.
 
@@ -45,7 +45,7 @@ END_VAR
 
 En el análisis de la lista se reúnen los identificadores. La especificación del tipo proporciona la información común. Al reducir `fb_io_var_declarations`, la acción establece el origen, el uso y el ámbito. El publicador ya puede producir las claves que deben comprobarse. ¿En qué punto se modifica la tabla?
 
-[Comprobación y publicación de una declaración múltiple de entrada](../diagrams/thesis_declaration.mmd){#fig-declaration width=86%}
+[Comprobación y publicación de una declaración múltiple de entrada](../diagram/thesis_declaration.mmd){#fig-declaration width=86%}
 
 `distinctNames` permite detectar repeticiones dentro de la lista y `freshKeys` contrasta las claves con el estado del repositorio. La acción llama después a `publish()`. En `MultipleDeclaration`, un recorrido construye los metadatos y almacena cada identificador mediante `put`. La publicación es diferida y se realiza por clave. El código no ofrece una transacción que revierta todas las inserciones del bloque si se detecta un problema posterior.
 
@@ -67,7 +67,7 @@ La calificación de nombres también interviene en las reglas. Para resolver `fu
 
 La interfaz `Initialization` permite consultar una ruta con `find` y copiar el valor mediante `copy`. Una hoja representa un valor terminal. Una estructura puede contener otra estructura o un arreglo. La pregunta central es cómo recorrer una ruta sin que quien realiza la consulta conozca la forma completa del dato.
 
-[Composición recursiva de hojas, estructuras e inicializaciones repetidas](../diagrams/parser_class_diagram_initialization_composite.mmd){#fig-parser-composite width=95%}
+[Composición recursiva de hojas, estructuras e inicializaciones repetidas](../diagram/parser_class_diagram_initialization_composite.mmd){#fig-parser-composite width=95%}
 
 En una consulta como `RGB#R`, el primer nodo selecciona el campo `RGB` y delega el resto de la ruta. Una hoja solo resuelve una ruta vacía. El retorno mediante `Optional` permite distinguir una búsqueda sin resultado de un valor encontrado. Las clases de hojas diferencian, entre otros casos, valores predeterminados, variables, enumerados y subrangos.
 

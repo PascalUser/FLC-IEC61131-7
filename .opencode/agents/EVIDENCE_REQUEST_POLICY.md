@@ -39,12 +39,12 @@ Types: `METRIC_REQUEST`, `DIAGRAM_REQUEST`, `GENERATOR_CORRECTION_REQUEST`.
 Priorities: `LOW`, `NORMAL`, `HIGH`. `subject` is an identifier for a proposed
 measurement or diagram, **not a claimed number**. The sources must exist and
 be Java, Bison or JFlex files in `src/`. Diagram and generator-correction requests may also
-cite a `scripts/*.py` implementation. No old documentation is valid source
+cite a `scripts/src/*.py` implementation. No old documentation is valid source
 support. The registry binds sources to content hashes at registration.
 
 For DIAGRAM_REQUEST, state the architectural question in `purpose` and cite
 actual implementation files. A pattern diagram is structural evidence, not a
-benchmark. Use supported subjects listed in `scripts/diagram_evidence.py`;
+benchmark. Use supported subjects listed in `scripts/src/diagram_evidence.py`;
 other subjects remain DEFERRED until a reviewed generator exists.
 
 A proposed request can be included in an agent's `HARNESS_RESULT_JSON` as the
@@ -53,8 +53,8 @@ registers valid requests and resolves them after the agent. Reviewers may also
 save a JSON array to an untracked inbox in `output/` and run:
 
 ```sh
-python3 scripts/evidence_requests.py register --input output/request-inbox.json
-python3 scripts/evidence_requests.py list
+python3 scripts/src/evidence_requests.py register --input output/request-inbox.json
+python3 scripts/src/evidence_requests.py list
 ```
 
 The script creates one stable request per unique proposal under

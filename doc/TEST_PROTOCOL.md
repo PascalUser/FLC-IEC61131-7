@@ -9,9 +9,9 @@ functions they call or by the name of an existing test.
 
 | Category | Directory | Python filename | Scope |
 | --- | --- | --- | --- |
-| Unit | `scripts/tests/unit/` | `test_<subject>_unit.py` | One isolated unit or contract; external boundaries mocked |
-| Integration | `scripts/tests/integration/` | `test_<subject>_integration.py` | Real cooperation between components or local processes/tools |
-| System | `scripts/tests/system/` | `test_<subject>_system.py` | Installed environment and complete operational workflows |
+| Unit | `scripts/test/unit/` | `test_<subject>_unit.py` | One isolated unit or contract; external boundaries mocked |
+| Integration | `scripts/test/integration/` | `test_<subject>_integration.py` | Real cooperation between components or local processes/tools |
+| System | `scripts/test/system/` | `test_<subject>_system.py` | Installed environment and complete operational workflows |
 
 Use `snake_case` for file names and `test_<expected_behavior>` for unittest
 methods. New test classes should use the suffix `UnitTests`, `IntegrationTests`
@@ -55,20 +55,20 @@ Optional prerequisites must be documented and skips must remain visible.
 Run from the repository root, after the docs service is available:
 
 ```sh
-docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -v
-docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -v
+docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/test/unit -p 'test_*_unit.py' -v
+docker compose exec -T -u devuser docs python3 -m unittest discover -s scripts/test/integration -p 'test_*_integration.py' -v
 ```
 
 Run both for every harness patch; run relevant focused tests during development.
 For system changes, use the existing explicit system entry points from the host:
 
 ```sh
-docker compose exec -T -u devuser docs bash scripts/tests/system/smoke_docs_container.sh
-python3 scripts/tests/system/accept_harness.py
+docker compose exec -T -u devuser docs bash scripts/test/system/smoke_docs_container.sh
+python3 scripts/test/system/accept_harness.py
 ```
 
 Run offline acceptance using its documented options in [HARNESS.md](HARNESS.md).
-Any future discoverable system tests run separately with `-s scripts/tests/system`
+Any future discoverable system tests run separately with `-s scripts/test/system`
 and `-p 'test_*_system.py'`; do not confuse this discovery with standalone
 acceptance scripts. The acceptance runner must execute unit and integration
 suites as separate stages and report their actual outcomes.

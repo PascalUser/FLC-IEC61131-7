@@ -4,7 +4,7 @@ Al leer el programa, el analizador sintáctico necesita saber si el siguiente el
 
 Para un literal natural, la regla generada por JFlex llama a `processAndSaveYylval`. El método recibe un transformador y un analizador semántico. El primero prepara el texto y el segundo decide qué información guardar. La siguiente secuencia corresponde a un literal numérico válido.
 
-[Intercambio de categoría y valor durante la lectura de un número](../diagrams/thesis_lexer.mmd){#fig-lexer width=81%}
+[Intercambio de categoría y valor durante la lectura de un número](../diagram/thesis_lexer.mmd){#fig-lexer width=81%}
 
 `yylex()` entrega la categoría y `getLVal()` permite consultar el valor que quedó en `yylval`. La tabla conserva los metadatos del literal. Si vuelve a aparecer la misma clave, `putIfAbsent` permite reutilizar su primera entrada. El esquema muestra la ruta numérica, ya que los separadores y las palabras reservadas pueden resolverse directamente en las reglas léxicas.
 

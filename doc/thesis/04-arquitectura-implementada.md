@@ -4,7 +4,7 @@
 
 La clase `FlcCompiler` coordina una compilación. Al invocar `compile()` crea una tabla de símbolos y un recolector de diagnósticos que comparte con el analizador léxico y el sintáctico. Mientras el parser solicita tokens, sus acciones completan declaraciones y construyen el árbol de reglas. La información que recibe la etapa siguiente procede de dos fuentes complementarias.
 
-[Convergencia de las declaraciones y las reglas en el modelo del controlador](../diagrams/thesis_model.mmd){#fig-model width=43%}
+[Convergencia de las declaraciones y las reglas en el modelo del controlador](../diagram/thesis_model.mmd){#fig-model width=43%}
 
 Para traducir `angulo IS ns` se necesita conocer la relación entre los dos nombres y la definición del término. El árbol identifica el operando y la condición. La tabla permite localizar la variable, averiguar su dominio y recuperar la descripción de `ns`. Con ambas piezas se determina la posición que debe ocupar el término en la regla.
 

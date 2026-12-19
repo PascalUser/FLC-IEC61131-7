@@ -43,7 +43,7 @@ La medición se puede repetir desde la raíz del proyecto tras compilar las clas
 ```bash
 mvn test-compile
 java -Xmx512m -cp target/classes:target/test-classes \
-    scripts/MeasureControllers.java
+    scripts/src/MeasureControllers.java
 ```
 
 El archivo `controllers-e032fad.csv` conserva la salida completa de la medición. Al agregar `--slice` al comando se reproduce la serie `pendulum-e032fad.csv` utilizada para la figura. Ambas series están en `doc/thesis/evidence/` y corresponden a la revisión indicada en sus nombres.

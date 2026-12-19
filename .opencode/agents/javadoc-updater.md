@@ -35,7 +35,7 @@ Hard rules:
 
 Validation workflow:
 
-1. Run `python3 scripts/audit_javadocs.py` and inspect `output/javadoc_audit.json` for missing Java/test Javadoc, private helpers, semantic actions and refactoring review candidates. Exclude generated `compiler/parser/Parser.java` and `compiler/lexer/Lexer.java`.
+1. Run `python3 scripts/src/audit_javadocs.py` and inspect `output/javadoc_audit.json` for missing Java/test Javadoc, private helpers, semantic actions and refactoring review candidates. Exclude generated `compiler/parser/Parser.java` and `compiler/lexer/Lexer.java`.
 2. **Inspect src/main/java/compiler/parser/Parser.y for undocumented semantic actions** - every nonempty semantic action requires `/** ... */` inside its braces; review inline layouts the heuristic scanner may miss.
 3. **Scan all Javadoc comments and Parser.y comments for spelling errors** - run spell checker on comments
 4. Run `mvn javadoc:javadoc` - capture all warnings

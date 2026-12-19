@@ -46,7 +46,7 @@ jobs:
         # Reuse the 0012 acceptance runner: unit/integration tests, smoke,
         # source-first Parser, targeted documents, thesis and source integrity.
         # No --maven: compiler verification is a separate responsibility.
-        run: python3 scripts/tests/system/accept_harness.py
+        run: python3 scripts/test/system/accept_harness.py
 
       - name: Preserve acceptance diagnostics
         if: ${{ always() }}

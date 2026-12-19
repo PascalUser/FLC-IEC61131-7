@@ -10,7 +10,7 @@ En [507a414](https://github.com/PascalUser/FLC-IEC61131-7/commit/507a4144f8f98c0
 
 La revisión [a5bbde3](https://github.com/PascalUser/FLC-IEC61131-7/commit/a5bbde3c4bdf5aa83939760422b59a92dcd13e29) trasladó el registro del orden a `SymbolTable.Entry`. ¿Cómo se conserva la posición cuando se completa la información de una clave ya publicada?
 
-[Orden de las variables al construir la interfaz del controlador](../diagrams/thesis_order.mmd){#fig-order width=31%}
+[Orden de las variables al construir la interfaz del controlador](../diagram/thesis_order.mmd){#fig-order width=31%}
 
 La primera inserción fija la posición. Al reemplazar los metadatos se conserva el número anterior. `LoweringContext` recorre las claves ordenadas y distingue las variables por su origen. La gramática deja de mantener una segunda lista para el generador. El costo es almacenar un ordinal por entrada y ordenar las claves al consultarlas. Además, el mecanismo presupone que la publicación respeta el orden de declaración. `ControllerLowerIT` comprueba que tanto las variables como sus conjuntos lleguen en el orden esperado.
 
@@ -34,6 +34,6 @@ Este cambio evita duplicar reglas para cubrir valores irrelevantes de otra entra
 
 La figura resume las alternativas inmediatamente anteriores y posteriores a cada revisión. Cada fila corresponde a una decisión distinta.
 
-[Alternativas de diseño contrastadas en el historial del compilador](../diagrams/architecture_evolution.mmd){#fig-evolution width=85%}
+[Alternativas de diseño contrastadas en el historial del compilador](../diagram/architecture_evolution.mmd){#fig-evolution width=85%}
 
 Los tres cambios precisaron contratos entre componentes. El orden pertenece a la publicación de símbolos, el ancho se calcula a partir de los dominios y la ausencia de una condición se conserva al traducir la regla. Cada solución elimina una suposición que el consumidor debía hacer. El costo se desplaza hacia propiedades que ahora deben probarse explícitamente al modificar el compilador.

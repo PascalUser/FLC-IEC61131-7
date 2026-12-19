@@ -12,7 +12,7 @@ En la modalidad por documento, el orquestador selecciona un destino registrado y
 
 Cuando falta una medición o una vista del sistema, el agente puede separar el cambio editorial que ya tiene respaldo de la evidencia que aún necesita obtener. ¿Cómo se evita que esa solicitud termine convertida en una afirmación publicada?
 
-[Tratamiento separado de un cambio editorial y de una solicitud de evidencia](../diagrams/thesis_harness.mmd){#fig-harness width=50%}
+[Tratamiento separado de un cambio editorial y de una solicitud de evidencia](../diagram/thesis_harness.mmd){#fig-harness width=50%}
 
 Una solicitud describe el propósito, el módulo, el objeto que se desea medir o representar y las fuentes inspeccionadas. El orquestador comprueba su procedencia y registra su identidad. El resolutor puede producir, por ejemplo, una distribución de archivos Java por paquete y su gráfico. Una solicitud de diagrama que no dispone de generador específico queda diferida con su motivo. En ambos casos, la revisión del contenido sigue a cargo del autor.
 

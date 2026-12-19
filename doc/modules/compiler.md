@@ -46,9 +46,9 @@ The following test files explicitly import a type or package in this scope. Asso
 
 Existing Mermaid sources relevant to this scope. References do not certify their semantic correctness or review status.
 
-- [compiler_class_diagram.mmd](../diagrams/compiler_class_diagram.mmd)
-- [compiler_package_flowchart.mmd](../diagrams/compiler_package_flowchart.mmd)
-- [compiler_pipeline_sequence.mmd](../diagrams/compiler_pipeline_sequence.mmd)
+- [compiler_class_diagram.mmd](../diagram/compiler_class_diagram.mmd)
+- [compiler_package_flowchart.mmd](../diagram/compiler_package_flowchart.mmd)
+- [compiler_pipeline_sequence.mmd](../diagram/compiler_pipeline_sequence.mmd)
 
 ## Charts
 

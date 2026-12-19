@@ -13,7 +13,7 @@ or additional Compose port is needed.
 
 ```sh
 docker compose up -d docs
-python3 -m scripts.review_ui
+python3 -m scripts.src.review_ui
 ```
 
 Open `http://127.0.0.1:8765/`. The optional `--port` changes the loopback port.
@@ -125,7 +125,7 @@ Git records published changes.
 
 ## Approve a manually edited Mermaid diagram
 
-Use the **Diagrams** view, which includes existing `doc/diagrams/*.mmd` even
+Use the **Diagrams** view, which includes existing `doc/diagram/*.mmd` even
 without a generated proposal. Select the module that consumes it and the file,
 edit it in the UI (or edit it externally first and then refresh/open), provide
 a concise architectural purpose, and optionally associate it with an existing
@@ -140,7 +140,7 @@ supported request. Render the saved diagram, then:
 The approval record is versionable:
 
 ```text
-doc/diagram_reviews/<module>/<diagram>.mmd.json
+doc/reviews/<module>/<diagram>.mmd.json
 ```
 
 It binds the exact diagram hash, source snapshot, purpose, optional subject,
@@ -191,7 +191,7 @@ change; the original diagram is not removed. The Reset workspace dialog can opti
   not a multi-file transaction. Git and an exclusive local workflow remain
   the authority. The server does not lock out external editors or processes.
 - `output/` is local history, not a substitute for version control; back it up if
-  it matters for the experiment. `doc/diagram_reviews/` is the portable record
+  it matters for the experiment. `doc/reviews/` is the portable record
   of author-approved diagrams. No credentials are needed by the review server.
 
 ## Start over — Reset workspace
@@ -211,7 +211,7 @@ By default, source files, Markdown, Mermaid and published author approval JSON
 records remain unchanged. History is empty because local decisions were archived;
 previously published diagrams can still appear as author-reviewed. For a complete
 review reset, explicitly select **Also archive published diagram approval records**.
-This moves `doc/diagram_reviews/` into the same archive and changes the Git working
+This moves `doc/reviews/` into the same archive and changes the Git working
 tree, but never removes `.mmd` files or Markdown documents. Previously reviewed
 diagrams then need fresh approval; their generator overwrite protection is also
 removed until they are reviewed again. The reset does not undo publications, alter
@@ -225,10 +225,10 @@ to roll back moved directories if a filesystem operation fails.
 ## Acceptance checks
 
 ```sh
-python3 -m unittest discover -s scripts/tests/integration -p test_review_manager_integration.py -v
+python3 -m unittest discover -s scripts/test/integration -p test_review_manager_integration.py -v
 # Both regression suites in the established container:
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/unit -p 'test_*_unit.py' -q
-docker compose exec -u devuser docs python3 -m unittest discover -s scripts/tests/integration -p 'test_*_integration.py' -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/test/unit -p 'test_*_unit.py' -q
+docker compose exec -u devuser docs python3 -m unittest discover -s scripts/test/integration -p 'test_*_integration.py' -q
 ```
 
 Open the existing blocked OpenCode proposal and reject it. Open the Composite

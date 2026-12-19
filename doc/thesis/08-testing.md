@@ -24,7 +24,7 @@ Para la revisión `e032fad` se utilizó una compilación limpia con Maven 3.9.9 
 
 ```bash
 mvn clean test failsafe:integration-test failsafe:verify
-python3 scripts/generate_general_statistics.py
+python3 scripts/src/generate_general_statistics.py
 ```
 
 Surefire ejecutó 917 pruebas unitarias sin fallos, errores ni omisiones. Failsafe informó 274 casos de integración y sistema, de los cuales 265 se ejecutaron sin fallos ni errores y nueve quedaron omitidos. Los casos omitidos quedan fuera del recuento de pruebas superadas.
