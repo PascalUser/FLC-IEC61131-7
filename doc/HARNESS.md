@@ -20,34 +20,35 @@ Run commands inside the container as `devuser`. Recreate the service after chang
 
 The compiler sources, grammar, lexer specification, tests and build configuration establish implementation facts. Existing Markdown and diagrams are reference material, not evidence by themselves. Author approvals record decisions about exact content and source snapshots; they do not establish runtime or performance properties.
 
-| Versioned source                          | Role                                                                |
-|-------------------------------------------|---------------------------------------------------------------------|
-| `src/main/java/compiler/`                 | Production implementation                                           |
-| `src/test/java/`                          | Tests and simulation support                                        |
-| `doc/modules/`                            | Technical documentation under author review                         |
-| `doc/diagram/`                            | Persistent Mermaid sources, including reviewed and unreviewed files |
-| `doc/reviews/`                            | Versioned author attestations                                       |
-| `doc/thesis/`                             | Thesis source chapters                                              |
-| `scripts/src/`, `scripts/test/`            | Harness implementation and regression tests                          |
-| `.opencode/`, `opencode.json`             | Agent policy and commands                                            |
+| Versioned source                | Role                                                                |
+|---------------------------------|---------------------------------------------------------------------|
+| `src/main/java/compiler/`       | Production implementation                                           |
+| `src/test/java/`                | Tests and simulation support                                        |
+| `doc/modules/`                  | Technical documentation under author review                         |
+| `doc/diagram/`                  | Persistent Mermaid sources, including reviewed and unreviewed files |
+| `doc/reviews/`                  | Versioned author attestations                                       |
+| `doc/thesis/`                   | Thesis source chapters                                              |
+| `scripts/src/`, `scripts/test/` | Harness implementation and regression tests                         |
+| `.opencode/`, `opencode.json`   | Agent policy and commands                                           |
 
-| Generated path                                               | Role                                          |
-|--------------------------------------------------------------|-----------------------------------------------|
-| `output/evidence/stats_general.json`                         | Canonical statistics with provenance          |
-| `output/charts/general_statistics.png`                       | Reproducible statistical figure               |
+| Generated path                                                 | Role                                            |
+|----------------------------------------------------------------|-------------------------------------------------|
+| `output/evidence/jacoco.xml`                                   | Verified XML copy when coverage is available    |
+| `output/evidence/stats_general.json`                           | Canonical statistics with provenance            |
+| `output/charts/general_statistics.png`                         | Reproducible statistical figure                 |
 | `output/charts/module_inventory.png` and `module_coverage.png` | Separate thesis figures from current statistics |
-| `output/charts/pendulum_error.png`                            | Historical slice from the versioned CSV        |
-| `output/evidence/modules/<module>.json`                      | Module source inventory                       |
-| `output/requests/registry/` and `output/requests/artifacts/` | Source-bound requests and candidate artifacts |
-| `output/diagram_catalogs/<module>.json`                      | Diagram status and publication evidence       |
-| `output/document_drafts/`                                    | Rebuilt Markdown and comparison reports       |
-| `output/document_audits/`                                    | Deterministic and agent-proposal audits       |
-| `output/source_first_harness/`                               | Source-first workflow reports                 |
-| `output/proposed_patches/`                                   | Pending patch proposals                       |
-| `output/synthesis/context.json`                              | Extracted thesis and README context           |
-| `output/harness_state.json`, `output/harness_logs/`          | Default run manifest and logs                 |
-| `output/agent_sessions/`, `output/review_manager/`           | Local session checkpoints and review state    |
-| `output/Tesis.docx`                                          | Compiled thesis                               |
+| `output/charts/pendulum_error.png`                             | Historical slice from the versioned CSV         |
+| `output/evidence/modules/<module>.json`                        | Module source inventory                         |
+| `output/requests/registry/` and `output/requests/artifacts/`   | Source-bound requests and candidate artifacts   |
+| `output/diagram_catalogs/<module>.json`                        | Diagram status and publication evidence         |
+| `output/document_drafts/`                                      | Rebuilt Markdown and comparison reports         |
+| `output/document_audits/`                                      | Deterministic and agent-proposal audits         |
+| `output/source_first_harness/`                                 | Source-first workflow reports                   |
+| `output/proposed_patches/`                                     | Pending patch proposals                         |
+| `output/synthesis/context.json`                                | Extracted thesis and README context             |
+| `output/harness_state.json`, `output/harness_logs/`            | Default run manifest and logs                   |
+| `output/agent_sessions/`, `output/review_manager/`             | Local session checkpoints and review state      |
+| `output/Tesis.docx`                                            | Compiled thesis                                 |
 
 Generated output is not versioned. Do not recover old inline diagrams or PNGs as evidence, or keep applied patch files in Git. Commit approved sources and attestations, not renderings. Local review state can be retained while an experiment is active; Git records the published changes.
 

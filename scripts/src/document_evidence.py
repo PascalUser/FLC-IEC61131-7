@@ -24,7 +24,10 @@ from scripts.src.audit_documentation_evidence import (  # noqa: E402
 from scripts.src.document_targets import DOCUMENT_TARGETS, DocumentTarget, get_document_target  # noqa: E402
 from scripts.src.documentation_style import style_findings  # noqa: E402
 from scripts.src.execution_state import atomic_write_json  # noqa: E402
-from scripts.src.metrics_evidence import COVERAGE_PATH, STATISTICS_PATH, read_validated_statistics  # noqa: E402
+from scripts.src.metrics_evidence import (  # noqa: E402
+    SHARED_COVERAGE_PATH, STATISTICS_PATH, coverage_bytes,
+    read_validated_statistics,
+)
 
 TEXT_SUFFIXES = frozenset({'.md', '.java', '.y', '.flex', '.fcl', '.xml', '.py',
                            '.sh', '.json', '.yaml', '.yml', '.mmd', '.ts', '.mjs',
@@ -166,7 +169,7 @@ def _read(path: Path) -> bytes:
 def _statistics_binding(root: Path) -> dict:
     """Admit only the canonical, currently validated generated statistics."""
     path = _safe_path(root, Path(STATISTICS_PATH))
-    _safe_path(root, Path(COVERAGE_PATH))
+    _safe_path(root, Path(SHARED_COVERAGE_PATH))
     try:
         data = _read(path)
         read_validated_statistics(data, root)
@@ -180,9 +183,11 @@ def prepare_document_statistics(root: Path, target: DocumentTarget) -> None:
     if target.target_id not in METRICS_TARGETS:
         return
     binding = _statistics_binding(root)
-    coverage = _safe_path(root, Path(COVERAGE_PATH))
-    needs_coverage = not coverage.is_file() and os.environ.get('FLC_HARNESS_SKIP_MAVEN') != '1'
-    if binding['sha256'] is None or needs_coverage:
+    # Only producers inspect the live Maven build. Consumers use the shared XML.
+    live = coverage_bytes(root)
+    needs_coverage = live is None and os.environ.get('FLC_HARNESS_SKIP_MAVEN') != '1'
+    if (binding['sha256'] is None or needs_coverage
+            or live != coverage_bytes(root, SHARED_COVERAGE_PATH)):
         print(f'Refreshing canonical statistics for {target.target_id}', flush=True)
         subprocess.run(
             [sys.executable, 'scripts/src/generate_general_statistics.py', '--json-only'],
@@ -303,7 +308,8 @@ def evidence_difference_items(previous: dict, current: dict) -> list[dict]:
             elif old[path] == new[path]:
                 continue
             elif new[path] is None:
-                kind = 'source now missing'
+                kind = ('statistics absent, invalid or stale' if path == STATISTICS_PATH
+                        else 'source now missing')
             elif old[path] is None:
                 kind = 'source now present'
             else:

@@ -79,7 +79,33 @@ Differences stop the launch before any agent call. From the host, diagnose with:
 python3 -m scripts.test.system.verify_workspace_evidence
 ```
 
-If no other container tasks are active, opt in to one guarded service refresh:
+### Statistics and JaCoCo across workspaces
+
+The host and the docs service share `output/` but keep separate Maven build
+directories. The generator reads the producer's `target/site/jacoco/jacoco.xml`
+and publishes the XML as `output/evidence/jacoco.xml` alongside
+`output/evidence/stats_general.json`. Schema 4 binds the XML digest and the
+source fingerprint. Both workspaces recompute the counters from the shared
+bytes. An offline generation without XML records unavailable coverage.
+A changed shared XML invalidates the evidence. A separate host build does
+not change the published measurements. Regenerate after a new Maven run.
+
+After upgrading, restart the host Review Manager to load the updated Python
+modules. With the docs service running, refresh the statistics once and
+check parity from the repository root.
+
+```sh
+docker compose exec -T -u devuser docs python3 scripts/src/generate_general_statistics.py --json-only
+python3 -m scripts.test.system.verify_workspace_evidence
+```
+
+A metrics-bearing document run also refreshes older statistics automatically.
+Regenerate affected document reports before reviewing new proposals. Neither
+the parity check nor the migration grants approval to previous proposals.
+
+### Refresh individual file mounts
+
+If the diagnostic lists different individual mounts and no other container tasks are active, opt in to one guarded service refresh:
 
 ```sh
 python3 -m scripts.test.system.verify_workspace_evidence --refresh-stale-workspace

@@ -12,11 +12,12 @@ from unittest.mock import patch
 
 from run_all_agents import build_document_pipeline
 from scripts.src.document_evidence import (
-    build_document_evidence, document_source_bindings, prepare_document_statistics,
+    METRICS_TARGETS, build_document_evidence, document_source_bindings, prepare_document_statistics,
     report_path, require_current_evidence, validate_inspected_sources,
 )
 from scripts.src.document_targets import get_document_target
-from scripts.src.metrics_evidence import COVERAGE_PATH, STATISTICS_PATH
+from scripts.src.metrics_evidence import COVERAGE_PATH, SHARED_COVERAGE_PATH, STATISTICS_PATH
+from scripts.test.system.verify_workspace_evidence import differences
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -87,6 +88,79 @@ class DocumentStatisticsIntegrationTests(unittest.TestCase):
         self.assertNotIn('Refreshing canonical statistics', self.collect().stdout)
         self.collect('--check')
         self.assertFalse((self.root / 'output/charts/general_statistics.png').exists())
+
+    def test_parity_and_review_use_the_same_xml_across_private_maven_builds(self):
+        for name in METRICS_TARGETS:
+            self.put(get_document_target(name).path, '# Architecture\n')
+        self.collect()
+        snapshot = self.root / SHARED_COVERAGE_PATH
+        self.assertEqual(snapshot.read_bytes(), (self.root / COVERAGE_PATH).read_bytes())
+        self.assertEqual(self.stats()['jacoco_sha256'], hashlib.sha256(snapshot.read_bytes()).hexdigest())
+
+        def reports(root):
+            return {target_id: build_document_evidence(root, get_document_target(target_id))
+                    for target_id in METRICS_TARGETS}
+
+        original = reports(self.root)
+        with tempfile.TemporaryDirectory() as tmp:
+            host = Path(tmp) / 'host'
+            shutil.copytree(self.root, host, ignore=shutil.ignore_patterns('target'))
+            for local in (None, '<report/>'):
+                if local:
+                    report = host / COVERAGE_PATH
+                    report.parent.mkdir(parents=True, exist_ok=True)
+                    report.write_text(local)
+                self.assertFalse(differences(reports(host), original))
+                require_current_evidence(host, self.target)
+            (host / SHARED_COVERAGE_PATH).unlink()
+            self.assertEqual(len(differences(reports(host), original)), len(METRICS_TARGETS))
+            with self.assertRaisesRegex(ValueError, 'stale document evidence'):
+                require_current_evidence(host, self.target)
+
+    def test_changed_xml_is_rejected_and_new_maven_results_are_republished(self):
+        self.collect()
+        self.put(SHARED_COVERAGE_PATH, '<report/>')
+        with self.assertRaisesRegex(ValueError, 'stale document evidence'):
+            require_current_evidence(self.root, self.target)
+        self.collect()
+        self.assertEqual(self.stats()['jacoco_line_coverage']['overall_percent'], 75.0)
+        self.put(COVERAGE_PATH, '<report/>')
+        self.assertIn('Refreshing canonical statistics', self.collect().stdout)
+        self.assertEqual((self.root / SHARED_COVERAGE_PATH).read_text(), '<report/>')
+        self.assertIsNone(self.stats()['jacoco_line_coverage']['overall_percent'])
+        (self.root / COVERAGE_PATH).unlink()
+        self.collect()
+        self.assertIsNone(self.stats()['jacoco_sha256'])
+        self.assertFalse((self.root / SHARED_COVERAGE_PATH).exists())
+        self.put(COVERAGE_PATH, '<report/>')
+        require_current_evidence(self.root, self.target)
+
+    def test_legacy_statistics_cannot_block_migration_or_reactivate_a_review(self):
+        self.collect()
+        legacy = dict(self.stats(), schema_version=3)
+        legacy.pop('jacoco_sha256')
+        self.put(STATISTICS_PATH, json.dumps(legacy))
+        (self.root / SHARED_COVERAGE_PATH).unlink()
+        before = build_document_evidence(self.root, self.target)
+        xml = (self.root / COVERAGE_PATH).read_bytes()
+        (self.root / COVERAGE_PATH).unlink()
+        self.assertEqual(build_document_evidence(self.root, self.target), before)
+        with self.assertRaisesRegex(ValueError, 'stale document evidence'):
+            require_current_evidence(self.root, self.target)
+        (self.root / COVERAGE_PATH).write_bytes(xml)
+        self.assertIn('Refreshing canonical statistics', self.collect().stdout)
+        self.assertEqual(self.stats()['schema_version'], 4)
+
+    def test_shared_xml_symlink_is_never_read_or_overwritten(self):
+        self.collect()
+        shared = self.root / SHARED_COVERAGE_PATH
+        shared.unlink()
+        shared.symlink_to(self.root / COVERAGE_PATH)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            require_current_evidence(self.root, self.target)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.collect()
+        self.assertTrue(shared.is_symlink())
 
     def test_stale_stats_invalidate_proposals_and_regenerate_from_current_sources(self):
         self.collect()

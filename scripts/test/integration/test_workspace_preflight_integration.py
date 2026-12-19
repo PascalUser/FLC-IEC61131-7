@@ -82,10 +82,20 @@ class WorkspacePreflightTests(unittest.TestCase):
             check.assert_called_once()
             run.assert_not_called()
 
+    def test_statistics_mismatch_does_not_recommend_recreating_docs(self):
+        issue = 'metrics: source now missing: "' + parity.STATISTICS_PATH + '"'
+        with patch.object(parity, 'check_workspace', return_value=([], [issue])), \
+                patch.object(parity.subprocess, 'run') as run:
+            with self.assertRaises(ValueError) as error:
+                parity.ensure_workspace(self.root, refresh=True)
+            self.assertIn('generate_general_statistics.py --json-only', str(error.exception))
+            self.assertNotIn('--refresh-stale-workspace', str(error.exception))
+            run.assert_not_called()
+
     def test_concurrent_host_edit_prevents_launch(self):
         def snap(root):
             return {'root_mounts': parity.root_mounts(root), 'documents': {}}
-        def remote(root):
+        def remote(_root):
             (self.root / 'README.md').write_text('changed during preflight\n', encoding='utf-8')
             return snap(self.container)
         with patch.object(parity, 'snapshot', side_effect=snap), \

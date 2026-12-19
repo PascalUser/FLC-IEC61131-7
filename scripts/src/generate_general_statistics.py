@@ -11,6 +11,7 @@ import math
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +20,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.src.evidence_requests import _safe_output_dir, _write_json  # noqa: E402
 from scripts.src.metrics_evidence import (  # noqa: E402
+    SHARED_COVERAGE_PATH, coverage_bytes, coverage_digest,
     COVERAGE_PATH, STATISTICS_PATH, jacoco_coverage as read_jacoco_coverage,
     architecture_metrics, jacoco_cyclomatic_complexity, provenance, validate_statistics,
 )
@@ -127,6 +129,31 @@ def plot_pendulum_slice(source, destination):
         plt.close(fig)
 
 
+def publish_statistics(data):
+    """Publish the verified XML first. A torn pair cannot pass the digest check."""
+    validate_statistics(data, ROOT, published=False)
+    payload = coverage_bytes(ROOT)
+    if coverage_digest(payload) != data["jacoco_sha256"]:
+        raise ValueError("JaCoCo XML changed during statistics generation")
+    relative = Path(SHARED_COVERAGE_PATH)
+    directory = _safe_output_dir(ROOT, relative.parent)
+    dest = directory / relative.name
+    if dest.is_symlink():
+        raise ValueError("Unsafe JaCoCo snapshot destination")
+    if payload is not None:
+        staged = tempfile.NamedTemporaryFile(dir=directory, delete=False)
+        try:
+            with staged:
+                staged.write(payload)
+            os.replace(staged.name, dest)
+        finally:
+            Path(staged.name).unlink(missing_ok=True)
+    else:
+        dest.unlink(missing_ok=True)
+    validate_statistics(data, ROOT)
+    _write_json(ROOT, JSON_OUTPUT.relative_to(ROOT), data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json-only", action="store_true",
@@ -154,8 +181,7 @@ def main():
         ],
     }
 
-    validate_statistics(data, ROOT)
-    _write_json(ROOT, JSON_OUTPUT.relative_to(ROOT), data)
+    publish_statistics(data)
     print(f"Wrote {JSON_OUTPUT.relative_to(ROOT)}")
 
     if args.json_only:

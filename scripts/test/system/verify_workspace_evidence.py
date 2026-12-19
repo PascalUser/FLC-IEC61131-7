@@ -9,9 +9,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+# noinspection PyProtectedMember
 from scripts.src.document_evidence import (_read, _safe_path, build_document_evidence,
-                                       describe_evidence_difference)
+                                           describe_evidence_difference)
 from scripts.src.document_targets import DOCUMENT_TARGETS, get_document_target
+from scripts.src.metrics_evidence import SHARED_COVERAGE_PATH, STATISTICS_PATH
 from scripts.src.workspace_lock import workspace_lock
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -107,9 +109,15 @@ def ensure_workspace(root: Path, *, refresh: bool = False) -> bool:
         messages.extend(problems[:8])
         if len(problems) > 8:
             messages.append(f'{len(problems) - 8} additional target differences')
-        messages.append('Check host edits and run python3 -m '
-                        'scripts.test.system.verify_workspace_evidence --refresh-stale-workspace '
-                        'when no other container tasks are active.')
+        if any(STATISTICS_PATH in issue for issue in problems):
+            messages.append(f'Check the shared output/ mount, {STATISTICS_PATH} and '
+                            f'{SHARED_COVERAGE_PATH}. Missing, invalid or stale statistics '
+                            'cannot be bound. Regenerate in docs with python3 '
+                            'scripts/src/generate_general_statistics.py --json-only.')
+        if mounts:
+            messages.append('Check host edits and run python3 -m '
+                            'scripts.test.system.verify_workspace_evidence --refresh-stale-workspace '
+                            'when no other container tasks are active.')
         raise ValueError('\n'.join(messages))
 
 

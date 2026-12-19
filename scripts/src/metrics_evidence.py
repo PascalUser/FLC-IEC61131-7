@@ -9,14 +9,37 @@ import sys
 import xml.etree.ElementTree as etree
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MODULES = ("lexer", "parser", "ast", "generator", "repository")
 INPUT_ROOTS = ("src/main/java", "src/test/java")
 COVERAGE_PATH = "target/site/jacoco/jacoco.xml"
+SHARED_COVERAGE_PATH = "output/evidence/jacoco.xml"
 STATISTICS_PATH = "output/evidence/stats_general.json"
 
 
+def coverage_bytes(root, relative=COVERAGE_PATH):
+    """Read a bounded regular report without traversing symlinks."""
+    path = Path(root)
+    for part in Path(relative).parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError("Unsafe JaCoCo XML path")
+    if not path.exists():
+        return None
+    if not path.is_file() or path.stat().st_size > 16_000_000:
+        raise ValueError("Invalid or oversized JaCoCo XML report")
+    return path.read_bytes()
+
+
+def coverage_digest(xml):
+    return hashlib.sha256(xml).hexdigest() if xml is not None else None
+
+
 def input_fingerprint(root):
+    return _fingerprint(root, coverage_bytes(root))
+
+
+def _fingerprint(root, xml):
     """Hash the actual source and coverage inputs in deterministic path order."""
     root = Path(root)
     files = []
@@ -26,16 +49,21 @@ def input_fingerprint(root):
             raise ValueError("Missing metrics input directory: " + relative)
         files.extend(p for p in base.rglob("*")
                      if p.is_file() and p.suffix in {".java", ".y", ".flex"})
-    for relative in (COVERAGE_PATH, "pom.xml"):
-        path = root / relative
-        if path.is_file():
-            files.append(path)
+    if (root / "pom.xml").is_file():
+        files.append(root / "pom.xml")
     digest = hashlib.sha256()
+
+    def include(name, payload):
+        encoded_name = name.encode("utf-8")
+        digest.update(len(encoded_name).to_bytes(4, "big"))
+        digest.update(encoded_name)
+        digest.update(hashlib.sha256(payload).digest())
+
     for path in sorted(files, key=lambda p: p.relative_to(root).as_posix()):
-        relative = path.relative_to(root).as_posix().encode("utf-8")
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        digest.update(hashlib.sha256(path.read_bytes()).digest())
+        include(path.relative_to(root).as_posix(), path.read_bytes())
+    # Bind the original logical input name even when verifying a portable copy.
+    if xml is not None:
+        include(COVERAGE_PATH, xml)
     return digest.hexdigest()
 
 
@@ -70,9 +98,11 @@ def methodology():
 
 def provenance(root):
     """Describe exactly what the current canonical values measure."""
+    xml = coverage_bytes(root)
     return {
         "schema_version": SCHEMA_VERSION,
-        "input_sha256": input_fingerprint(root),
+        "jacoco_sha256": coverage_digest(xml),
+        "input_sha256": _fingerprint(root, xml),
         "methodology": methodology(),
     }
 
@@ -103,13 +133,24 @@ def count_non_comment_lines(path):
 
 def jacoco_coverage(root):
     """Read the canonical LINE counters directly from the current XML."""
-    report = Path(root) / COVERAGE_PATH
-    if not report.is_file():
+    return _line_coverage(_parse_report(coverage_bytes(root)))
+
+
+def _parse_report(payload):
+    if payload is None:
         return None
     try:
-        xml = etree.parse(report).getroot()
-    except etree.ParseError as exc:
+        xml = etree.fromstring(payload)
+    except (etree.ParseError, LookupError) as exc:
         raise ValueError("Invalid JaCoCo XML report") from exc
+    if xml.tag != "report":
+        raise ValueError("Invalid JaCoCo XML root")
+    return xml
+
+
+def _line_coverage(xml):
+    if xml is None:
+        return None
     totals = {m: [0, 0] for m in MODULES}  # covered, missed
     for package in xml.findall(".//package"):
         parts = package.get("name", "").split("/")
@@ -228,15 +269,12 @@ def _counter_total(package, kind):
 
 def jacoco_cyclomatic_complexity(root):
     """Compute exact METHOD-weighted JaCoCo complexity; no XML means no value."""
-    report = Path(root) / COVERAGE_PATH
-    if not report.is_file():
+    return _complexity(_parse_report(coverage_bytes(root)))
+
+
+def _complexity(xml):
+    if xml is None:
         return None
-    try:
-        xml = etree.parse(report).getroot()
-    except etree.ParseError as exc:
-        raise ValueError("Invalid JaCoCo XML report") from exc
-    if xml.tag != "report":
-        raise ValueError("Invalid JaCoCo XML root")
     totals = {module: [0, 0] for module in MODULES}  # complexity, methods
     measured = False
     for package in xml.findall(".//package"):
@@ -274,11 +312,20 @@ def jacoco_cyclomatic_complexity(root):
     }
 
 
-def validate_statistics(data, root):
+def validate_statistics(data, root, *, published=True):
     """Reject legacy, incomplete, or stale snapshots before thesis synthesis."""
     if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION:
-        raise ValueError("Canonical statistics schema_version=3 is required; regenerate general statistics")
-    if data.get("input_sha256") != input_fingerprint(root):
+        raise ValueError(f"Canonical statistics schema_version={SCHEMA_VERSION} is required; regenerate general statistics")
+    # Producers check the live Maven report. Readers check the exact same bytes
+    # from the shared output directory, independent of either private target/.
+    if published:
+        payload = coverage_bytes(root, SHARED_COVERAGE_PATH) if data.get("jacoco_sha256") is not None else None
+    else:
+        payload = coverage_bytes(root)
+    if "jacoco_sha256" not in data or data["jacoco_sha256"] != coverage_digest(payload):
+        raise ValueError("Missing or changed JaCoCo XML evidence")
+    xml = _parse_report(payload)
+    if data.get("input_sha256") != _fingerprint(root, payload):
         raise ValueError("Statistics are stale relative to source or JaCoCo inputs; regenerate them")
     if data.get("methodology") != methodology():
         raise ValueError("Statistics lack canonical methodology and source paths")
@@ -309,7 +356,7 @@ def validate_statistics(data, root):
         raise ValueError("Test source counts disagree with files")
     cov = data.get("jacoco_line_coverage")
     if cov is not None:
-        if not (Path(root) / COVERAGE_PATH).is_file():
+        if xml is None:
             raise ValueError("Coverage asserted without a JaCoCo XML report")
         if not isinstance(cov, dict) or any(type(cov.get(k)) is not int or cov[k] < 0
                                             for k in ("covered_lines", "missed_lines")):
@@ -318,13 +365,13 @@ def validate_statistics(data, root):
         expected = round(100 * cov["covered_lines"] / total, 1) if total else None
         if cov.get("overall_percent") != expected:
             raise ValueError("JaCoCo percentage disagrees with line counters")
-    if cov != jacoco_coverage(root):
+    if cov != _line_coverage(xml):
         raise ValueError("Coverage disagrees with the current JaCoCo XML report")
     if json.dumps(data.get("architecture"), sort_keys=True) != json.dumps(architecture_metrics(root), sort_keys=True):
         raise ValueError("Architecture metrics disagree with current production Java")
     if ("jacoco_cyclomatic_complexity" not in data
             or json.dumps(data["jacoco_cyclomatic_complexity"], sort_keys=True)
-            != json.dumps(jacoco_cyclomatic_complexity(root), sort_keys=True)):
+            != json.dumps(_complexity(xml), sort_keys=True)):
         raise ValueError("Cyclomatic complexity disagrees with current JaCoCo XML")
     return data
 
